@@ -7,6 +7,8 @@
 #   3. CMake builds this repository's SST elements
 #   4. SST runs the kernel on flat memory and behind an L1, and checks the result against
 #      bambu's expected memory image
+#   5. SST runs a Vanadis RISC-V core with the same kernel as its RoCC accelerator: a program
+#      (sw/gemm.c) sets up the data, starts the kernel and checks the result itself
 #
 #   scripts/gemm_mini.sh [work_dir]      (default build/gemm)
 #
@@ -62,3 +64,11 @@ run() {
 }
 run --no-cache --mem-latency 50ns
 run --mem-latency 50ns
+
+# 5. the core
+make -C "$HERE/sw" > /dev/null
+mkdir -p "$WORK/run"
+echo "== core + kernel (Vanadis)"
+(cd "$WORK/run" && rm -f stdout-* stderr-* &&
+  sst "$HERE/configs/system.py" -- --exe "$HERE/sw/gemm" --device gemm --model-dir "$WORK/model" |
+    grep -E "finished|Simulation is complete" && cat stdout-*)

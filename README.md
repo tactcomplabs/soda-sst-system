@@ -21,8 +21,9 @@ on the memory system like any other device.
 
 | Path | Holds |
 |---|---|
-| `src/` | the SST element library `sodakernel`: `BambuKernelHost`, which runs a bambu kernel over its native memory ports against a memHierarchy |
-| `configs/` | SST Python configs: `baseline.py` (memory system, no accelerator) and `kernel.py` (a kernel on it) |
+| `src/` | the SST element library `sodakernel`: `BambuKernelEngine` (a bambu kernel over its native memory ports, as StandardMem requests), `BambuKernelHost` (it as a stand-alone component with a testbench's roles) and `BambuKernelRoCC` (it as a RoCC accelerator of a Vanadis core) |
+| `configs/` | SST Python configs: `baseline.py` (memory system, no accelerator), `kernel.py` (a kernel on it, no core) and `system.py` (a Vanadis core with the kernel attached) |
+| `sw/` | programs for the core: `gemm.c` drives the kernel (freestanding RISC-V, no libc; `make -C sw`) |
 | `scripts/gemm_mini.sh` | gemm MINI end to end: PyTorch, Verilog, verilator-sst model, SST run |
 | `scripts/build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel |
 | `scripts/env.sh` | `source` it to get `sst` (16.0) and the soda-benchmarks tools on `PATH` |
@@ -34,9 +35,10 @@ on the memory system like any other device.
 scripts/gemm_mini.sh        # about 3 minutes from scratch; build/gemm holds everything
 ```
 
-It prints bambu's own testbench result for the kernel, then runs the same Verilog in SST twice,
-on flat memory and behind a 16 KiB L1, and checks the output memory against bambu's expected
-image:
+It prints bambu's own testbench result for the kernel, then runs the same Verilog in SST three
+ways. First, twice without a core, on flat memory and behind a 16 KiB L1, checking the output
+memory against bambu's expected image. Then with a Vanadis RISC-V core, whose program sets up the
+data, starts the kernel, waits for it and checks the result against one computed on the core:
 
 ```text
 bambu testbench (Verilator): 1	123484   (pass, cycles)
@@ -44,6 +46,10 @@ bambu testbench (Verilator): 1	123484   (pass, cycles)
 BambuKernelHost: PASSED: 2006472 kernel cycles, 34555 reads, 4536 writes ..., 0 of 9408 expected bytes wrong
 == --mem-latency 50ns
 BambuKernelHost: PASSED: 286132 kernel cycles, 34555 reads, 4536 writes ..., 0 of 9408 expected bytes wrong
+== core + kernel (Vanadis)
+BambuKernelRoCC: kernel finished after 455382 cycles, 34555 reads, 4536 writes
+gemm on the kernel: 455382 kernel cycles, 0 of 500 results wrong
+PASSED
 ```
 
 `configs/baseline.py` needs only the SST install: a Miranda stream generator, one L1 and a memory
@@ -51,6 +57,6 @@ controller.
 
 ## Status
 
-The adapter works for one kernel (gemm, MINI, float32). The host still plays the testbench's other
-roles (reset, argument pointers, start, wait for done, load and check memory); a core takes them
-over in milestone 4 of [docs/DESIGN.md](docs/DESIGN.md).
+gemm (MINI, float32) runs on a Vanadis core with the kernel as its RoCC accelerator, sharing the
+core's TLB and caches. The kernel is the only one tried so far; the core is one core. See
+[docs/DESIGN.md](docs/DESIGN.md) for what comes next.

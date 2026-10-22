@@ -1,0 +1,100 @@
+//
+// BambuKernelRoCC.h
+//
+// A bambu kernel as a RoCC accelerator of a Vanadis core. The core starts and polls it with
+// custom-0 instructions; the kernel reads and writes memory through the memory_interface slot,
+// which the config connects to the core's data side (behind its TLB), so it uses the program's
+// own pointers and sees the same caches.
+//
+// Instructions (funct7; rs1 and rs2 as given):
+//
+//   0  SETARG     rs1 = argument number, rs2 = value (a pointer, for gemm)
+//   1  START      reset the kernel and start it with the arguments set
+//   2  SETSTATUS  rs1 = address of a 16-byte status record the program polls
+//
+// The status record is {u32 state; u32 reserved; u64 cycles}: state is 1 once the kernel has
+// started and 2 when it has finished and every memory request is answered, with cycles then
+// the kernel's cycle count. The accelerator writes it through its memory interface.
+//
+// Every instruction must use rd = x0 and the accelerator answers 0: Vanadis writes a RoCC result
+// into the physical register with the ISA register's number, which after register renaming is
+// some other register's, so results cannot be returned in rd.
+//
+
+#ifndef _BAMBUKERNELROCC_H_
+#define _BAMBUKERNELROCC_H_
+
+#include <deque>
+#include <memory>
+#include <vector>
+
+#include <sst/elements/vanadis/rocc/vroccinterface.h>
+
+#include "BambuKernelEngine.h"
+
+namespace SST::SodaSystem {
+
+class BambuKernelRoCC : public SST::Vanadis::VanadisRoCCInterface {
+public:
+  // clang-format off
+  SST_ELI_REGISTER_SUBCOMPONENT(
+    BambuKernelRoCC,
+    "sodakernel",
+    "BambuKernelRoCC",
+    SST_ELI_ELEMENT_VERSION(1, 0, 0),
+    "A bambu kernel as a RoCC accelerator of a Vanadis core",
+    SST::Vanadis::VanadisRoCCInterface
+  )
+
+  SST_ELI_DOCUMENT_PARAMS(
+    {"clockFreq",       "Kernel clock; must equal the model's clockFreq",                "1GHz"},
+    {"max_instructions", "Most RoCC instructions queued",                                "8"},
+    {"queueSize",       "Requests a channel may have in flight (bambu's QUEUE_SIZE)",    "4"},
+    {"resetCycles",     "Cycles reset is held",                                          "4"},
+    {"readSize",        "Read size: 0 the channel width, 1 the size the kernel gives",   "0"},
+    {"baseAddr",        "Requests below this address are ignored (the testbench ignores those below 0x40000000)", "0"},
+    {"maxCycles",       "Give up after this many kernel cycles",                         "200000000"},
+  )
+
+  SST_ELI_DOCUMENT_SUBCOMPONENT_SLOTS(
+    {"model",            "The verilated kernel (Direct build, useVPI=1)", "SST::VerilatorSST::VerilatorSSTBase"},
+    {"memory_interface", "Memory interface",                              "SST::Interfaces::StandardMem"},
+  )
+  // clang-format on
+
+  BambuKernelRoCC(SST::ComponentId_t id, SST::Params &params);
+  ~BambuKernelRoCC() override;
+
+  bool RoCCFull() override { return queue.size() >= maxInstructions; }
+  bool isBusy() override { return false; }
+  size_t roccQueueSize() override { return queue.size(); }
+  void push(Vanadis::RoCCCommand *cmd) override;
+  Vanadis::RoCCResponse *respond() override;
+  void tick(uint64_t cycle) override;
+  void init(unsigned int phase) override;
+
+private:
+  using StdMem = SST::Interfaces::StandardMem;
+
+  bool kernelClock(SST::Cycle_t cycle);
+  void handleMem(StdMem::Request *req);
+  void execute(const Vanadis::RoCCCommand &cmd);
+
+  VerilatorSST::VerilatorSSTBase *model = nullptr;
+  StdMem *memory = nullptr;
+  std::unique_ptr<BambuKernelEngine> engine;
+  BambuKernelEngine::Config cfg;
+  SST::TimeConverter tc;
+
+  size_t maxInstructions;
+  std::deque<Vanadis::RoCCCommand *> queue;
+  Vanadis::RoCCResponse *response = nullptr;
+
+  std::vector<uint64_t> args;
+  uint64_t statusAddr = 0;
+  bool setUp = false, reported = false;
+};
+
+} // namespace SST::SodaSystem
+
+#endif

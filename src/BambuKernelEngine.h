@@ -1,0 +1,118 @@
+//
+// BambuKernelEngine.h
+//
+// Everything about running one bambu kernel (a verilator-sst Direct model) that does not depend
+// on who is in charge of it: the reset and start sequence, and the kernel's native memory ports
+// turned into StandardMem requests. BambuKernelHost (a stand-alone component) and
+// BambuKernelRoCC (an accelerator of a Vanadis core) are the two owners.
+//
+// The memory protocol is the one bambu's testbench memory (TestbenchMEMMinimal) speaks, per
+// channel:
+//
+//   request   Mout_oe_ram (read) or Mout_we_ram (write) with Mout_addr_ram, Mout_data_ram_size
+//             (bits) and Mout_Wdata_ram; taken when Mout_back_pressure is 0
+//   response  M_DataRdy for one cycle, with M_Rdata_ram for a read; in request order per channel
+//
+// Clocking: the model clocks itself at its clockFreq. step() must be called halfway between two
+// of its edges (the owner runs a clock at twice clockFreq and calls it on the odd edges): the
+// kernel's outputs have settled from the last edge, and what is written is what it samples at the
+// next one. The model must have useVPI=1, so that a write re-evaluates it before the next read.
+//
+
+#ifndef _BAMBUKERNELENGINE_H_
+#define _BAMBUKERNELENGINE_H_
+
+#include <deque>
+#include <functional>
+#include <memory>
+#include <unordered_map>
+#include <vector>
+
+#include "verilatorSSTAPI.h"
+
+namespace SST::SodaSystem {
+
+class BambuKernelEngine {
+public:
+  using StdMem = SST::Interfaces::StandardMem;
+
+  struct Config {
+    unsigned queueSize = 4;        ///< requests a channel may have in flight (bambu's QUEUE_SIZE)
+    unsigned resetCycles = 4;      ///< cycles reset is held
+    bool readSizeFromPort = false; ///< read the size the kernel gives instead of the channel width
+    uint64_t baseAddr = 0x40000000; ///< requests below this are ignored, as in the testbench
+    uint64_t maxCycles = 200000000;  ///< give up on a kernel that runs longer
+  };
+
+  BambuKernelEngine(SST::Output &out, VerilatorSST::VerilatorSSTBase *model, StdMem *memory,
+                    const Config &cfg);
+
+  void setLineSize(uint64_t n) { lineSize = n ? n : 64; }
+  unsigned numArgs() const { return nParams; }
+
+  /// Begin a run: reset, then a start pulse, with the argument ports P0.. set to args.
+  void start(const std::vector<uint64_t> &args);
+  /// One kernel cycle of work; call it halfway between two edges of the model's clock.
+  void step();
+  /// Offer a memory response; it is consumed (and true returned) when it answers a request of the
+  /// engine's, which it always does when the engine owns the memory interface.
+  bool handleMem(StdMem::Request *req);
+
+  /// Read memory through the same interface, on top of the kernel's traffic.
+  void read(uint64_t addr, unsigned size, std::function<void(const std::vector<uint8_t> &)> done);
+
+  /// Write memory through the same interface; nobody waits for the answer.
+  void write(uint64_t addr, const std::vector<uint8_t> &data);
+
+  bool running() const { return state == State::Reset || state == State::Run; }
+  /// done_port seen and every request answered
+  bool finished() const { return state == State::Finished; }
+  uint64_t cycles() const { return doneCycle - startCycle; }
+  uint64_t reads = 0, writes = 0, ignored = 0, stalls = 0;
+
+private:
+  enum class State { Idle, Reset, Run, Finished };
+
+  struct Entry {
+    bool write = false;
+    bool ready = false;
+    unsigned partsLeft = 0;
+    std::vector<uint8_t> data; ///< read data, little-endian
+    std::function<void(const std::vector<uint8_t> &)> onData; ///< for read()
+  };
+  struct Part {
+    std::shared_ptr<Entry> entry;
+    unsigned offset = 0;
+  };
+
+  void issue(uint64_t addr, unsigned size, bool write, const std::vector<uint8_t> &data,
+             const std::shared_ptr<Entry> &entry);
+  void writeVal(const std::string &p, uint64_t v);
+  static uint64_t field(const std::vector<uint8_t> &v, unsigned bit, unsigned n);
+  void takeRequests();
+  void answerRequests();
+
+  SST::Output &out;
+  VerilatorSST::VerilatorSSTBase *model;
+  StdMem *memory;
+  Config cfg;
+
+  unsigned nch = 0, addrBits = 0, wdataBits = 0, sizeBits = 0, rdataBits = 0, nParams = 0;
+  uint64_t lineSize = 64;
+
+  State state = State::Idle;
+  std::vector<uint64_t> args;
+  uint64_t c = 0; ///< cycles since start()
+  uint64_t startCycle = 0, doneCycle = 0;
+  bool done = false;
+
+  std::vector<std::deque<std::shared_ptr<Entry>>> chq;
+  std::unordered_map<StdMem::Request::id_t, Part> inflight;
+  std::vector<bool> lastStall;
+  uint64_t lastBp = 0; ///< back pressure written this cycle
+  std::vector<std::shared_ptr<Entry>> rawReads; ///< keeps read() entries alive
+};
+
+} // namespace SST::SodaSystem
+
+#endif

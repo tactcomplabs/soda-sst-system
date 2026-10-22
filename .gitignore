@@ -3,3 +3,6 @@ output/
 *.log
 __pycache__/
 .DS_Store
+stdout-*
+stderr-*
+sw/gemm

@@ -1,0 +1,178 @@
+#
+# system.py
+#
+# One Vanadis (RISC-V) core with its caches, MMU and memory, running a program, and optionally a
+# bambu kernel attached to it as a RoCC accelerator. The structure follows SST's own
+# vanadis/tests/rocc_vanadis.py, cut to one core:
+#
+#   core ── processor bus ── data TLB ── L1D ──┐
+#     │          │                             ├── bus ── L2 ── router ── directory ── memory
+#     │       kernel (RoCC)         core ── instruction TLB ── L1I ──┘
+#
+# The kernel shares the core's data TLB and caches, so the program's pointers are the kernel's
+# pointers and what the core has just written (still in a cache) is what the kernel reads.
+#
+#   sst configs/system.py -- --exe sw/gemm [--device gemm --model-dir build/gemm/model]
+#
+
+import argparse
+import os
+import sys
+
+import sst
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--exe", required=True, help="RISC-V (riscv64) static executable to run")
+parser.add_argument("--device", help="kernel device name (gemm): attaches the kernel as a RoCC accelerator")
+parser.add_argument("--model-dir", help="build_kernel.sh work directory of the kernel")
+parser.add_argument("--cpu-clock", default="2.3GHz")
+parser.add_argument("--kernel-clock", default="1GHz")
+parser.add_argument("--stop-at", default="0 ns", help="stop the simulation at this time (0 ns: when the program exits)")
+parser.add_argument("--verbose", type=int, default=0, help="verbosity of the core and the OS")
+parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
+args = parser.parse_args(sys.argv[1:])
+
+if args.device:
+    libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
+    md = os.path.abspath(args.model_dir)
+    libs += [os.path.join(md, "build"), os.path.join(md, "build", "verilator-sst-element")]
+    os.environ["SST_LIB_PATH"] = ":".join(libs)
+
+cpu_clock = args.cpu_clock
+protocol = "MESI"
+phys_mem = "4GiB"
+
+sst.setProgramOption("timebase", "1ps")
+sst.setProgramOption("stop-at", args.stop_at)
+
+# ---------------------------------------------------------------- parameters
+osParams = {
+    "dbgLevel": args.verbose, "dbgMask": 8, "cores": 1, "hardwareThreadCount": 1,
+    "page_size": 4096, "physMemSize": phys_mem, "useMMU": True,
+}
+process = {
+    "env_count": 1, "env0": "OMP_NUM_THREADS=1",
+    "exe": os.path.abspath(args.exe), "arg0": os.path.basename(args.exe), "argc": 1,
+}
+cpuParams = {
+    "clock": cpu_clock, "verbose": args.verbose, "hardware_threads": 1,
+    "physical_fp_registers": 168, "physical_integer_registers": 180,
+    "integer_arith_cycles": 2, "integer_arith_units": 2, "fp_arith_cycles": 8, "fp_arith_units": 2,
+    "branch_unit_cycles": 2, "reorder_slots": 64, "decodes_per_cycle": 4, "issues_per_cycle": 4,
+    "retires_per_cycle": 4, "pause_when_retire_address": 0, "core_id": 0,
+}
+lsqParams = {"verbose": args.verbose, "address_mask": 0xFFFFFFFF, "max_stores": 8, "max_loads": 16}
+l1d = {"access_latency_cycles": "2", "cache_frequency": cpu_clock, "replacement_policy": "lru",
+       "coherence_protocol": protocol, "associativity": "8", "cache_line_size": "64",
+       "cache_size": "32 KB", "L1": "1"}
+l1i = dict(l1d, prefetcher="cassini.NextBlockPrefetcher", **{"prefetcher.reach": 1})
+l2 = {"access_latency_cycles": "14", "cache_frequency": cpu_clock, "replacement_policy": "lru",
+      "coherence_protocol": protocol, "associativity": "16", "cache_line_size": "64",
+      "cache_size": "1MB", "mshr_latency_cycles": 3}
+osl1 = dict(l1d)
+tlbParams = {"debug_level": 0, "hit_latency": 1, "num_hardware_threads": 1,
+             "num_tlb_entries_per_thread": 64, "tlb_set_size": 4}
+
+# ---------------------------------------------------------------- OS, MMU, memory
+node_os = sst.Component("os", "vanadis.VanadisNodeOS")
+node_os.addParams(osParams)
+node_os.addParams({"process0." + k: v for k, v in process.items()})
+mmu = node_os.setSubComponent("mmu", "mmu.simpleMMU")
+mmu.addParams({"debug_level": 0, "num_cores": 1, "num_threads": 1, "page_size": 4096})
+os_if = node_os.setSubComponent("mem_interface", "memHierarchy.standardInterface")
+
+os_cache = sst.Component("node_os.cache", "memHierarchy.Cache")
+os_cache.addParams(osl1)
+os_cache_low = os_cache.setSubComponent("lowlink", "memHierarchy.MemNIC")
+os_cache_low.addParams({"group": 1, "network_bw": "25GB/s"})
+
+rtr = sst.Component("chiprtr", "merlin.hr_router")
+rtr.addParams({"xbar_bw": "1GB/s", "link_bw": "1GB/s", "input_buf_size": "2KB", "num_ports": "3",
+               "flit_size": "72B", "output_buf_size": "2KB", "id": "0"})
+rtr.setSubComponent("topology", "merlin.singlerouter")
+
+dirctrl = sst.Component("dirctrl", "memHierarchy.DirectoryController")
+dirctrl.addParams({"coherence_protocol": protocol, "entry_cache_size": "1024",
+                   "addr_range_start": "0x0", "addr_range_end": "0xFFFFFFFF"})
+dir_nic = dirctrl.setSubComponent("highlink", "memHierarchy.MemNIC")
+dir_nic.addParams({"network_bw": "25GB/s", "group": 2})
+
+memctrl = sst.Component("memory", "memHierarchy.MemController")
+memctrl.addParams({"clock": cpu_clock, "backend.mem_size": phys_mem, "backing": "malloc",
+                   "initBacking": 1, "addr_range_start": 0, "addr_range_end": 0xFFFFFFFF})
+mem_be = memctrl.setSubComponent("backend", "memHierarchy.simpleMem")
+mem_be.addParams({"mem_size": phys_mem, "access_time": "1 ns"})
+
+sst.Link("dir_rtr").connect((rtr, "port1", "1ns"), (dir_nic, "port", "1ns"))
+sst.Link("dir_mem").connect((dirctrl, "lowlink", "1ns"), (memctrl, "highlink", "1ns"))
+sst.Link("os_l1").connect((os_if, "lowlink", "1ns"), (os_cache, "highlink", "1ns"))
+sst.Link("os_cache_rtr").connect((os_cache_low, "port", "1ns"), (rtr, "port2", "1ns"))
+
+# ---------------------------------------------------------------- the core
+cpu = sst.Component("cpu0", "vanadis.core")
+cpu.addParams(cpuParams)
+dec = cpu.setSubComponent("decoder", "vanadis.VanadisRISCV64Decoder", 0)
+dec.addParams({"loader_mode": 0, "uop_cache_entries": 1536, "predecode_cache_entries": 4})
+os_hdlr = dec.setSubComponent("os_handler", "vanadis.VanadisRISCV64OSHandler")
+bp = dec.setSubComponent("branch_unit", "vanadis.VanadisBasicBranchUnit")
+bp.addParams({"branch_entries": 32})
+lsq = cpu.setSubComponent("lsq", "vanadis.VanadisBasicLoadStoreQueue")
+lsq.addParams(lsqParams)
+dcache_if = lsq.setSubComponent("memory_interface", "memHierarchy.standardInterface")
+icache_if = cpu.setSubComponent("mem_interface_inst", "memHierarchy.standardInterface")
+
+proc_bus = sst.Component("processorBus", "memHierarchy.Bus")
+proc_bus.addParams({"bus_frequency": cpu_clock})
+cache_bus = sst.Component("cpu0.bus", "memHierarchy.Bus")
+cache_bus.addParams({"bus_frequency": cpu_clock})
+
+dtlb_w = sst.Component("cpu0.dtlb", "mmu.tlb_wrapper")
+dtlb_w.addParams({"debug_level": 0})
+dtlb = dtlb_w.setSubComponent("tlb", "mmu.simpleTLB")
+dtlb.addParams(tlbParams)
+itlb_w = sst.Component("cpu0.itlb", "mmu.tlb_wrapper")
+itlb_w.addParams({"debug_level": 0, "exe": True})
+itlb = itlb_w.setSubComponent("tlb", "mmu.simpleTLB")
+itlb.addParams(tlbParams)
+
+l1d_c = sst.Component("cpu0.l1dcache", "memHierarchy.Cache")
+l1d_c.addParams(l1d)
+l1d_high = l1d_c.setSubComponent("highlink", "memHierarchy.MemLink")
+l1d_low = l1d_c.setSubComponent("lowlink", "memHierarchy.MemLink")
+l1i_c = sst.Component("cpu0.l1icache", "memHierarchy.Cache")
+l1i_c.addParams(l1i)
+l1i_high = l1i_c.setSubComponent("highlink", "memHierarchy.MemLink")
+l1i_low = l1i_c.setSubComponent("lowlink", "memHierarchy.MemLink")
+l2_c = sst.Component("cpu0.l2cache", "memHierarchy.Cache")
+l2_c.addParams(l2)
+l2_high = l2_c.setSubComponent("highlink", "memHierarchy.MemLink")
+l2_low = l2_c.setSubComponent("lowlink", "memHierarchy.MemNIC")
+l2_low.addParams({"group": 1, "network_bw": "25GB/s"})
+
+# the kernel
+if args.device:
+    rocc = cpu.setSubComponent("rocc", "sodakernel.BambuKernelRoCC", 0)
+    rocc.addParams({"clockFreq": args.kernel_clock, "maxCycles": args.max_cycles, "max_instructions": 8})
+    model = rocc.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
+    model.addParams({"clockPort": "clock", "clockFreq": args.kernel_clock, "useVPI": 1})
+    rocc_if = rocc.setSubComponent("memory_interface", "memHierarchy.standardInterface")
+
+def link(name, a, b, lat="1ns"):
+    l = sst.Link(name)
+    l.connect((a[0], a[1], lat), (b[0], b[1], lat))
+    l.setNoCut()
+
+link("cpu_dbus", (dcache_if, "lowlink"), (proc_bus, "highlink0"))
+if args.device:
+    link("rocc_dbus", (rocc_if, "lowlink"), (proc_bus, "highlink1"))
+link("bus_dtlb", (proc_bus, "lowlink0"), (dtlb_w, "highlink"))
+link("dtlb_l1d", (dtlb_w, "lowlink"), (l1d_high, "port"))
+link("cpu_itlb", (icache_if, "lowlink"), (itlb_w, "highlink"))
+link("itlb_l1i", (itlb_w, "lowlink"), (l1i_high, "port"))
+link("l1d_bus", (l1d_low, "port"), (cache_bus, "highlink0"))
+link("l1i_bus", (l1i_low, "port"), (cache_bus, "highlink1"))
+link("bus_l2", (cache_bus, "lowlink0"), (l2_high, "port"))
+sst.Link("l2_rtr").connect((l2_low, "port", "1ns"), (rtr, "port0", "1ns"))
+sst.Link("mmu_dtlb").connect((mmu, "core0.dtlb", "1ns"), (dtlb, "mmu", "1ns"))
+sst.Link("mmu_itlb").connect((mmu, "core0.itlb", "1ns"), (itlb, "mmu", "1ns"))
+sst.Link("core_os").connect((cpu, "os_link", "5ns"), (node_os, "core0", "5ns"))
