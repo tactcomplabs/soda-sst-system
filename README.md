@@ -21,23 +21,36 @@ on the memory system like any other device.
 
 | Path | Holds |
 |---|---|
-| `configs/` | SST Python configs; `baseline.py` is the system with no accelerator |
-| `kernels/` | the kernel hardware taken from soda-benchmarks (Verilog and its verilator-sst build) |
-| `docs/DESIGN.md` | the architecture, the choices made and the open ones |
+| `src/` | the SST element library `sodakernel`: `BambuKernelHost`, which runs a bambu kernel over its native memory ports against a memHierarchy |
+| `configs/` | SST Python configs: `baseline.py` (memory system, no accelerator) and `kernel.py` (a kernel on it) |
+| `scripts/gemm_mini.sh` | gemm MINI end to end: PyTorch, Verilog, verilator-sst model, SST run |
+| `scripts/build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel |
 | `scripts/env.sh` | `source` it to get `sst` (16.0) and the soda-benchmarks tools on `PATH` |
+| `docs/DESIGN.md` | the architecture, what the adapter does and what it took to get right |
 
 ## Use
 
 ```bash
-source scripts/env.sh
-sst configs/baseline.py
+scripts/gemm_mini.sh        # about 3 minutes from scratch; build/gemm holds everything
 ```
 
-`baseline.py` is a Miranda stream generator, one L1 and a memory controller. It needs only the
-SST install, and its cache statistics and simulated time are the reference point for what an
-accelerator adds.
+It prints bambu's own testbench result for the kernel, then runs the same Verilog in SST twice,
+on flat memory and behind a 16 KiB L1, and checks the output memory against bambu's expected
+image:
+
+```text
+bambu testbench (Verilator): 1	123484   (pass, cycles)
+== --no-cache --mem-latency 50ns
+BambuKernelHost: PASSED: 2006472 kernel cycles, 34555 reads, 4536 writes ..., 0 of 9408 expected bytes wrong
+== --mem-latency 50ns
+BambuKernelHost: PASSED: 286132 kernel cycles, 34555 reads, 4536 writes ..., 0 of 9408 expected bytes wrong
+```
+
+`configs/baseline.py` needs only the SST install: a Miranda stream generator, one L1 and a memory
+controller.
 
 ## Status
 
-Scaffold. The memory system runs; no kernel is attached yet. The plan is in
-[docs/DESIGN.md](docs/DESIGN.md).
+The adapter works for one kernel (gemm, MINI, float32). The host still plays the testbench's other
+roles (reset, argument pointers, start, wait for done, load and check memory); a core takes them
+over in milestone 4 of [docs/DESIGN.md](docs/DESIGN.md).

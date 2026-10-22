@@ -1,0 +1,80 @@
+#
+# kernel.py
+#
+# A bambu kernel (verilator-sst Direct model) on a memory system, through BambuKernelHost.
+#
+#   sst configs/kernel.py -- --device gemm --run-dir build/gemm/exp/output/bambu-devpanda-tb/baseline \
+#       --model-dir build/gemm/model [--no-cache] [--mem-latency 50ns]
+#
+# --run-dir is the bambu output directory (tb_init.mem, tb_expected.mem); --model-dir is
+# scripts/build_kernel.sh's work directory for the same kernel.
+#
+
+import argparse
+import os
+import sys
+
+import sst
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--device", required=True, help="device name the model was built with")
+parser.add_argument("--run-dir", required=True, help="bambu output directory of the kernel")
+parser.add_argument("--model-dir", required=True, help="build_kernel.sh work directory")
+parser.add_argument("--clock", default="1GHz", help="kernel clock (default 1GHz)")
+parser.add_argument("--no-cache", action="store_true", help="kernel straight on the memory controller")
+parser.add_argument("--mem-latency", default="50ns", help="DRAM access time (default 50ns)")
+parser.add_argument("--read-size", type=int, default=0, help="1: use the size the kernel gives for reads")
+parser.add_argument("--lockstep", type=int, default=1, help="0: answer each channel as soon as its data is in")
+parser.add_argument("--fixed-latency", type=int, default=0, help="serve memory from the host after this many cycles (testbench-like), no memHierarchy traffic")
+parser.add_argument("--max-cycles", type=int, default=200000000)
+parser.add_argument("--verbose", type=int, default=0)
+args = parser.parse_args(sys.argv[1:])
+
+libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
+libs.append(os.path.join(os.path.abspath(args.model_dir), "build"))
+libs.append(os.path.join(os.path.abspath(args.model_dir), "build", "verilator-sst-element"))
+os.environ["SST_LIB_PATH"] = ":".join(libs)
+
+run = os.path.abspath(args.run_dir)
+
+host = sst.Component("kernel0", "sodakernel.BambuKernelHost")
+host.addParams({
+    "verbose": args.verbose,
+    "clockFreq": args.clock,
+    "imageFile": os.path.join(run, "tb_init.mem"),
+    "expectedFile": os.path.join(run, "tb_expected.mem"),
+    "readSize": args.read_size,
+    "maxCycles": args.max_cycles,
+    "fixedLatency": args.fixed_latency,
+    "lockstep": args.lockstep,
+})
+model = host.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
+model.addParams({"clockPort": "clock", "clockFreq": args.clock, "useVPI": 1})
+host_mem = host.setSubComponent("memory", "memHierarchy.standardInterface")
+
+mem = sst.Component("memory0", "memHierarchy.MemController")
+mem.addParams({
+    "clock": "1GHz",
+    "addr_range_start": 0x40000000,
+    "addr_range_end": 0x7FFFFFFF,
+    "backing": "malloc",
+})
+backend = mem.setSubComponent("backend", "memHierarchy.simpleMem")
+backend.addParams({"access_time": args.mem_latency, "mem_size": "1GiB"})
+
+if args.no_cache:
+    sst.Link("host_mem").connect((host_mem, "lowlink", "1ns"), (mem, "highlink", "1ns"))
+else:
+    l1 = sst.Component("l1cache0", "memHierarchy.Cache")
+    l1.addParams({
+        "cache_frequency": args.clock,
+        "access_latency_cycles": 2,
+        "cache_size": "16KiB",
+        "associativity": 4,
+        "cache_line_size": 64,
+        "L1": 1,
+        "replacement_policy": "lru",
+        "coherence_protocol": "MESI",
+    })
+    sst.Link("host_l1").connect((host_mem, "lowlink", "1ns"), (l1, "highlink", "1ns"))
+    sst.Link("l1_mem").connect((l1, "lowlink", "10ns"), (mem, "highlink", "10ns"))

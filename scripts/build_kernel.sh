@@ -1,0 +1,39 @@
+#!/bin/bash
+# Build the verilator-sst Direct model of a bambu kernel (no testbench), and install it into
+# <out>/lib so SST_LIB_PATH can point at it.
+#
+#   scripts/build_kernel.sh <bambu_dir> <name> <out_dir>
+#
+#   bambu_dir  the output/bambu-devpanda-tb/<strategy> directory of a soda-benchmarks experiment
+#   name       device name; the SST library is verilatorsst<name>Direct
+#   out_dir    work directory
+#
+# The top module is the kernel's own module (TOP_FNAME, default forward_kernel), with the ports
+# bambu gives it: clock, reset, start_port, P0.., the memory ports and done_port.
+
+set -e -o pipefail
+
+[ "$#" -eq 3 ] || { echo "Usage: $0 <bambu_dir> <name> <out_dir>" >&2; exit 1; }
+VERILATOR_SST_SRC="${VERILATOR_SST_SRC:-$SODA_ROOT/verilator-sst}"
+[ -f "$VERILATOR_SST_SRC/CMakeLists.txt" ] || { echo "ERROR: set VERILATOR_SST_SRC" >&2; exit 1; }
+
+BAMBU_DIR="$(cd "$1" && pwd)"
+NAME="$2"
+mkdir -p "$3"; OUT="$(cd "$3" && pwd)"
+TOP="${TOP_FNAME:-forward_kernel}"
+
+mkdir -p "$OUT/verilog"
+cat "$BAMBU_DIR/panda_libtech.v" "$BAMBU_DIR/$TOP.v" > "$OUT/verilog/kernel_top.sv"
+
+cmake -S "$VERILATOR_SST_SRC" -B "$OUT/build" \
+  -DENABLE_CUSTOM_MODULE=ON -DDISABLE_TESTING=ON \
+  -DVERILOG_SOURCE_DIR="$OUT/verilog" \
+  -DVERILOG_DEVICE="$NAME" \
+  -DVERILOG_TOP="$TOP" \
+  -DVERILOG_TOP_SOURCES=kernel_top.sv \
+  -DVERILATOR_OPTIONS="-Wno-fatal -Wno-lint -sv --no-timing --timescale-override 1ps/1ps --x-assign fast --x-initial unique --noassert +define+__M64 +define+__BAMBU_SIM__" \
+  -DENABLE_LINK_HANDLING=OFF \
+  -DCLOCK_PORT_NAME=clock \
+  > "$OUT/cmake-config.log" 2>&1
+cmake --build "$OUT/build" -j "$(sysctl -n hw.ncpu 2>/dev/null || nproc)" > "$OUT/build.log" 2>&1
+echo "built: $(find "$OUT/build" -name "libverilatorsst${NAME}Direct*" | head -1)"
