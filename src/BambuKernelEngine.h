@@ -42,6 +42,11 @@ public:
     bool readSizeFromPort = false; ///< read the size the kernel gives instead of the channel width
     uint64_t baseAddr = 0x40000000; ///< requests below this are ignored, as in the testbench
     uint64_t maxCycles = 200000000;  ///< give up on a kernel that runs longer
+    /// >= 0: serve memory from the engine's own byte map (see loadIdeal) instead of the memory
+    /// interface, answering a request this many cycles after the earliest cycle it can be answered
+    /// in. 0 is the timing of bambu's own testbench: the cycle counts match it (gemm: 123,482 against
+    /// 123,484). An ideal memory baseline, for a kernel whose data is given by loadIdeal.
+    int idealLatency = -1;
   };
 
   BambuKernelEngine(SST::Output &out, VerilatorSST::VerilatorSSTBase *model, StdMem *memory,
@@ -57,6 +62,10 @@ public:
   /// Offer a memory response; it is consumed (and true returned) when it answers a request of the
   /// engine's, which it always does when the engine owns the memory interface.
   bool handleMem(StdMem::Request *req);
+
+  /// Ideal memory only: put bytes in the engine's own memory.
+  void loadIdeal(uint64_t addr, const std::vector<uint8_t> &bytes);
+  bool ideal() const { return cfg.idealLatency >= 0; }
 
   /// Read memory through the same interface, on top of the kernel's traffic.
   void read(uint64_t addr, unsigned size, std::function<void(const std::vector<uint8_t> &)> done);
@@ -76,6 +85,7 @@ private:
   struct Entry {
     bool write = false;
     bool ready = false;
+    uint64_t readyAt = 0; ///< ideal memory: the first step it can be answered in
     unsigned partsLeft = 0;
     std::vector<uint8_t> data; ///< read data, little-endian
     std::function<void(const std::vector<uint8_t> &)> onData; ///< for read()
@@ -111,6 +121,7 @@ private:
   std::vector<bool> lastStall;
   uint64_t lastBp = 0; ///< back pressure written this cycle
   std::vector<std::shared_ptr<Entry>> rawReads; ///< keeps read() entries alive
+  std::unordered_map<uint64_t, uint8_t> idealMem; ///< ideal memory
 };
 
 } // namespace SST::SodaSystem

@@ -24,6 +24,8 @@ parser.add_argument("--clock", default="1GHz", help="kernel clock (default 1GHz)
 parser.add_argument("--no-cache", action="store_true", help="kernel straight on the memory controller")
 parser.add_argument("--mem-latency", default="50ns", help="DRAM access time (default 50ns)")
 parser.add_argument("--read-size", type=int, default=0, help="1: use the size the kernel gives for reads")
+parser.add_argument("--ideal-latency", type=int, default=-1,
+                    help="serve memory from the host (ideal memory, no memory system); 0 is the timing of bambu's own testbench")
 parser.add_argument("--max-cycles", type=int, default=200000000)
 parser.add_argument("--verbose", type=int, default=0)
 args = parser.parse_args(sys.argv[1:])
@@ -43,6 +45,7 @@ host.addParams({
     "expectedFile": os.path.join(run, "tb_expected.mem"),
     "readSize": args.read_size,
     "maxCycles": args.max_cycles,
+    "idealLatency": args.ideal_latency,
 })
 model = host.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
 model.addParams({"clockPort": "clock", "clockFreq": args.clock, "useVPI": 1})

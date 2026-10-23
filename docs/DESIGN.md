@@ -133,6 +133,17 @@ kernel (RevCoProc) ──────────── std interface ─┘
   library). Rev's `SST.h` and verilator-sst's have the same include guard, so Rev's headers must
   come first.
 
+## Ideal memory baseline
+
+`BambuKernelHost` can serve the kernel's memory from the engine itself instead of the memory
+system (`idealLatency` >= 0, `--ideal-latency N` in `configs/kernel.py`): the image is loaded into
+a byte map and each request is answered N cycles after the earliest cycle it can be answered in.
+N = 0 is the timing of bambu's own testbench (gemm: 123,482 against its 123,484), so it is the
+fast, memory-free reference to compare the real setups with, and the check that a kernel runs
+the same in the system as in bambu's testbench. Kernel cycles grow linearly with N (for gemm,
+123,482 + 36,111 x N). It exists only for the stand-alone host: with a core the data is in the
+core's memory, which the engine does not own.
+
 ## Milestones
 
 1. Baseline memory system. Done: `configs/baseline.py`.
@@ -148,10 +159,9 @@ kernel (RevCoProc) ──────────── std interface ─┘
 
 ## Open questions
 
-* *Resolved:* the engine's cycle count matches bambu's own testbench. With a host-local memory that
-  answers on the earliest step the engine allows (measured in a scratch copy, not kept in the
-  code), gemm takes 123,482 kernel cycles against the testbench's 123,484; the 2 are the
-  reset/start handshake. The earlier apparent gap of about a cycle per request (159,593) came from
+* *Resolved:* the engine's cycle count matches bambu's own testbench. With the ideal memory
+  (`idealLatency` 0, below), gemm takes 123,482 kernel cycles against the testbench's 123,484; the
+  2 are the reset/start handshake. The earlier apparent gap of about a cycle per request (159,593) came from
   a test whose "latency 1" was really one step more than the earliest. Kernel cycles are exactly
   123,482 + 36,111 x L for an extra memory latency of L cycles (L = 0, 1, 2, 5, 20 all fit).
   Differences between the setups are therefore memory-system latency: the average extra latency

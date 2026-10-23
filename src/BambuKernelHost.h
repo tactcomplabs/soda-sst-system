@@ -47,6 +47,7 @@ public:
     {"readSize",     "Read size: 0 always the channel width (as the testbench), 1 the size the kernel gives", "0"},
     {"baseAddr",     "Requests below this address are ignored, as in bambu's testbench", "0x40000000"},
     {"maxCycles",    "Give up after this many kernel cycles",                       "200000000"},
+    {"idealLatency", "If >= 0, serve memory from the host itself (no memory system), answering this many cycles after the earliest possible; 0 matches bambu's testbench timing", "-1"},
   )
 
   SST_ELI_DOCUMENT_PORTS()

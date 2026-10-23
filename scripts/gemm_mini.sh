@@ -64,6 +64,7 @@ run() {
   echo "== $*"
   sst "$HERE/configs/kernel.py" -- --device gemm --run-dir "$RUN" --model-dir "$WORK/model" "$@" | grep -E "PASSED|FAILED|wrong|Simulation is complete"
 }
+run --ideal-latency 0        # ideal memory: the timing of bambu's own testbench (cycles within 2 of it)
 run --no-cache --mem-latency 50ns
 run --mem-latency 50ns
 

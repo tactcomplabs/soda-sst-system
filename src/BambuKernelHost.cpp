@@ -64,6 +64,7 @@ BambuKernelHost::BambuKernelHost(SST::ComponentId_t id, const SST::Params &param
   cfg.readSizeFromPort = params.find<int>("readSize", 0) != 0;
   cfg.baseAddr = params.find<uint64_t>("baseAddr", 0x40000000);
   cfg.maxCycles = params.find<uint64_t>("maxCycles", 200000000);
+  cfg.idealLatency = params.find<int>("idealLatency", -1);
 
   // The model clocks itself at clockFreq; this clock runs at twice that and acts on the odd edges,
   // halfway between two edges of the model (see BambuKernelEngine).
@@ -101,9 +102,13 @@ void BambuKernelHost::init(unsigned int phase) {
   model->init(phase);
   memory->init(phase);
   if (phase == 0) {
-    // the image goes straight into the memory behind the hierarchy
-    for (const Region &r : image)
-      memory->sendUntimedData(new StdMem::Write(r.addr, r.bytes.size(), r.bytes));
+    // the image goes straight into the memory behind the hierarchy, or into the ideal memory
+    for (const Region &r : image) {
+      if (engine->ideal())
+        engine->loadIdeal(r.addr, r.bytes);
+      else
+        memory->sendUntimedData(new StdMem::Write(r.addr, r.bytes.size(), r.bytes));
+    }
   }
 }
 

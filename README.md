@@ -35,9 +35,10 @@ on the memory system like any other device.
 scripts/gemm_mini.sh        # about 3 minutes from scratch; build/gemm holds everything
 ```
 
-It prints bambu's own testbench result for the kernel, then runs the same Verilog in SST three
-ways. First, twice without a core, on flat memory and behind a 16 KiB L1, checking the output
-memory against bambu's expected image. Then with a Vanadis RISC-V core, whose program sets up the
+It prints bambu's own testbench result for the kernel, then runs the same Verilog in SST several
+ways. First, without a core: on an ideal memory (`--ideal-latency 0`, the timing of bambu's own
+testbench), on flat memory and behind a 16 KiB L1, checking the output memory against bambu's
+expected image. Then with a Vanadis RISC-V core, whose program sets up the
 data, starts the kernel, waits for it and checks the result against one computed on the core:
 
 ```text
