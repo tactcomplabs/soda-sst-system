@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the data of the generic driver program (sw/driver.c, sw/rev/driver.c) for a bambu kernel.
 
-    scripts/gen_driver.py <bambu_dir> <out.h>
+    scripts/gen_driver.py <bambu_dir> <out.h> [<globals.mem>]
 
 <bambu_dir> is the bambu output directory (tb_init.mem, tb_expected.mem). The header holds
 
@@ -15,8 +15,11 @@ The program copies the initial contents into its own array, gives the kernel poi
 the kernel and compares the checked bytes. The result is the reference of bambu's testbench (the
 kernel's LLVM IR compiled and run natively), the same one the stand-alone host checks.
 
-The kernel's own memory (below the first argument, bambu's heap and globals) is assumed to start
-zero, as it does for gemm and the other PolyBench kernels; initial data there is refused.
+The kernel's own memory (below the first argument: bambu's heap and the kernel's globals, such as
+the constant tables of trmm and symm) starts zero except for those globals. The core cannot write
+there, so the nonzero regions go to <globals.mem>, in the format of tb_init.mem, for the
+coprocessor to load before the run (its globalsFile parameter, --globals of configs/rev_system.py);
+without that argument a kernel that has such data is refused.
 """
 import sys
 
@@ -38,6 +41,7 @@ def load(path):
 
 def main():
     bambu_dir, out = sys.argv[1], sys.argv[2]
+    globals_out = sys.argv[3] if len(sys.argv) > 3 else None
     params, init = load(f"{bambu_dir}/tb_init.mem")
     _, exp = load(f"{bambu_dir}/tb_expected.mem")
     if not params:
@@ -46,10 +50,14 @@ def main():
     assert sorted(params) == list(range(nargs)), "argument numbers are not 0..n-1"
     base = min(params.values())
 
-    for addr, data in init:
-        if addr < base and any(data):
-            sys.exit(f"initial data below the first argument (0x{addr:x}): the kernel has globals "
-                     "with contents; the generic driver cannot load them yet")
+    glob = [(a, d) for a, d in init if a < base and any(d)]
+    if glob and not globals_out:
+        sys.exit(f"initial data below the first argument (0x{glob[0][0]:x}): the kernel has globals "
+                 "with contents; give a third argument to write them to a file")
+    if globals_out:
+        with open(globals_out, "w") as g:
+            for a, d in glob:
+                g.write(f"m 0 6 {a:x} {len(d)} {d[::-1].hex()}\n")
     end = max(a + len(d) for a, d in init + exp)
     size = end - base
     arena = bytearray(size)
@@ -97,7 +105,8 @@ def main():
         f.write("static const unsigned long checked_runs[NRUNS_CHECKED][3] = {\n" + ",\n".join(rows) + "\n};\n")
         f.write(arr("arena_init", bytes(arena)))
         f.write(arr("expected_bytes", expected_bytes))
-    print(f"{out}: {nargs} arguments, arena {size} bytes, {len(runs)} checked runs, {len(expected_bytes)} checked bytes")
+    print(f"{out}: {nargs} arguments, arena {size} bytes, {len(runs)} checked runs, {len(expected_bytes)} checked bytes"
+          + (f"; {len(glob)} global regions ({sum(len(d) for _, d in glob)} bytes) in {globals_out}" if globals_out else ""))
 
 
 if __name__ == "__main__":

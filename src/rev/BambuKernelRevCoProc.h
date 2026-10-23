@@ -35,6 +35,7 @@
 // headers need the `using namespace SST::Interfaces` it contains.
 #include "RevCoProc.h"
 
+#include "BambuImage.h"
 #include "BambuKernelEngine.h"
 
 namespace SST::SodaSystem {
@@ -59,6 +60,7 @@ public:
     {"readSize",    "Read size: 0 the channel width, 1 the size the kernel gives",     "0"},
     {"baseAddr",    "Requests below this address are ignored",                         "0"},
     {"maxCycles",   "Give up after this many kernel cycles",                           "200000000"},
+    {"globalsFile", "Memory regions the kernel needs at its own fixed addresses (its constants), in bambu's testbench image format; loaded into memory before the run", ""},
   )
 
   SST_ELI_DOCUMENT_SUBCOMPONENT_SLOTS(
@@ -112,6 +114,7 @@ private:
   // START waits for what the core has queued: a fence and a read through the core's controller
   bool syncing = false;
   uint64_t syncBuf = 0;
+  std::vector<BambuImage::Region> globals; ///< loaded in the init phase
   bool everStarted = false, reported = false;
 };
 

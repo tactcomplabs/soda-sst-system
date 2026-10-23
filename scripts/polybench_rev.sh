@@ -19,7 +19,7 @@ RUNS="${RUNS:-3}"
 REV_SRC="${REV_SRC:-$HOME/git/rev}"
 RVCC="${RVCC:-$HOME/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-elf-gcc}"
 
-python3 "$HERE/scripts/gen_driver.py" "$RUN" "$WORK/kernel_data.h"
+python3 "$HERE/scripts/gen_driver.py" "$RUN" "$WORK/kernel_data.h" "$WORK/kernel_globals.mem"
 "$RVCC" -march=rv64gc -static -O1 -I"$REV_SRC/common/syscalls" -I"$WORK" -DRUNS="$RUNS" \
   -o "$WORK/driver_rev.exe" "$HERE/sw/rev/driver.c"
 
@@ -27,5 +27,5 @@ export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 mkdir -p "$WORK/rev_run"
 echo "== $KERNEL on a Rev core (bambu testbench: $(cat "$RUN/07_results.txt" | tr '\t' ' '))"
 (cd "$WORK/rev_run" &&
-  sst "$HERE/configs/rev_system.py" -- --exe "$WORK/driver_rev.exe" --device "$KERNEL" --model-dir "$WORK/model" |
+  sst "$HERE/configs/rev_system.py" -- --exe "$WORK/driver_rev.exe" --device "$KERNEL" --model-dir "$WORK/model" --globals "$WORK/kernel_globals.mem" |
     grep -E "per run|wrong|PASSED|FAILED|FATAL|Simulation is complete")

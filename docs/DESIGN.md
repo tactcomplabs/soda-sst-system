@@ -170,6 +170,48 @@ cannot pass. Kernel cycles per run, gemm:
   write of 1 (running) can arrive after the program starts polling and it must not see the 2 left
   by the previous run.
 
+## The other PolyBench kernels
+
+All 13 PolyBench kernels of `sb_cli` (MINI, float32) run through `scripts/polybench_host.sh <kernel>`
+(PyTorch to Verilog to the stand-alone host) and on a Rev core through `scripts/polybench_rev.sh
+<kernel>`, and every one passes. Kernel cycles (bambu: its own testbench; ideal: `--ideal-latency 0`;
+host + L1: 50 ns memory, one run):
+
+| Kernel | bambu | ideal | host + L1 | Rev core, kernel cycles per run (3 runs) |
+|---|---|---|---|---|
+| atax | 26,929 | 26,927 | 70,627 | 81,487 81,358 81,284 |
+| bicg | 27,166 | 27,164 | 71,012 | 82,939 83,226 84,719 |
+| gemm | 123,484 | 123,482 | 286,132 | 353,329 349,399 348,011 349,432 (hand-written driver, sw/rev/gemm.c) |
+| gemver | 73,612 | 73,610 | 201,499 | 249,904 251,352 249,541 |
+| gesummv | 10,758 | 10,756 | 29,942 | 28,347 28,327 28,307 |
+| mvt | 27,813 | 27,811 | 73,603 | 84,975 85,505 86,241 |
+| twomm | 134,668 | 134,666 | 304,290 | 376,369 376,718 377,662 |
+| threemm | 188,661 | 188,659 | 418,263 | 521,020 520,825 520,797 |
+| syrk | 191,833 | 191,831 | 408,897 | 527,428 527,902 528,413 |
+| syr2k | 367,049 | 367,047 | 753,887 | 975,159 974,916 974,119 |
+| trmm | 149,762 | 149,760 | 339,310 | 427,821 428,192 429,410 |
+| symm | 161,286 | 161,284 | 368,238 | 464,430 463,299 464,113 |
+| doitgen | 99,092 | 99,090 | 232,566 | 289,701 289,777 289,851 |
+
+* **Ideal memory reproduces bambu's cycle count for every kernel, 2 cycles below it** (the
+  reset/start handshake), so the engine's timing is right across 13 different kernels, not just gemm.
+* **No program per kernel.** `scripts/gen_driver.py` turns bambu's testbench image (the arguments'
+  memory and the bytes bambu's native run left) into `kernel_data.h`; `sw/rev/driver.c` copies the
+  initial memory into an array, passes the kernel pointers into it (keeping the alignment bambu's
+  testbench had), runs the kernel RUNS times and compares the checked bytes. The reference is bambu's
+  native run of the kernel's IR, not an independent computation (gemm's `sw/rev/gemm.c` has one).
+  The check fails when it should: a corrupted expected byte gives FAILED.
+* **Kernel constants.** trmm and symm keep two 20x20 float tables (triangular and identity masks) in
+  the kernel's own memory at 0x40060c00 and 0x40061400. The core cannot write there, so the
+  generator writes them to `kernel_globals.mem` and the coprocessor loads them in the init phase
+  (`globalsFile`, `--globals`), the way the stand-alone host loads its image. Without them trmm gets
+  3,420 of 19,212 bytes wrong. This is the case Addressing.md predicted.
+* On a Rev core the three runs are nearly identical: the program rewrites the whole arena before each
+  run, so the kernel's data is in the cache even in the first run (gemm's hand-written driver
+  initialises once, hence its 1% first-run penalty). The difference to ideal memory is the memory
+  system: Rev is about 2.5 to 3.5 times the ideal cycles, the host with an L1 about 2 to 2.6.
+* Not done: the same generic driver and constants loading for the Vanadis core.
+
 ## Milestones
 
 1. Baseline memory system. Done: `configs/baseline.py`.
@@ -181,7 +223,7 @@ cannot pass. Kernel cycles per run, gemm:
    Done: `scripts/gemm_mini.sh`, 455,382 kernel cycles and 0 of 500 results wrong; the host's
    reset, argument and start roles are the program's, through RoCC instructions.
    Also done on a Rev core: `scripts/gemm_mini.sh` (stage 6), 354,355 kernel cycles.
-5. More kernels (the other 12 PolyBench ones), then multiple cores and kernels sharing memory.
+5. More kernels (the other 12 PolyBench ones: done, see above), then multiple cores and kernels sharing memory.
 
 ## Open questions
 

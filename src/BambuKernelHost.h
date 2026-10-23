@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "BambuImage.h"
 #include "BambuKernelEngine.h"
 
 namespace SST::SodaSystem {
@@ -62,17 +63,12 @@ public:
 private:
   using StdMem = SST::Interfaces::StandardMem;
 
-  struct Region {
-    uint64_t addr = 0;
-    std::vector<uint8_t> bytes;
-  };
+  using Region = BambuImage::Region;
 
   bool tick(SST::Cycle_t cycle);
   void handleMem(StdMem::Request *req);
   void startChecks();
 
-  static bool loadFile(const std::string &path, std::vector<Region> &regions,
-                       std::vector<uint64_t> &params, std::string &err);
 
   SST::Output out;
   VerilatorSST::VerilatorSSTBase *model = nullptr;

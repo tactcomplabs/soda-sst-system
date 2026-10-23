@@ -5,55 +5,10 @@
 #include "BambuKernelHost.h"
 
 #include <algorithm>
-#include <fstream>
-#include <sstream>
 
 namespace SST::SodaSystem {
 
 using namespace SST::VerilatorSST;
-
-// Lines (as in bambu's tb_shim_pkg.sv): "w <run> <id> <element> <value>" sets argument P<id>;
-// "m <run> <id> <addr> <bytes> <hex>" is a memory region, the hex string most significant byte
-// first. Run, id and <bytes> are decimal, the rest hex.
-bool BambuKernelHost::loadFile(const std::string &path, std::vector<Region> &regions,
-                               std::vector<uint64_t> &params, std::string &err) {
-  std::ifstream f(path);
-  if (!f) {
-    err = "cannot open " + path;
-    return false;
-  }
-  std::string line;
-  while (std::getline(f, line)) {
-    std::istringstream is(line);
-    std::string kind, zero;
-    is >> kind >> zero;
-    if (kind == "w") {
-      unsigned idx;
-      uint64_t elem, val;
-      is >> std::dec >> idx >> std::hex >> elem >> val;
-      if (params.size() <= idx)
-        params.resize(idx + 1, 0);
-      params[idx] = val;
-    } else if (kind == "m") {
-      unsigned id;
-      uint64_t addr;
-      unsigned size;
-      std::string hex;
-      is >> std::dec >> id >> std::hex >> addr >> std::dec >> size >> hex;
-      if (hex.size() != 2 * size) {
-        err = "bad region in " + path + ": " + line.substr(0, 40);
-        return false;
-      }
-      Region r;
-      r.addr = addr;
-      r.bytes.resize(size);
-      for (unsigned j = 0; j < size; j++)
-        r.bytes[j] = uint8_t(std::stoul(hex.substr(hex.size() - 2 * (j + 1), 2), nullptr, 16));
-      regions.push_back(std::move(r));
-    }
-  }
-  return true;
-}
 
 BambuKernelHost::BambuKernelHost(SST::ComponentId_t id, const SST::Params &params)
     : SST::Component(id) {
@@ -89,12 +44,16 @@ BambuKernelHost::BambuKernelHost(SST::ComponentId_t id, const SST::Params &param
 
   std::string err;
   const std::string imageFile = params.find<std::string>("imageFile", "");
-  if (imageFile.empty() || !loadFile(imageFile, image, paramVals, err))
+  BambuImage img;
+  if (imageFile.empty() || !img.load(imageFile, err))
     out.fatal(CALL_INFO, -1, "image: %s\n", err.empty() ? "imageFile not set" : err.c_str());
-  std::vector<uint64_t> unused;
+  image = std::move(img.regions);
+  paramVals = std::move(img.params);
   const std::string expectedFile = params.find<std::string>("expectedFile", "");
-  if (!expectedFile.empty() && !loadFile(expectedFile, expected, unused, err))
+  BambuImage exp;
+  if (!expectedFile.empty() && !exp.load(expectedFile, err))
     out.fatal(CALL_INFO, -1, "expected: %s\n", err.c_str());
+  expected = std::move(exp.regions);
 
   out.verbose(CALL_INFO, 1, 0, "%u argument ports, %zu image regions, %zu to check\n", engine->numArgs(),
               image.size(), expected.size());

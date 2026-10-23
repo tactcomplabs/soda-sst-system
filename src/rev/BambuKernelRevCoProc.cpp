@@ -38,12 +38,26 @@ BambuKernelRevCoProc::BambuKernelRevCoProc(SST::ComponentId_t id, SST::Params &p
   if (!memory)
     output->fatal(CALL_INFO, -1, "no subcomponent in the memory slot\n");
   engine = std::make_unique<BambuKernelEngine>(*output, model, memory, cfg);
+
+  const std::string globalsFile = params.find<std::string>("globalsFile", "");
+  if (!globalsFile.empty()) {
+    BambuImage img;
+    std::string err;
+    if (!img.load(globalsFile, err))
+      output->fatal(CALL_INFO, -1, "globalsFile: %s\n", err.c_str());
+    globals = std::move(img.regions);
+  }
   args.assign(engine->numArgs(), 0);
 }
 
 void BambuKernelRevCoProc::init(unsigned int phase) {
   model->init(phase);
   memory->init(phase);
+  // the kernel's constants go straight into the memory behind the cache, as the standalone host
+  // loads its image: the core cannot write to the kernel's own region
+  if (phase == 0)
+    for (const auto &r : globals)
+      memory->sendUntimedData(new StdMem::Write(r.addr, r.bytes.size(), r.bytes));
 }
 
 void BambuKernelRevCoProc::setup() {

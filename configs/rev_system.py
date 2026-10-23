@@ -28,6 +28,7 @@ parser.add_argument("--model-dir", required=True, help="build_kernel.sh work dir
 parser.add_argument("--cpu-clock", default="2.0GHz")
 parser.add_argument("--kernel-clock", default="1GHz")
 parser.add_argument("--mem-latency", default="50ns", help="DRAM access time")
+parser.add_argument("--globals", default="", help="the kernel's constants, in bambu's testbench image format (gen_driver.py writes it)")
 parser.add_argument("--verbose", type=int, default=0, help="verbosity of the coprocessor")
 parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
 args = parser.parse_args(sys.argv[1:])
@@ -60,6 +61,8 @@ cpu_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 
 cp = cpu.setSubComponent("co_proc", "sodarev.BambuKernelRevCoProc")
 cp.addParams({"verbose": args.verbose, "clockFreq": args.kernel_clock, "maxCycles": args.max_cycles})
+if args.globals:
+    cp.addParams({"globalsFile": os.path.abspath(args.globals)})
 model = cp.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
 model.addParams({"clockPort": "clock", "clockFreq": args.kernel_clock, "useVPI": 1})
 cp_if = cp.setSubComponent("memory", "memHierarchy.standardInterface")

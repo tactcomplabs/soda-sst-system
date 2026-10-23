@@ -23,7 +23,7 @@ if(NOT EXISTS "${SST_ELEMENTS_SRC}/sst/elements/vanadis/rocc/vroccinterface.h")
 endif()
 
 # the kernel engine is compiled once and goes into both element libraries
-add_library(bambu_engine OBJECT src/BambuKernelEngine.cpp src/BambuKernelEngine.h)
+add_library(bambu_engine OBJECT src/BambuKernelEngine.cpp src/BambuKernelEngine.h src/BambuImage.cpp src/BambuImage.h)
 set_property(TARGET bambu_engine PROPERTY CXX_STANDARD 17)
 set_property(TARGET bambu_engine PROPERTY POSITION_INDEPENDENT_CODE ON)
 target_include_directories(bambu_engine PRIVATE src ${VERILATOR_SST_SRC}/verilator-sst-element ${SST_PREFIX}/include)

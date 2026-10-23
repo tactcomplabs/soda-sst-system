@@ -39,7 +39,8 @@ intermediate buffer; `libbambu` supplies it):
   them are zero, so zeroed memory is enough (`sw/link.ld` reserves 0x40000000 to 0x40061000).
 * A kernel with constants or weights would have nonzero initial contents there. bambu's testbench
   image (`tb_init.mem`) already carries them; a core-driven flow would have to load them at the
-  same addresses. Not exercised yet.
+  same addresses. Done for trmm and symm (their constant tables, see DESIGN.md): the coprocessor
+  loads them through its memory interface in the init phase.
 * The kernel stores absolute addresses in this memory (the heap's own pointers, like `0x40000400`
   written to `freep`). The region cannot be moved by changing the program: it is fixed when the
   kernel is synthesised, or it needs an adapter that translates every request address in the
@@ -96,5 +97,4 @@ does too (`baseAddr`); `BambuKernelRoCC` turns that off.
 ## Not checked
 
 * `--base-address` on a rebuild.
-* A kernel with nonzero initial data in its region, loaded by a core's program.
 * Whether `readSize=1` is right for every kernel, not just gemm.
