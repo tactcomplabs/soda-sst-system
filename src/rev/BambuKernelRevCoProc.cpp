@@ -52,6 +52,12 @@ void BambuKernelRevCoProc::setup() {
   engine->setLineSize(memory->getLineSize());
 }
 
+void BambuKernelRevCoProc::complete(unsigned int phase) {
+  if (phase == 0)
+    output->verbose(CALL_INFO, 1, 0, "complete phase\n");
+  memory->complete(phase);
+}
+
 void BambuKernelRevCoProc::finish() {
   model->finish();
   memory->finish();

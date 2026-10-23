@@ -72,6 +72,7 @@ public:
 
   void init(unsigned int phase) override;
   void setup() override;
+  void complete(unsigned int phase) override;
   void finish() override;
 
   bool IssueInst(const SST::RevCPU::RevFeature *F, SST::RevCPU::RevRegFile *R, SST::RevCPU::RevMem *M,
