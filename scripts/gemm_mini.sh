@@ -9,6 +9,8 @@
 #      bambu's expected memory image
 #   5. SST runs a Vanadis RISC-V core with the same kernel as its RoCC accelerator: a program
 #      (sw/gemm.c) sets up the data, starts the kernel and checks the result itself
+#   6. the same with a Rev core (if Rev is installed with the coproc-init branch, see docs/RevSpike.md):
+#      the kernel is a RevCoProc with a memory port of its own on the core's cache
 #
 #   scripts/gemm_mini.sh [work_dir]      (default build/gemm)
 #
@@ -72,3 +74,15 @@ echo "== core + kernel (Vanadis)"
 (cd "$WORK/run" && rm -f stdout-* stderr-* &&
   sst "$HERE/configs/system.py" -- --exe "$HERE/sw/gemm" --device gemm --model-dir "$WORK/model" |
     grep -E "finished|Simulation is complete" && cat stdout-*)
+
+# 6. a Rev core (needs Rev's newlib toolchain, RVCC, and a Rev with the coproc-init branch installed)
+if [ -f "$HERE/build/elements/libsodarev.dylib" ] && [ -f "${RVCC:-$HOME/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-elf-gcc}" ]; then
+  make -C "$HERE/sw/rev" gemm > /dev/null
+  mkdir -p "$WORK/rev_run"
+  echo "== Rev core + kernel"
+  (cd "$WORK/rev_run" &&
+    sst "$HERE/configs/rev_system.py" -- --exe "$HERE/sw/rev/gemm.exe" --device gemm --model-dir "$WORK/model" |
+      grep -E "finished|Simulation is complete|results wrong|PASSED|FAILED")
+else
+  echo "== Rev core + kernel: skipped (no Rev coprocessor library or no Rev toolchain)"
+fi

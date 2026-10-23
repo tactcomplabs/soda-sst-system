@@ -3,7 +3,7 @@ RVCC ?= $(HOME)/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-
 REV_SRC ?= $(HOME)/git/rev
 CFLAGS = -march=rv64gc -static -O1 -I$(REV_SRC)/common/syscalls
 
-all: spike
+all: spike gemm
 
 %: %.c
 	$(RVCC) $(CFLAGS) -o $@.exe $<

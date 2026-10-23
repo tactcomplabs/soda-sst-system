@@ -22,8 +22,15 @@ if(NOT EXISTS "${SST_ELEMENTS_SRC}/sst/elements/vanadis/rocc/vroccinterface.h")
   message(FATAL_ERROR "set SST_ELEMENTS_SRC to the src/ directory of an sst-elements source tree")
 endif()
 
+# the kernel engine is compiled once and goes into both element libraries
+add_library(bambu_engine OBJECT src/BambuKernelEngine.cpp src/BambuKernelEngine.h)
+set_property(TARGET bambu_engine PROPERTY CXX_STANDARD 17)
+set_property(TARGET bambu_engine PROPERTY POSITION_INDEPENDENT_CODE ON)
+target_include_directories(bambu_engine PRIVATE src ${VERILATOR_SST_SRC}/verilator-sst-element ${SST_PREFIX}/include)
+target_compile_options(bambu_engine PRIVATE ${SST_CXXFLAGS})
+
 add_library(sodakernel SHARED
-  src/BambuKernelEngine.cpp src/BambuKernelEngine.h
+  $<TARGET_OBJECTS:bambu_engine>
   src/BambuKernelHost.cpp src/BambuKernelHost.h
   src/BambuKernelRoCC.cpp src/BambuKernelRoCC.h)
 set_property(TARGET sodakernel PROPERTY CXX_STANDARD 17)
@@ -38,9 +45,12 @@ target_link_options(sodakernel PRIVATE -undefined dynamic_lookup)
 # coproc-init of the Rev repository) ----
 set(REV_SRC "$ENV{HOME}/git/rev" CACHE PATH "Rev source tree")
 if(EXISTS "${REV_SRC}/include/RevCoProc.h")
-  add_library(sodarev SHARED src/rev/RevSpikeCoProc.cpp src/rev/RevSpikeCoProc.h)
+  add_library(sodarev SHARED $<TARGET_OBJECTS:bambu_engine>
+    src/rev/RevSpikeCoProc.cpp src/rev/RevSpikeCoProc.h
+    src/rev/BambuKernelRevCoProc.cpp src/rev/BambuKernelRevCoProc.h)
   set_property(TARGET sodarev PROPERTY CXX_STANDARD 17)
-  target_include_directories(sodarev PRIVATE src/rev ${REV_SRC}/include ${REV_SRC}/common/include
+  target_include_directories(sodarev PRIVATE src src/rev ${VERILATOR_SST_SRC}/verilator-sst-element
+    ${REV_SRC}/include ${REV_SRC}/common/include
     ${REV_SRC}/SST_SRC ${SST_PREFIX} ${SST_PREFIX}/include)
   target_compile_options(sodarev PRIVATE ${SST_CXXFLAGS} -frounding-math -ftrapping-math)
   target_link_options(sodarev PRIVATE -undefined dynamic_lookup)

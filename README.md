@@ -21,9 +21,9 @@ on the memory system like any other device.
 
 | Path | Holds |
 |---|---|
-| `src/` | the SST element library `sodakernel`: `BambuKernelEngine` (a bambu kernel over its native memory ports, as StandardMem requests), `BambuKernelHost` (it as a stand-alone component with a testbench's roles) and `BambuKernelRoCC` (it as a RoCC accelerator of a Vanadis core) |
-| `configs/` | SST Python configs: `baseline.py` (memory system, no accelerator), `kernel.py` (a kernel on it, no core) and `system.py` (a Vanadis core with the kernel attached) |
-| `sw/` | programs for the core: `gemm.c` drives the kernel (freestanding RISC-V, no libc; `make -C sw`) |
+| `src/` | the SST element library `sodakernel`: `BambuKernelEngine` (a bambu kernel over its native memory ports, as StandardMem requests), `BambuKernelHost` (it as a stand-alone component with a testbench's roles) and `BambuKernelRoCC` (it as a RoCC accelerator of a Vanadis core) and, with Rev, `BambuKernelRevCoProc` (it as a coprocessor of a Rev core) |
+| `configs/` | SST Python configs: `baseline.py` (memory system, no accelerator), `kernel.py` (a kernel on it, no core) and `system.py` (a Vanadis core with the kernel attached) and `rev_system.py` (a Rev core with it) |
+| `sw/` | programs for the cores: `gemm.c` for Vanadis (freestanding RISC-V, no libc; `make -C sw`), `rev/gemm.c` for Rev (`make -C sw/rev`) |
 | `scripts/gemm_mini.sh` | gemm MINI end to end: PyTorch, Verilog, verilator-sst model, SST run |
 | `scripts/build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel |
 | `scripts/env.sh` | `source` it to get `sst` (16.0) and the soda-benchmarks tools on `PATH` |

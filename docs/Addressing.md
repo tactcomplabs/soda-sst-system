@@ -77,11 +77,16 @@ does too (`baseAddr`); `BambuKernelRoCC` turns that off.
 
 * **Vanadis (done).** Virtual addresses through the core's TLB; the heap range has to be mapped.
   No other address problem was met.
-* **Rev (not tried).** Memory is flat and physical, so there is no translation and no page
-  touching. Its default `memSize` is 1 GiB, exactly 0x40000000, which puts the heap out of range
-  unless `memSize` is larger or the kernel is synthesised with a lower `--base-address`. Where Rev
-  puts its own stack and heap, and where the ELF loads, is not known, so a collision with the
-  0x40000000 block is not ruled out.
+* **Rev (done).** Rev has a segment-checked virtual address space with pages mapped on first
+  touch, and passes its virtual addresses straight to memHierarchy. The kernel, with a memory port
+  of its own on the core's cache, uses the program's pointers as they are, and its heap at
+  0x40000000 needed nothing from the program: it is just memory above the program's stack (Rev's
+  stack ends at `memSize - 1024`, 0x3FFFFC00 for 1 GiB). A *program* that wanted to claim that
+  range would have to `mmap` it, which only succeeds inside Rev's free heap segment (`maxHeapSize`
+  above the static data, a quarter of `memSize` by default), so it would need a larger
+  `maxHeapSize` or a kernel synthesised with a lower `--base-address`. (An earlier version of
+  this note blamed `memSize` and called Rev's memory flat; both were wrong.) The kernel's port
+  bypasses Rev's segment checks, so an exact read size matters even more there.
 * **More than one kernel.** Every bambu kernel that uses `malloc` expects the same block at
   0x40000000, so two in one flat address space collide. Options: a different `--base-address`
   per kernel at synthesis, or an adapter window that relocates the kernel's internal range per
@@ -92,5 +97,4 @@ does too (`baseAddr`); `BambuKernelRoCC` turns that off.
 
 * `--base-address` on a rebuild.
 * A kernel with nonzero initial data in its region, loaded by a core's program.
-* Rev's memory layout and how its coprocessor interface reaches memory.
 * Whether `readSize=1` is right for every kernel, not just gemm.

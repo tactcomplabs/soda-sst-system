@@ -59,3 +59,10 @@ newlib toolchain (`RVCC`, default `~/git/riscv-tools/...`).
   `maxHeapSize` has to grow or the kernel be synthesised with a lower `--base-address`. The
   coprocessor's own port bypasses Rev's segment checks. This corrects the Rev paragraph of
   Addressing.md, which blamed `memSize`.
+
+## Superseded
+
+The spike reads the source registers of a command when it runs the command, not when it is
+decoded; the core runs on and may have changed them by then (gemm's six SETARGs all saw the loop's
+last values). `BambuKernelRevCoProc` (docs/DESIGN.md) stalls the hart after the decode and takes
+the operands at once, and is the one to copy from; the spike's stores happen to run promptly.

@@ -106,6 +106,33 @@ What had to be got right:
   program's own gemm (any summation order) must equal the kernel's output bit for bit. A run with
   alpha and beta swapped fails 495 of 500, so the comparison can fail.
 
+## The Rev core (milestone 4, second core)
+
+gemm also runs as a Rev coprocessor (`BambuKernelRevCoProc`, `configs/rev_system.py`,
+`sw/rev/gemm.c`): 354,355 kernel cycles and 0 of 500 results wrong, with alpha and beta swapped
+495 of 500. The engine is the same one; what changes is the shape around it:
+
+```text
+Rev core ── RevBasicMemCtrl ── std interface ──┐
+                                               ├── bus ── L1 ── memory
+kernel (RevCoProc) ──────────── std interface ─┘
+```
+
+* Instructions (custom-0): SETARG, START, STATUS, CYCLES, with the answer in `rd`, no status record
+  in memory. START first waits for everything the core has queued (a fence and a read through
+  Rev's own controller), so the data the core wrote is in the cache before the kernel looks.
+* **Operands are taken at once.** Rev turns the instruction into a NOP and runs on; the
+  coprocessor stalls the hart from the cycle after the decode (`ExternalStallHart`, applied in
+  `ClockTick`; applied in `IssueInst` the core would decode the same instruction again after the
+  release) and releases it when it has the operands or has written the answer. Reading the
+  registers later gave stale values (all six SETARGs saw the loop's last one).
+* Rev needs the `coproc-init` branch (it forwards init/setup/finish to the coprocessor; without it
+  the coprocessor's memory interface never finds a destination), and programs use Rev's own
+  syscall wrappers, since newlib's stdio needs `brk(0)`.
+* Both element libraries share one compiled copy of the engine (`bambu_engine`, an object
+  library). Rev's `SST.h` and verilator-sst's have the same include guard, so Rev's headers must
+  come first.
+
 ## Milestones
 
 1. Baseline memory system. Done: `configs/baseline.py`.
@@ -116,6 +143,7 @@ What had to be got right:
 4. A Vanadis core runs a driver program that sets up the data, starts the kernel and verifies it.
    Done: `scripts/gemm_mini.sh`, 455,382 kernel cycles and 0 of 500 results wrong; the host's
    reset, argument and start roles are the program's, through RoCC instructions.
+   Also done on a Rev core: `scripts/gemm_mini.sh` (stage 6), 354,355 kernel cycles.
 5. More kernels (the other 12 PolyBench ones), then multiple cores and kernels sharing memory.
 
 ## Open questions
