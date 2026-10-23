@@ -144,6 +144,32 @@ the same in the system as in bambu's testbench. Kernel cycles grow linearly with
 123,482 + 36,111 x N). It exists only for the stand-alone host: with a core the data is in the
 core's memory, which the engine does not own.
 
+## Running the kernel more than once
+
+The first run has cold caches. `BambuKernelHost` (`--runs N` in `configs/kernel.py`) and the
+driver programs (`make RUNS=N`; `scripts/gemm_mini.sh` uses 3) run the kernel N times back to back,
+and the programs clear the result buffer before each run, so a result left by the previous one
+cannot pass. Kernel cycles per run, gemm:
+
+| Setup | Runs |
+|---|---|
+| Ideal memory (`--ideal-latency 0`) | 123,482 123,416 123,426 |
+| Standalone host, L1, 50 ns | 286,132 273,417 272,327 273,318 |
+| Rev core | 353,329 349,399 348,011 349,432 |
+| Vanadis core | 455,444 425,641 425,663 |
+
+* The first run is the slowest wherever there is a cache (1% to 7% here: the working set is about
+  10 KiB and the L1 holds it, so only the first touches miss).
+* Even with ideal memory the runs differ slightly, and later runs make slightly fewer requests
+  (34,542 reads against 34,555 for gemm): the kernel's own `malloc` state is left in memory
+  between runs, so the second run takes a different path through the allocator. Only the first
+  run has the pristine heap (and is the one that matches bambu's testbench to 2 cycles).
+* Restarting needed one fix: the engine kept the first run's start cycle, so the cycle limit
+  tripped at the start of the second.
+* On Vanadis the program also clears the status record before START, since the accelerator's
+  write of 1 (running) can arrive after the program starts polling and it must not see the 2 left
+  by the previous run.
+
 ## Milestones
 
 1. Baseline memory system. Done: `configs/baseline.py`.

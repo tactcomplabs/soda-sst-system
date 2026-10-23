@@ -66,6 +66,8 @@ void BambuKernelEngine::start(const std::vector<uint64_t> &a) {
   state = State::Reset;
   done = false;
   c = 0;
+  startCycle = doneCycle = 0; // a second run must not see the first one's
+  reads = writes = ignored = stalls = 0; // counted per run
 }
 
 void BambuKernelEngine::loadIdeal(uint64_t addr, const std::vector<uint8_t> &bytes) {
@@ -183,7 +185,7 @@ void BambuKernelEngine::step() {
   if (n < cfg.resetCycles + 2)
     return;
 
-  if (n - startCycle > cfg.maxCycles)
+  if (state == State::Run && n - startCycle > cfg.maxCycles)
     out.fatal(CALL_INFO, -1, "kernel did not finish in %" PRIu64 " cycles\n", cfg.maxCycles);
   if (state == State::Run && (n - startCycle) % 10000 == 0)
     out.verbose(CALL_INFO, 1, 0, "cycle %" PRIu64 ": %" PRIu64 " reads, %" PRIu64 " writes, %zu in flight, done=%d\n",

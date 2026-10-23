@@ -14,6 +14,9 @@
 #
 #   scripts/gemm_mini.sh [work_dir]      (default build/gemm)
 #
+# RUNS (default 3) is how many times the kernel is run back to back in the core runs and the L1 run:
+# the first run has cold caches, the others show the warm numbers and exercise a restart.
+#
 # Needs what soda-benchmarks needs (docs/ModelConversionTools.md there), including torch-mlir's
 # Python; TORCH_MLIR_DIR says where it is (default $SODA_ROOT/torch-mlir).
 
@@ -25,6 +28,7 @@ WORK="${1:-$HERE/build/gemm}"
 mkdir -p "$WORK"; WORK="$(cd "$WORK" && pwd)"
 SB="$SODA_ROOT/soda-benchmarks"
 TORCH_MLIR_DIR="${TORCH_MLIR_DIR:-$SODA_ROOT/torch-mlir}"
+RUNS="${RUNS:-3}"
 
 . "$TORCH_MLIR_DIR/venv/bin/activate"
 export PYTHONPATH="$TORCH_MLIR_DIR/build/tools/torch-mlir/python_packages/torch_mlir:$SB"
@@ -62,28 +66,28 @@ export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 # 4. SST
 run() {
   echo "== $*"
-  sst "$HERE/configs/kernel.py" -- --device gemm --run-dir "$RUN" --model-dir "$WORK/model" "$@" | grep -E "PASSED|FAILED|wrong|Simulation is complete"
+  sst "$HERE/configs/kernel.py" -- --device gemm --run-dir "$RUN" --model-dir "$WORK/model" "$@" | grep -E "PASSED|FAILED|wrong|per run|Simulation is complete"
 }
 run --ideal-latency 0        # ideal memory: the timing of bambu's own testbench (cycles within 2 of it)
 run --no-cache --mem-latency 50ns
-run --mem-latency 50ns
+run --mem-latency 50ns --runs "$RUNS"
 
 # 5. the core
-make -C "$HERE/sw" > /dev/null
+make -B -C "$HERE/sw" RUNS="$RUNS" > /dev/null
 mkdir -p "$WORK/run"
 echo "== core + kernel (Vanadis)"
 (cd "$WORK/run" && rm -f stdout-* stderr-* &&
   sst "$HERE/configs/system.py" -- --exe "$HERE/sw/gemm" --device gemm --model-dir "$WORK/model" |
-    grep -E "finished|Simulation is complete" && cat stdout-*)
+    grep -E "Simulation is complete" && cat stdout-*)
 
 # 6. a Rev core (needs Rev's newlib toolchain, RVCC, and a Rev with the coproc-init branch installed)
 if [ -f "$HERE/build/elements/libsodarev.dylib" ] && [ -f "${RVCC:-$HOME/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-elf-gcc}" ]; then
-  make -C "$HERE/sw/rev" gemm > /dev/null
+  make -B -C "$HERE/sw/rev" gemm RUNS="$RUNS" > /dev/null
   mkdir -p "$WORK/rev_run"
   echo "== Rev core + kernel"
   (cd "$WORK/rev_run" &&
     sst "$HERE/configs/rev_system.py" -- --exe "$HERE/sw/rev/gemm.exe" --device gemm --model-dir "$WORK/model" |
-      grep -E "finished|Simulation is complete|results wrong|PASSED|FAILED")
+      grep -E "per run|Simulation is complete|results wrong|PASSED|FAILED")
 else
   echo "== Rev core + kernel: skipped (no Rev coprocessor library or no Rev toolchain)"
 fi

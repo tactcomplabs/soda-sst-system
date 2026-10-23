@@ -77,6 +77,7 @@ public:
   /// done_port seen and every request answered
   bool finished() const { return state == State::Finished; }
   uint64_t cycles() const { return doneCycle - startCycle; }
+  /// requests of the current (or last) run
   uint64_t reads = 0, writes = 0, ignored = 0, stalls = 0;
 
 private:

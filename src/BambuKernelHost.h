@@ -47,6 +47,7 @@ public:
     {"readSize",     "Read size: 0 always the channel width (as the testbench), 1 the size the kernel gives", "0"},
     {"baseAddr",     "Requests below this address are ignored, as in bambu's testbench", "0x40000000"},
     {"maxCycles",    "Give up after this many kernel cycles",                       "200000000"},
+    {"runs",         "Run the kernel this many times back to back (the first run has cold caches); the memory is checked after the last", "1"},
     {"idealLatency", "If >= 0, serve memory from the host itself (no memory system), answering this many cycles after the earliest possible; 0 matches bambu's testbench timing", "-1"},
   )
 
@@ -83,6 +84,8 @@ private:
   std::vector<Region> image, expected;
   std::vector<uint64_t> paramVals;
 
+  unsigned runs = 1;
+  std::vector<uint64_t> runCycles;
   bool started = false, checking = false;
   unsigned checksLeft = 0;
   uint64_t mismatches = 0, checkedBytes = 0;

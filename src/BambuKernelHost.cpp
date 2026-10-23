@@ -4,6 +4,7 @@
 
 #include "BambuKernelHost.h"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 
@@ -65,6 +66,7 @@ BambuKernelHost::BambuKernelHost(SST::ComponentId_t id, const SST::Params &param
   cfg.baseAddr = params.find<uint64_t>("baseAddr", 0x40000000);
   cfg.maxCycles = params.find<uint64_t>("maxCycles", 200000000);
   cfg.idealLatency = params.find<int>("idealLatency", -1);
+  runs = std::max(1u, params.find<unsigned>("runs", 1));
 
   // The model clocks itself at clockFreq; this clock runs at twice that and acts on the odd edges,
   // halfway between two edges of the model (see BambuKernelEngine).
@@ -127,6 +129,12 @@ void BambuKernelHost::finish() {
              " expected bytes wrong\n",
              pass ? "PASSED" : "FAILED", engine->cycles(), engine->reads, engine->writes, engine->ignored,
              mismatches, checkedBytes);
+  if (runCycles.size() > 1) {
+    out.output("BambuKernelHost: kernel cycles per run:");
+    for (uint64_t c : runCycles)
+      out.output(" %" PRIu64, c);
+    out.output("\n");
+  }
 }
 
 bool BambuKernelHost::tick(SST::Cycle_t cycle) {
@@ -137,8 +145,15 @@ bool BambuKernelHost::tick(SST::Cycle_t cycle) {
     engine->start(paramVals);
   }
   engine->step();
-  if (engine->finished() && !checking)
-    startChecks();
+  if (engine->finished() && !checking) {
+    runCycles.push_back(engine->cycles());
+    if (runCycles.size() < runs) {
+      out.verbose(CALL_INFO, 1, 0, "run %zu took %" PRIu64 " cycles; starting the next\n", runCycles.size(), engine->cycles());
+      engine->start(paramVals);
+    } else {
+      startChecks();
+    }
+  }
   return false;
 }
 

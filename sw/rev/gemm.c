@@ -56,6 +56,10 @@ static void put_dec(uint64_t v) {
 
 enum { NI = 20, NJ = 25, NK = 30 };
 
+#ifndef RUNS
+#define RUNS 1 // how many times the kernel is run back to back; the first run has cold caches
+#endif
+
 static float A[NI * NK], B[NK * NJ], C[NI * NJ], R[NI * NJ], alpha, beta;
 
 int main(void) {
@@ -68,10 +72,8 @@ int main(void) {
     for (int j = 0; j < NJ; j++)
       B[k * NJ + j] = (float)((3 * k + j) % 5 - 2);
   for (int i = 0; i < NI; i++)
-    for (int j = 0; j < NJ; j++) {
+    for (int j = 0; j < NJ; j++)
       C[i * NJ + j] = (float)((i * j) % 4);
-      R[i * NJ + j] = -1.0f;
-    }
 
   // forward_kernel(A, B, alpha, beta, C, result): the order bambu derived from first use
 #ifdef SWAP_ALPHA_BETA // a deliberately wrong run, to see that the comparison fails
@@ -81,43 +83,42 @@ int main(void) {
 #endif
   for (uint64_t i = 0; i < 6; i++)
     KSETARG(i, args[i]);
-  KSTART(); // waits for the stores above to be done
-  while (KSTATUS() != 2) {}
-  const uint64_t cycles = KCYCLES();
 
+  uint64_t cycles[RUNS];
   int bad = 0, firstbad = -1;
-  for (int i = 0; i < NI; i++)
-    for (int j = 0; j < NJ; j++) {
-      float acc = 0.0f;
-      for (int k = 0; k < NK; k++)
-        acc += A[i * NK + k] * B[k * NJ + j];
-      const float want = alpha * acc + beta * C[i * NJ + j];
-      if (R[i * NJ + j] != want && !bad++)
-        firstbad = i * NJ + j;
-    }
+  for (int run = 0; run < RUNS; run++) {
+    for (int i = 0; i < NI * NJ; i++)
+      R[i] = -1.0f; // so a result left by the previous run cannot pass
+    KSTART();       // waits for the stores above to be done
+    while (KSTATUS() != 2) {}
+    cycles[run] = KCYCLES();
 
-  put("gemm on the kernel: ");
-  put_dec(cycles);
-  put(" kernel cycles, ");
+    for (int i = 0; i < NI; i++)
+      for (int j = 0; j < NJ; j++) {
+        float acc = 0.0f;
+        for (int k = 0; k < NK; k++)
+          acc += A[i * NK + k] * B[k * NJ + j];
+        const float want = alpha * acc + beta * C[i * NJ + j];
+        if (R[i * NJ + j] != want && !bad++)
+          firstbad = run * NI * NJ + i * NJ + j;
+      }
+  }
+
+  put("gemm on the kernel, kernel cycles per run:");
+  for (int run = 0; run < RUNS; run++) {
+    put(" ");
+    put_dec(cycles[run]);
+  }
+  put("\n");
   put_dec(bad);
   put(" of ");
-  put_dec(NI * NJ);
+  put_dec(RUNS * NI * NJ);
   put(" results wrong\n");
   if (bad) {
-    put("first wrong element ");
+    put("first wrong result ");
     put_dec(firstbad);
     put("\n");
   }
-#ifdef DEBUG_VALUES
-  for (int i = 0; i < 4; i++) {
-    uint32_t got, want;
-    float w = alpha * 0.0f;
-    __builtin_memcpy(&got, &R[i], 4);
-    (void)w;
-    __builtin_memcpy(&want, &C[i], 4);
-    put("R["); put_dec(i); put("] bits "); put_hex(got); put("   C["); put_dec(i); put("] bits "); put_hex(want); put("\n");
-  }
-#endif
   put(bad ? "FAILED\n" : "PASSED\n");
   return bad != 0;
 }
