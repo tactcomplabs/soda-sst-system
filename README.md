@@ -25,7 +25,7 @@ on the memory system like any other device.
 | `configs/` | SST Python configs: `baseline.py` (memory system, no accelerator), `kernel.py` (a kernel on it, no core) and `system.py` (a Vanadis core with the kernel attached) and `rev_system.py` (a Rev core with it) |
 | `sw/` | programs for the cores: `gemm.c` for Vanadis (freestanding RISC-V, no libc; `make -C sw`), `rev/gemm.c` for Rev (`make -C sw/rev`) |
 | `scripts/gemm_mini.sh` | gemm MINI end to end: PyTorch, Verilog, verilator-sst model, SST run |
-| `scripts/polybench_host.sh`, `scripts/polybench_rev.sh`, `scripts/gen_driver.py` | any PolyBench kernel: through bambu and the stand-alone host, and on a Rev core with a generic driver program generated from bambu's testbench (`sw/rev/driver.c`) |
+| `scripts/polybench_host.sh`, `scripts/polybench_rev.sh`, `scripts/gen_driver.py`, `scripts/gen_bambu_tb.py`, `scripts/check_golden.py` | any PolyBench kernel: through bambu and the stand-alone host, and on a Rev core with a generic driver program generated from bambu's testbench (`sw/rev/driver.c`) |
 | `scripts/build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel |
 | `scripts/env.sh` | `source` it to get `sst` (16.0) and the soda-benchmarks tools on `PATH` |
 | `docs/DESIGN.md` | the architecture, what the adapter does and what it took to get right |
@@ -60,6 +60,11 @@ Other kernels (any name from `sb_cli list`; MINI size, float32):
 scripts/polybench_host.sh atax     # PyTorch -> Verilog -> SST on ideal memory and behind an L1
 scripts/polybench_rev.sh atax      # the same Verilog as a coprocessor of a Rev core, 3 runs
 ```
+
+The kernel runs on PolyBench's real input data, and PyTorch's result for it is checked against bambu's
+native run of the lowered kernel (`scripts/check_golden.py`), so the flow is verified from PyTorch to
+the Verilog. This needs soda-benchmarks at commit 7873d84 or later (`--emit-testdata` for kernels
+with several results).
 
 The Rev run needs no program written per kernel: `scripts/gen_driver.py` turns bambu's testbench
 image into the data of one generic program, which runs the kernel and compares with the result of

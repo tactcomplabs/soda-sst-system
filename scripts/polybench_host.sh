@@ -2,8 +2,11 @@
 # A PolyBench kernel (MINI, float32) from PyTorch to Verilog, and the Verilog run in SST without a
 # core, against bambu's own testbench's expected output:
 #
-#   1. sb_cli scaffolds the experiment and soda-opt + bambu make the Verilog; bambu's pure-Verilog
-#      testbench run under Verilator is the reference (07_results.txt)
+#   1. sb_cli scaffolds the experiment and soda-opt + bambu make the Verilog. The testbench uses the
+#      kernel's real inputs (PolyBench's init_array, through soda-benchmarks' --emit-testdata) and bambu
+#      runs the lowered kernel natively on them; its result is compared with PyTorch's
+#      (scripts/check_golden.py), and the Verilog, run in Verilator, is checked against it
+#      (07_results.txt)
 #   2. build_kernel.sh makes the verilator-sst Direct model of the kernel
 #   3. CMake builds this repository's SST elements
 #   4. SST runs the kernel on an ideal memory (the timing of bambu's testbench) and behind an L1
@@ -33,6 +36,8 @@ export PYTHONPATH="$TORCH_MLIR_DIR/build/tools/torch-mlir/python_packages/torch_
 # 1. Verilog
 EXP="$WORK/exp"
 RUN="$EXP/output/bambu-devpanda-tb/baseline"
+# a build from before the testbench used real inputs is thrown away
+[ -f "$EXP/output/bambu_testbench.c" ] || rm -rf "$EXP" "$WORK/model"
 if [ ! -f "$RUN/07_results.txt" ]; then
   # sb_cli creates the experiment under soda-benchmarks and registers it there; move it out and
   # leave soda-benchmarks as it was
@@ -44,15 +49,19 @@ if [ ! -f "$RUN/07_results.txt" ]; then
   rm -f "$EXP"
   mv "$created" "$EXP"
   [ -z "$registry_dirty" ] && git -C "$SB" checkout benches/experiments/registry.py
+  # the kernel's inputs and PyTorch's results (soda-benchmarks' testdata.h, which the cpu backend
+  # uses too), and bambu's testbench made from them
+  make -C "$EXP" SCRIPTS_DIR="$SB/scripts" output/testdata.h
+  python3 "$HERE/scripts/gen_bambu_tb.py" "$EXP/output/testdata.h" "$EXP/output/bambu_testbench.c"
   cat >> "$EXP/Makefile" <<'MK'
 
-SIMULATION_FILE_PATH=$(ODIR)/forward_kernel_testbench.c
-$(SIMULATION_FILE_PATH): $(ODIR)/04_llvm_baseline.mlir
+SIMULATION_FILE_PATH=$(ODIR)/bambu_testbench.c
 include $(SCRIPTS_DIR)/mkinc/llvm_to_verilog_devpanda_tb.mk
 MK
   make -C "$EXP" SCRIPTS_DIR="$SB/scripts" output/bambu-devpanda-tb/baseline/07_results.txt
 fi
 echo "bambu testbench (Verilator): $(cat "$RUN/07_results.txt")   (pass, cycles)"
+python3 "$HERE/scripts/check_golden.py" "$RUN" "$EXP/output/testdata.h"
 
 # 2. the kernel's verilator-sst model, 3. the SST elements
 [ -f "$WORK/model/build/libverilatorsst${KERNEL}Direct.dylib" ] || "$HERE/scripts/build_kernel.sh" "$RUN" "$KERNEL" "$WORK/model"

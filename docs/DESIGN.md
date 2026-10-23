@@ -133,6 +133,38 @@ kernel (RevCoProc) ──────────── std interface ─┘
   library). Rev's `SST.h` and verilator-sst's have the same include guard, so Rev's headers must
   come first.
 
+## Real input data and the check against PyTorch
+
+soda-opt's own testbench fills every argument with 1.0, which hides whole classes of errors (swapped
+indices, a wrong stride), and the reference was bambu's native run of the kernel's IR, so nothing
+tied the hardware back to PyTorch. `scripts/polybench_host.sh` now builds the testbench from real
+data instead:
+
+1. soda-benchmarks' `torchscript.py --emit-testdata` (the `output/testdata.h` target of the
+   experiment, the one its cpu backend uses) gives the inputs from PolyBench's `init_array`, the
+   result PyTorch computes from them, a tolerance (1e-3 for float32) and the order the outlined
+   `forward_kernel` takes its parameters in (`kernel_arg_order.sh`).
+2. `scripts/gen_bambu_tb.py` turns that into the testbench C file bambu runs (`--generate-tb`), with
+   the result buffers starting at zero. bambu runs the lowered kernel natively on it and records
+   the memory it leaves (`tb_expected.mem`), which the Verilog is checked against, in Verilator and
+   in every SST setup.
+3. `scripts/check_golden.py` compares that native result with PyTorch's, element by element
+   (relative error for values above 1).
+
+So the chain is now PyTorch = the lowered LLVM IR run natively = the Verilog in Verilator = the
+Verilog in SST (stand-alone host, ideal memory and L1) = the Verilog as a coprocessor of a Rev core,
+all on the same real data. Largest error against PyTorch: atax 1.46e-07, bicg 2.09e-07, gemm
+2.34e-07, gemver 2.06e-07, gesummv 2.17e-07, mvt 1.91e-07, twomm 1.41e-07, threemm 1.19e-07, syrk
+2.31e-07, syr2k 2.05e-07, trmm 2.07e-07, symm 2.18e-07, doitgen 1.32e-07, against a tolerance of
+1e-3. The check fails when it should (corrupting the exponent of one expected value gives MISMATCH
+and exit status 1). Cycle counts are the same as with all-ones data: the control flow of these
+kernels does not depend on the values.
+
+bicg and mvt return two tensors, which `--emit-testdata` refused; it now supports several results
+(soda-benchmarks, `tjd-verilator-sst`, commit 7873d84: numbered buffers, `TD_NOUT`, `TD_OUTPUTS`),
+and its C test driver walks them, so the cpu backend runs both too. This repository needs that
+commit or later.
+
 ## Ideal memory baseline
 
 `BambuKernelHost` can serve the kernel's memory from the engine itself instead of the memory
@@ -199,8 +231,9 @@ host + L1: 50 ns memory, one run):
   memory and the bytes bambu's native run left) into `kernel_data.h`; `sw/rev/driver.c` copies the
   initial memory into an array, passes the kernel pointers into it (keeping the alignment bambu's
   testbench had), runs the kernel RUNS times and compares the checked bytes. The reference is bambu's
-  native run of the kernel's IR, not an independent computation (gemm's `sw/rev/gemm.c` has one).
-  The check fails when it should: a corrupted expected byte gives FAILED.
+  native run of the kernel's IR, which `scripts/check_golden.py` ties to PyTorch (below); gemm's
+  `sw/rev/gemm.c` computes its own. The check fails when it should: a corrupted expected byte gives
+  FAILED.
 * **Kernel constants.** trmm and symm keep two 20x20 float tables (triangular and identity masks) in
   the kernel's own memory at 0x40060c00 and 0x40061400. The core cannot write there, so the
   generator writes them to `kernel_globals.mem` and the coprocessor loads them in the init phase
