@@ -148,9 +148,17 @@ kernel (RevCoProc) ──────────── std interface ─┘
 
 ## Open questions
 
-* With a memory that answers after one cycle, which should be bambu's testbench timing, gemm took
-  159,593 cycles against 123,484 in the testbench (measured with a since-removed host-local
-  memory): about one cycle per request more. Not understood yet.
+* *Resolved:* the engine's cycle count matches bambu's own testbench. With a host-local memory that
+  answers on the earliest step the engine allows (measured in a scratch copy, not kept in the
+  code), gemm takes 123,482 kernel cycles against the testbench's 123,484; the 2 are the
+  reset/start handshake. The earlier apparent gap of about a cycle per request (159,593) came from
+  a test whose "latency 1" was really one step more than the earliest. Kernel cycles are exactly
+  123,482 + 36,111 x L for an extra memory latency of L cycles (L = 0, 1, 2, 5, 20 all fit).
+  Differences between the setups are therefore memory-system latency: the average extra latency
+  per setup is (cycles - 123,482) / 36,111, about 4.5 cycles for the standalone host on an L1,
+  6.4 for Rev, 9.2 for Vanadis and 52 for flat memory at 50 ns. That they differ follows from the
+  configs (links between the kernel and the L1, clocks of the caches, the TLB wrapper on the
+  Vanadis path); it was not measured hop by hop.
 * The kernel's arguments and their order come from the gemm program's source and bambu's
   first-use order; other kernels need their own program (or a generated one).
 * Kernels that use bambu's own malloc (as gemm does) keep their heap at 0x40000000 in the same
