@@ -25,6 +25,7 @@ on the memory system like any other device.
 | `configs/` | SST Python configs: `baseline.py` (memory system, no accelerator), `kernel.py` (a kernel on it, no core) and `system.py` (a Vanadis core with the kernel attached) and `rev_system.py` (a Rev core with it) |
 | `sw/` | programs for the cores: `gemm.c` for Vanadis (freestanding RISC-V, no libc; `make -C sw`), `rev/gemm.c` for Rev (`make -C sw/rev`) |
 | `scripts/gemm_mini.sh` | gemm MINI end to end: PyTorch, Verilog, verilator-sst model, SST run |
+| `scripts/polybench_host.sh`, `scripts/polybench_rev.sh`, `scripts/gen_driver.py` | any PolyBench kernel: through bambu and the stand-alone host, and on a Rev core with a generic driver program generated from bambu's testbench (`sw/rev/driver.c`) |
 | `scripts/build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel |
 | `scripts/env.sh` | `source` it to get `sst` (16.0) and the soda-benchmarks tools on `PATH` |
 | `docs/DESIGN.md` | the architecture, what the adapter does and what it took to get right |
@@ -52,6 +53,17 @@ BambuKernelRoCC: kernel finished after 455382 cycles, 34555 reads, 4536 writes
 gemm on the kernel: 455382 kernel cycles, 0 of 500 results wrong
 PASSED
 ```
+
+Other kernels (any name from `sb_cli list`; MINI size, float32):
+
+```bash
+scripts/polybench_host.sh atax     # PyTorch -> Verilog -> SST on ideal memory and behind an L1
+scripts/polybench_rev.sh atax      # the same Verilog as a coprocessor of a Rev core, 3 runs
+```
+
+The Rev run needs no program written per kernel: `scripts/gen_driver.py` turns bambu's testbench
+image into the data of one generic program, which runs the kernel and compares with the result of
+bambu's own native run (the reference of the stand-alone host as well).
 
 `configs/baseline.py` needs only the SST install: a Miranda stream generator, one L1 and a memory
 controller.
