@@ -32,3 +32,18 @@ target_include_directories(sodakernel PRIVATE src
 target_compile_options(sodakernel PRIVATE ${SST_CXXFLAGS})
 # SST and verilator-sst symbols resolve when SST loads the library
 target_link_options(sodakernel PRIVATE -undefined dynamic_lookup)
+
+# ---- Rev coprocessors. They need the Rev headers (declarations only; Rev's own library supplies
+# the code when SST loads it) and a Rev that forwards init/setup to its coprocessor (branch
+# coproc-init of the Rev repository) ----
+set(REV_SRC "$ENV{HOME}/git/rev" CACHE PATH "Rev source tree")
+if(EXISTS "${REV_SRC}/include/RevCoProc.h")
+  add_library(sodarev SHARED src/rev/RevSpikeCoProc.cpp src/rev/RevSpikeCoProc.h)
+  set_property(TARGET sodarev PROPERTY CXX_STANDARD 17)
+  target_include_directories(sodarev PRIVATE src/rev ${REV_SRC}/include ${REV_SRC}/common/include
+    ${REV_SRC}/SST_SRC ${SST_PREFIX} ${SST_PREFIX}/include)
+  target_compile_options(sodarev PRIVATE ${SST_CXXFLAGS} -frounding-math -ftrapping-math)
+  target_link_options(sodarev PRIVATE -undefined dynamic_lookup)
+else()
+  message(STATUS "Rev not found at ${REV_SRC}: not building the Rev coprocessors")
+endif()
