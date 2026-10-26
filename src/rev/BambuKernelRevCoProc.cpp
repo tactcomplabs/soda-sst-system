@@ -79,93 +79,53 @@ void BambuKernelRevCoProc::finish() {
   memory->finish();
 }
 
-bool BambuKernelRevCoProc::IssueInst(const RevFeature *F, RevRegFile *R, RevMem *M, uint32_t Inst) {
-  if ((Inst & 0x7f) != 0x0b) // custom-0
+// Commands arrive from the core's Xcoproc instructions, at execute, with the operands read and the
+// answer taken by the core itself. SETARG, STATUS and CYCLES are answered at once; START is queued,
+// since it has to wait for the core's stores.
+bool BambuKernelRevCoProc::Command(const RevCoProcCmd &c, uint64_t &result) {
+  if (c.custom != 0)
     return false;
-  Cmd c;
-  c.funct7 = Inst >> 25;
-  c.rd = (Inst >> 7) & 0x1f;
-  c.rs1 = (Inst >> 15) & 0x1f;
-  c.rs2 = (Inst >> 20) & 0x1f;
-  c.hart = F->GetHartToExecID();
-  c.regs = R;
-  c.mem = M;
-  // Hold the hart until this instruction has taken its operands or written its answer; the stall
-  // is applied in ClockTick, which Rev calls right after the core has executed the NOP.
-  c.holdsHart = (c.funct7 == 0) || c.rd != 0;
-  queue.push_back(c);
+  switch (c.funct7) {
+  case 0: // SETARG
+    if (c.rs1 >= args.size())
+      output->fatal(CALL_INFO, -1, "SETARG %" PRIu64 ": the kernel has %zu arguments\n", c.rs1, args.size());
+    args[c.rs1] = c.rs2;
+    output->verbose(CALL_INFO, 1, 0, "SETARG P%" PRIu64 " = 0x%" PRIx64 "\n", c.rs1, c.rs2);
+    break;
+  case 1: // START
+    if (engine->running() || syncing || !starts.empty())
+      output->fatal(CALL_INFO, -1, "START while the kernel is running\n");
+    starts.push_back({args, c.mem, c.hart});
+    break;
+  case 2: // STATUS: a START not yet begun counts as running
+    result = !starts.empty() || syncing ? 1 : !everStarted ? 0 : engine->finished() ? 2 : 1;
+    break;
+  case 3: // CYCLES
+    result = engine->cycles();
+    break;
+  default:
+    output->fatal(CALL_INFO, -1, "unknown kernel command, funct7 = %u\n", c.funct7);
+  }
   return true;
-}
-
-// The core does not hazard-check the sources of an instruction it has turned into a NOP, so a load
-// that is still outstanding may not have written them yet.
-bool BambuKernelRevCoProc::ready(const Cmd &c, bool needRs2) {
-  if (c.rs1 && parent->ExternalDepCheck(CreatePasskey(), uint16_t(c.hart), uint16_t(c.rs1), RevRegClass::RegGPR))
-    return false;
-  if (needRs2 && c.rs2 && parent->ExternalDepCheck(CreatePasskey(), uint16_t(c.hart), uint16_t(c.rs2), RevRegClass::RegGPR))
-    return false;
-  return true;
-}
-
-void BambuKernelRevCoProc::answer(const Cmd &c, uint64_t value) {
-  if (c.rd)
-    c.regs->SetX(c.rd, value);
-  if (c.holdsHart)
-    parent->ExternalReleaseHart(CreatePasskey(), uint16_t(c.hart));
 }
 
 bool BambuKernelRevCoProc::ClockTick(SST::Cycle_t) {
-  for (auto &q : queue)
-    if (q.holdsHart && !q.stallApplied) {
-      parent->ExternalStallHart(CreatePasskey(), uint16_t(q.hart));
-      q.stallApplied = true;
-    }
-  // take the operands of SETARG as soon as they are valid, wherever the command is in the queue
-  for (auto &q : queue)
-    if (q.funct7 == 0 && !q.captured && ready(q, true)) {
-      q.v1 = q.regs->GetX<uint64_t>(q.rs1);
-      q.v2 = q.regs->GetX<uint64_t>(q.rs2);
-      q.captured = true;
-    }
-  if (syncing || queue.empty())
+  if (syncing || starts.empty())
     return true;
-  const Cmd c = queue.front();
-  switch (c.funct7) {
-  case 0: // SETARG
-    if (!c.captured)
-      return true;
-    if (c.v1 >= args.size())
-      output->fatal(CALL_INFO, -1, "SETARG %" PRIu64 ": the kernel has %zu arguments\n", c.v1, args.size());
-    args[c.v1] = c.v2;
-    output->verbose(CALL_INFO, 1, 0, "SETARG P%" PRIu64 " = 0x%" PRIx64 "\n", c.v1, c.v2);
-    answer(c, 0);
-    break;
-  case 1: { // START
-    if (engine->running())
-      output->fatal(CALL_INFO, -1, "START while the kernel is running\n");
-    syncing = true;
-    c.mem->FenceMem(c.hart);
-    MemReq req(0, 0, RevRegClass::RegGPR, c.hart, MemOp::MemOpREAD, false, [this, c](const MemReq &) {
-      syncing = false;
-      output->verbose(CALL_INFO, 1, 0, "starting the kernel\n");
-      engine->start(args);
-      everStarted = true;
-      reported = false;
-      answer(c, 0);
-    });
-    c.mem->ReadMem(c.hart, 0, 8, &syncBuf, req);
-    break;
-  }
-  case 2: // STATUS
-    answer(c, !everStarted ? 0 : engine->finished() ? 2 : 1);
-    break;
-  case 3: // CYCLES
-    answer(c, engine->cycles());
-    break;
-  default:
-    output->fatal(CALL_INFO, -1, "unknown kernel instruction, funct7 = %u\n", c.funct7);
-  }
-  queue.pop_front();
+  // everything the core has queued must be in the memory system before the kernel starts: a fence,
+  // then a read through the core's controller, which comes back after them
+  const Start s = starts.front();
+  starts.pop_front();
+  syncing = true;
+  s.mem->FenceMem(s.hart);
+  MemReq req(0, 0, RevRegClass::RegGPR, s.hart, MemOp::MemOpREAD, false, [this, s](const MemReq &) {
+    syncing = false;
+    output->verbose(CALL_INFO, 1, 0, "starting the kernel\n");
+    engine->start(s.args);
+    everStarted = true;
+    reported = false;
+  });
+  s.mem->ReadMem(s.hart, 0, 8, &syncBuf, req);
   return true;
 }
 

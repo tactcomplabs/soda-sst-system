@@ -19,7 +19,7 @@ Both compare with the same computation on the core, and fail if it differs.
 | a header to call it from C | `scripts/package_kernel.sh <kernel>`: `build/<kernel>/package/<kernel>_kernel.h` and `bambu_kernel.h` |
 | the kernel's constants, if it has any (trmm, symm) | the same step: `<kernel>_globals.mem` |
 | the SST elements (`sodarev`) | built by CMake (`cmake -S . -B build/elements -DVERILATOR_SST_SRC=...`; the scripts do it) |
-| a Rev with the `coproc-init` branch | `tactcomplabs/rev`, branch `coproc-init`: Rev must forward init, setup, finish and complete to its coprocessor |
+| a Rev with the `coproc-ext` branch | `tactcomplabs/rev`, branch `coproc-ext` (contains `coproc-init`): the Xcoproc extension, and Rev forwarding init, setup, finish and complete to its coprocessor |
 
 `package/USE.txt` has the paths filled in for the kernel.
 
@@ -100,9 +100,10 @@ yours to choose: none of them is specific to the kernel.
   with an ideal memory the kernel takes exactly what bambu's own testbench says (DESIGN.md).
 * `START` first waits, inside the coprocessor, for every store the core has queued, so the kernel
   sees the data the program has just written.
-* The core stalls (a few cycles) at `bk_set_arg`, `bk_status` and `bk_cycles` until the coprocessor
-  has taken the operands or written the answer; it does not stall while the kernel runs.
-  `bk_wait` polls, there is no interrupt.
+* The instructions are ordinary instructions of the core (Rev's `Xcoproc` extension): operands are
+  read and `rd` written by the core, and the core does not stall while the kernel runs. `bk_wait`
+  polls, there is no interrupt.
+* The core's `machine` must include the extension: `RV64GC_Xcoproc` (the example config does).
 
 ## Statistics
 
@@ -123,7 +124,8 @@ bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) doe
 
 | Symptom | Likely cause |
 |---|---|
-| `cannot find a destination for address ...` at start | Rev without the `coproc-init` branch (the kernel's memory interface never took part in the init phases), or the kernel's interface is not connected |
+| `failed to decode instruction` at the first `bk_` call | `machine` without `_Xcoproc`, or a Rev without the extension |
+| `cannot find a destination for address ...` at start | Rev without the `coproc-ext` branch (the kernel's memory interface never took part in the init phases), or the kernel's interface is not connected |
 | `response to a request that was not sent` | the memory controller's range does not cover the kernel's own memory at 0x40000000 and up (checked: a range ending at 0x3FFFFFFF gives this), or a pointer outside the memory range |
 | `kernel did not finish in N cycles` | a run longer than `max_cycles` (default 200 million kernel cycles): raise it if the kernel is just large, otherwise suspect the arguments |
 | results wrong or stale | read before `bk_wait`; inputs written while it ran; a kernel built for other dimensions; two ports on different caches |

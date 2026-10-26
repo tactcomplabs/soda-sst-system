@@ -118,17 +118,25 @@ Rev core ── RevBasicMemCtrl ── std interface ──┐
 kernel (RevCoProc) ──────────── std interface ─┘
 ```
 
-* Instructions (custom-0): SETARG, START, STATUS, CYCLES, with the answer in `rd`, no status record
-  in memory. START first waits for everything the core has queued (a fence and a read through
-  Rev's own controller), so the data the core wrote is in the cache before the kernel looks.
-* **Operands are taken at once.** Rev turns the instruction into a NOP and runs on; the
-  coprocessor stalls the hart from the cycle after the decode (`ExternalStallHart`, applied in
-  `ClockTick`; applied in `IssueInst` the core would decode the same instruction again after the
-  release) and releases it when it has the operands or has written the answer. Reading the
-  registers later gave stale values (all six SETARGs saw the loop's last one).
-* Rev needs the `coproc-init` branch (it forwards init/setup/finish to the coprocessor; without it
-  the coprocessor's memory interface never finds a destination), and programs use Rev's own
-  syscall wrappers, since newlib's stdio needs `brk(0)`.
+* Instructions (custom-0): SETARG, START, STATUS, CYCLES, in the encoding RoCC uses (funct7 the
+  command, funct3 = xd/xs1/xs2; docs/Extension.md), no status record in memory. START first waits
+  for everything the core has queued (a fence and a read through Rev's own controller), so the
+  data the core wrote is in the cache before the kernel looks.
+* **They are a Rev extension, not something the coprocessor claims.** Rev's `Xcoproc` extension
+  (`RV64GC_Xcoproc` in the `machine` string) decodes custom-0..3 itself, reads the source
+  registers at execute, hands the command to `RevCoProc::Command()` and writes `rd` with the
+  answer, so the core's own hazard checks apply. Before it, the coprocessor took the raw
+  instruction (`IssueInst`, which Rev replaces by a NOP), and had to capture the registers itself
+  (reading them later gave stale values: all six SETARGs saw the loop's last one) and stall the
+  hart (`ExternalStallHart`, applied in `ClockTick`; applied in `IssueInst` the core would decode
+  the same instruction again after the release) until it had written the answer. The cycle counts
+  of that version and this one are identical (gemm 353,329 349,399 348,011).
+* The answer is taken at execute, so `STATUS` counts a START that has not begun yet (it waits for
+  the fence) as running. A device that cannot answer at once would need more from the core.
+* Rev needs the `coproc-ext` branch (it adds Xcoproc, and contains `coproc-init`, which forwards
+  init/setup/finish/complete to the coprocessor; without that the coprocessor's memory interface
+  never finds a destination), and programs use Rev's own syscall wrappers, since newlib's stdio
+  needs `brk(0)`.
 * Both element libraries share one compiled copy of the engine (`bambu_engine`, an object
   library). Rev's `SST.h` and verilator-sst's have the same include guard, so Rev's headers must
   come first.
@@ -219,7 +227,7 @@ host + L1: 50 ns memory, one run):
 | mvt | 27,813 | 27,811 | 73,603 | 84,975 85,505 86,241 |
 | twomm | 134,668 | 134,666 | 304,290 | 376,369 376,718 377,662 |
 | threemm | 188,661 | 188,659 | 418,263 | 521,020 520,825 520,797 |
-| syrk | 191,833 | 191,831 | 408,897 | 527,428 527,902 528,413 |
+| syrk | 191,833 | 191,831 | 408,897 | 527,428 527,900 528,413 |
 | syr2k | 367,049 | 367,047 | 753,887 | 975,159 974,916 974,119 |
 | trmm | 149,762 | 149,760 | 339,310 | 427,821 428,192 429,410 |
 | symm | 161,286 | 161,284 | 368,238 | 464,430 463,299 464,113 |

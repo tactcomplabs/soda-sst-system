@@ -6,22 +6,16 @@
 // interface of its own, joined in the config to the same cache as the Rev core's, so it uses the
 // program's pointers and sees what the core has written. The kernel side is BambuKernelEngine.
 //
-// Instructions (funct7; rs1, rs2 as given, the answer is written to rd).
+// The commands are custom-0 instructions of Rev's Xcoproc extension (docs/Extension.md): funct7 the
+// command, funct3 = { xd, xs1, xs2 }. The core reads the operands and writes rd itself; this class
+// gets them in Command(). Needs `machine` to include Xcoproc, and a Rev with that extension and
+// with init/setup/finish/complete forwarded to its coprocessor (branch coproc-ext).
 //
-// The core turns the instruction into a NOP and runs on, so it could change the registers the
-// instruction reads before the coprocessor looks at them, or write rd itself before the answer
-// arrives. The coprocessor therefore stalls the hart (ExternalStallHart) from the cycle after the
-// decode of an instruction that has sources or a result until it has taken the operands (SETARG)
-// or written the answer, and releases it then. (Stalling in IssueInst itself would keep the core
-// from executing the NOP: it would decode the same instruction again after the release.)
-//
-//   0  SETARG   rs1 = argument number, rs2 = value (a pointer, for gemm)             rd = 0
-//   1  START    when everything the core has queued is done, reset the kernel and
-//               start it with the arguments set                                      rd = 0
-//   2  STATUS   rd = 0 not started, 1 running, 2 finished (every request answered)
-//   3  CYCLES   rd = the cycles the last run took
-//
-// Needs a Rev that forwards init/setup/finish to its coprocessor (branch coproc-init).
+//   0  SETARG   xs1 xs2   rs1 = argument number, rs2 = value (a pointer, for gemm)
+//   1  START    -         when everything the core has queued is done, reset the kernel and
+//                         start it with the arguments set
+//   2  STATUS   xd        rd = 0 not started, 1 running, 2 finished (every request answered)
+//   3  CYCLES   xd        rd = the cycles the last run took
 //
 
 #ifndef _BAMBUKERNELREVCOPROC_H_
@@ -81,41 +75,38 @@ public:
   void complete(unsigned int phase) override;
   void finish() override;
 
-  bool IssueInst(const SST::RevCPU::RevFeature *F, SST::RevCPU::RevRegFile *R, SST::RevCPU::RevMem *M,
-                 uint32_t Inst) override;
+  bool Command(const SST::RevCPU::RevCoProcCmd &cmd, uint64_t &result) override;
+  /// the instructions come through the Xcoproc extension, not as unknown instructions
+  bool IssueInst(const SST::RevCPU::RevFeature *, SST::RevCPU::RevRegFile *, SST::RevCPU::RevMem *, uint32_t) override {
+    return false;
+  }
   bool Reset() override { return true; }
   bool Teardown() override { return true; }
   bool ClockTick(SST::Cycle_t cycle) override;
   /// the core may finish while a kernel is still running only if the program lets it
-  bool IsDone() override { return queue.empty() && !syncing && !engine->running(); }
+  bool IsDone() override { return starts.empty() && !syncing && !engine->running(); }
 
 private:
   using StdMem = SST::Interfaces::StandardMem;
 
-  struct Cmd {
-    unsigned funct7 = 0, rd = 0, rs1 = 0, rs2 = 0, hart = 0;
-    bool holdsHart = false;      ///< the hart is to be stalled until this command is answered
-    bool stallApplied = false;
-    bool captured = false;       ///< SETARG: the source registers have been read
-    uint64_t v1 = 0, v2 = 0;
-    SST::RevCPU::RevRegFile *regs = nullptr;
-    SST::RevCPU::RevMem *mem = nullptr;
+  struct Start {
+    std::vector<uint64_t> args; ///< the arguments as they were set when START executed
+    SST::RevCPU::RevMem *mem;
+    unsigned hart;
   };
 
   bool kernelClock(SST::Cycle_t cycle);
   void handleMem(StdMem::Request *req);
-  bool ready(const Cmd &c, bool needRs2);
-  void answer(const Cmd &c, uint64_t value);
 
   VerilatorSST::VerilatorSSTBase *model = nullptr;
   StdMem *memory = nullptr;
   std::unique_ptr<BambuKernelEngine> engine;
   BambuKernelEngine::Config cfg;
 
-  std::deque<Cmd> queue;
+  std::deque<Start> starts; ///< START commands not begun yet
   std::vector<uint64_t> args;
 
-  // START waits for what the core has queued: a fence and a read through the core's controller
+  // a START waits for what the core has queued: a fence and a read through the core's controller
   bool syncing = false;
   uint64_t syncBuf = 0;
   std::vector<BambuImage::Region> globals; ///< loaded in the init phase

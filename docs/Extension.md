@@ -56,9 +56,19 @@ contract (section 2 for the bambu kernel).
 
 ### Status
 
-Today, with `IssueInst`: the coprocessor sees raw instructions, must read the registers late and
-stall the hart itself, and ignores the flag bits. The extension would move those duties into the
-core.
+Implemented for Rev in the `coproc-ext` branch of `tactcomplabs/rev`: the extension `Xcoproc`
+(`RV64GC_Xcoproc` in the `machine` string; one table entry per custom opcode, mnemonics
+`cop0.cmd` .. `cop3.cmd`), and `RevCoProc::Command(cmd, result)` for the device. Differences from
+the text above:
+
+* The answer is taken when the instruction executes: `Command()` returns it at once. A device
+  whose answer comes later would need the core to hold `rd` (not implemented).
+* The decoder keeps the program's funct3 and funct7 for these opcodes; a device sees them as
+  `RevCoProcCmd` (the command, the flags, the source values, the hart, the memory object).
+* An opcode with no device answering (`Command()` returns false, or the core has no coprocessor)
+  stops the simulation with an error.
+* Before this, `IssueInst` took the raw instruction (replaced by a NOP), read the registers late
+  and stalled the hart itself, and ignored the flag bits.
 
 ### For the Rev discussion on several coprocessors
 

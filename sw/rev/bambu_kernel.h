@@ -26,10 +26,11 @@
  *  - One kernel runs at a time, and bk_start() while it is running is an error that stops the
  *    simulation. Restarting after bk_wait() is fine (the arguments stay set).
  *
- * The instructions are custom-0 (see BambuKernelRevCoProc.h): SETARG, START, STATUS and CYCLES. The
- * core stalls from the cycle after SETARG, STATUS or CYCLES until the coprocessor has taken the
- * operands or written the answer; START does not stall (rd is x0) but first waits, inside the
- * coprocessor, for every store the core has queued, so the kernel sees the data just written.
+ * The instructions are custom-0 in the encoding RoCC uses (docs/Extension.md): funct7 the command,
+ * funct3 = { xd, xs1, xs2 }. They need a Rev with the Xcoproc extension (branch coproc-ext) and
+ * `machine` set to RV64GC_Xcoproc. The core reads the operands and writes the result itself, like
+ * any instruction; START does not block, but first waits, inside the coprocessor, for every store
+ * the core has queued, so the kernel sees the data just written.
  */
 #ifndef BAMBU_KERNEL_H
 #define BAMBU_KERNEL_H
@@ -38,7 +39,7 @@
 
 /* Set the kernel's argument i (counting in the order the kernel takes its parameters) to ptr. */
 static inline void bk_set_arg(unsigned i, const void *ptr) {
-  __asm__ volatile(".insn r 0x0b, 0, 0, x0, %0, %1" ::"r"((uint64_t)i), "r"((uint64_t)ptr) : "memory");
+  __asm__ volatile(".insn r 0x0b, 3, 0, x0, %0, %1" ::"r"((uint64_t)i), "r"((uint64_t)ptr) : "memory");
 }
 
 /* Start the kernel on the arguments that are set. Returns at once. */
@@ -47,9 +48,7 @@ static inline void bk_start(void) { __asm__ volatile(".insn r 0x0b, 0, 1, x0, x0
 /* 0: never started, 1: running, 2: finished and every memory request answered. */
 static inline unsigned bk_status(void) {
   uint64_t r;
-  /* the result register is kept apart from the inputs (early clobber); the coprocessor does not
-   * need that, since it stalls the core until the answer is written, but it costs nothing */
-  __asm__ volatile(".insn r 0x0b, 0, 2, %0, x0, x0" : "=&r"(r)::"memory");
+  __asm__ volatile(".insn r 0x0b, 4, 2, %0, x0, x0" : "=r"(r)::"memory"); /* xd */
   return (unsigned)r;
 }
 
@@ -62,7 +61,7 @@ static inline void bk_wait(void) {
 /* The kernel cycles the last finished run took. */
 static inline uint64_t bk_cycles(void) {
   uint64_t r;
-  __asm__ volatile(".insn r 0x0b, 0, 3, %0, x0, x0" : "=&r"(r)::"memory");
+  __asm__ volatile(".insn r 0x0b, 4, 3, %0, x0, x0" : "=r"(r)::"memory"); /* xd */
   return r;
 }
 

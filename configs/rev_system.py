@@ -52,7 +52,7 @@ cpu.addParams({
     "numCores": 1,
     "clock": args.cpu_clock,
     "memSize": mem_size,
-    "machine": "[0:RV64GC]",
+    "machine": "[0:RV64GC_Xcoproc]",
     "startAddr": "[0:0x00000000]",
     "memCost": "[0:1:10]",
     "program": os.path.abspath(args.exe),

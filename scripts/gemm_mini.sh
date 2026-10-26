@@ -7,7 +7,7 @@
 #        an L1
 #   5. SST runs a Vanadis RISC-V core with the same kernel as its RoCC accelerator: a program
 #      (sw/gemm.c) sets up its own data, starts the kernel and checks the result itself
-#   6. the same with a Rev core (if Rev is installed with the coproc-init branch, see docs/RevSpike.md):
+#   6. the same with a Rev core (if Rev is installed with the coproc-ext branch, see docs/RevSpike.md):
 #      the kernel is a RevCoProc with a memory port of its own on the core's cache
 #
 #   scripts/gemm_mini.sh [work_dir]      (default build/gemm)
@@ -38,7 +38,7 @@ echo "== core + kernel (Vanadis)"
   sst "$HERE/configs/system.py" -- --exe "$HERE/sw/gemm" --device gemm --model-dir "$WORK/model" |
     grep -E "Simulation is complete" && cat stdout-*)
 
-# 6. a Rev core (needs Rev's newlib toolchain, RVCC, and a Rev with the coproc-init branch installed)
+# 6. a Rev core (needs Rev's newlib toolchain, RVCC, and a Rev with the coproc-ext branch installed)
 if [ -f "$HERE/build/elements/libsodarev.dylib" ] && [ -f "${RVCC:-$HOME/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-elf-gcc}" ]; then
   make -B -C "$HERE/sw/rev" gemm RUNS="$RUNS" > /dev/null
   mkdir -p "$WORK/rev_run"

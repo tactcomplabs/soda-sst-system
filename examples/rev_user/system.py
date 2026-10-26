@@ -33,7 +33,7 @@ CORE_CLOCK = "1.5GHz"
 cpu = sst.Component("cpu", "revcpu.RevCPU")
 cpu.addParams({
     "verbose": 0, "numCores": 1, "clock": CORE_CLOCK, "memSize": 1 << 30,
-    "machine": "[0:RV64GC]", "startAddr": "[0:0x00000000]", "memCost": "[0:1:10]",
+    "machine": "[0:RV64GC_Xcoproc]", "startAddr": "[0:0x00000000]", "memCost": "[0:1:10]",
     "program": os.path.abspath(args.exe), "enableMemH": 1, "splash": 0,
 })
 ctrl = cpu.setSubComponent("memory", "revcpu.RevBasicMemCtrl")
