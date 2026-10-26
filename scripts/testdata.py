@@ -40,6 +40,12 @@ class TestData:
         assert sorted(i for t, i in self.call if t == "in") == list(range(len(self.inputs)))
         assert sorted(k for t, k in self.call if t == "out") == list(range(nout))
         self.nbytes = 4 if self.ctype == "float" else 8
+        self.dataset = re.search(r'#define TD_DATASET\s+"(\w+)"', text).group(1)
+        # shapes from the comments: "/* parameter 0: shape 38x42 */", "/* result: shape 42 */"
+        self.in_shapes = [re.search(rf"/\* parameter {i}: shape (\S+) \*/", text).group(1)
+                          for i in range(len(self.inputs))]
+        self.out_shapes = [re.search(r"/\* result(?: %d)?: shape (\S+) \*/" % k, text).group(1)
+                           for k in range(nout)]
 
     def call_arrays(self):
         """The kernel's arguments in the order forward_kernel takes them (results start at zero)."""

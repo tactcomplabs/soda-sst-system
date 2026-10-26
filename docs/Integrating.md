@@ -1,0 +1,124 @@
+# Using a kernel in your own program and system
+
+How to take a kernel the flow has generated and call it from your own code on a Rev core, in an SST
+system you configure yourself. Everything here is exercised by `scripts/example_user.sh`
+(`examples/rev_user/`), on a system that is not the one the flow's scripts use:
+
+* `gemm_chain.c` calls the gemm kernel twice on its own data, feeding the first result into the
+  second call, and works on the core while the first call runs;
+* `bicg_pair.c` calls bicg, which returns two results and takes its parameters in a different order
+  than the PyTorch module lists them, and shows the generated header hiding both.
+
+Both compare with the same computation on the core, and fail if it differs.
+
+## The pieces
+
+| You need | Where it comes from |
+|---|---|
+| the kernel's hardware model (a verilator-sst library) | `scripts/polybench_host.sh <kernel>` (PyTorch, soda-opt, bambu, Verilator); lands in `build/<kernel>/model` |
+| a header to call it from C | `scripts/package_kernel.sh <kernel>`: `build/<kernel>/package/<kernel>_kernel.h` and `bambu_kernel.h` |
+| the kernel's constants, if it has any (trmm, symm) | the same step: `<kernel>_globals.mem` |
+| the SST elements (`sodarev`) | built by CMake (`cmake -S . -B build/elements -DVERILATOR_SST_SRC=...`; the scripts do it) |
+| a Rev with the `coproc-init` branch | `tactcomplabs/rev`, branch `coproc-init`: Rev must forward init, setup, finish and complete to its coprocessor |
+
+`package/USE.txt` has the paths filled in for the kernel.
+
+## In your program
+
+```c
+#include "gemm_kernel.h"          /* generated; brings in bambu_kernel.h */
+
+static float A[600], B[750], C[500], out[500];   /* your data: ordinary static arrays */
+static float alpha = 1.5f, beta = 0.5f;
+
+gemm_run(&alpha, &beta, C, A, B, out);           /* start the kernel and wait for it */
+
+gemm_start(&alpha, &beta, C, A, B, out);         /* or start it ... */
+/* ... work on the core, not touching the kernel's results or writing its inputs ... */
+bk_wait();                                       /* ... and wait; bk_cycles() is the kernel's cycles */
+```
+
+The generated functions take the arguments in the order of the **PyTorch module's `forward()`**, the
+results last; the header lists the names, shapes and element counts (`GEMM_A_ELEMS`, ...). That hides
+the order the kernel itself takes its parameters in: bambu orders them by first use, which for gemm
+turns `(alpha, beta, C, A, B, out)` into `(A, B, alpha, beta, C, out)`. If you call the kernel through
+`bk_set_arg` yourself you need that order (the header comment gives it).
+
+Compile for a Rev core with `riscv64-unknown-elf-gcc -march=rv64gc -static`, with `-I` for the
+package directory and for `sw/rev` (`bambu_kernel.h`). Use Rev's own syscall wrappers for output
+(`syscalls.h`, `rev_write`): newlib's `printf` and `malloc` need `brk(0)`, which Rev treats as out of
+memory.
+
+### The rules (the interface has no interlocks)
+
+* Every argument is a pointer to contiguous, naturally aligned memory the program owns. Scalars are
+  one-element arrays. Element type is what the header says (float32 or float64).
+* From `*_start` until `bk_wait` returns, do not write the kernel's inputs and do not read or write
+  its results. Reading the inputs is fine.
+* The kernel's own memory (bambu's malloc pool and tables) is at 0x40000000 and up, about 390 KiB:
+  keep your data out of it. Rev's stack ends just below, for `memSize` up to 1 GiB.
+* One kernel run at a time; `*_start` while it runs stops the simulation. Running it again after
+  `bk_wait` is fine (the arguments stay set).
+* Kernels differ in size (MINI dataset here): the generated header has the element counts, and a
+  `_Static_assert` on them in your program catches a kernel built for other dimensions.
+
+## In your SST configuration
+
+```python
+sys.path.insert(0, "<soda-sst-system>/configs")
+import bambu_rev
+
+cpu = sst.Component("cpu", "revcpu.RevCPU")
+cpu.addParams({..., "enableMemH": 1, "memSize": 1 << 30})     # memHierarchy for the core's memory
+ctrl = cpu.setSubComponent("memory", "revcpu.RevBasicMemCtrl")
+core_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
+
+kernel_if = bambu_rev.add_kernel(cpu, "gemm", model_dir="build/gemm/model")   # globals_file=... if it has
+                                                                              # constants; kernel_clock=...
+bus = sst.Component("bus", "memHierarchy.Bus")                # both ports in front of ONE cache
+sst.Link("core_bus").connect((core_if, "lowlink", "1ns"), (bus, "highlink0", "1ns"))
+sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))
+sst.Link("bus_l1").connect((bus, "lowlink0", "1ns"), (l1, "highlink", "1ns"))
+...
+```
+
+`examples/rev_user/system.py` is the whole thing. What the system must provide:
+
+* both memory ports reach the **same cache** (a `Bus` in front of the L1, or any common point), so
+  the kernel sees what the core just wrote and the core sees the kernel's results;
+* a memory controller whose range covers 0x40000000 and up, and zeroed backing
+  (`"backing_init_zero": True`): the kernel's own memory starts zero;
+* the SST elements on `SST_LIB_PATH` (`build/elements`); `add_kernel` adds the kernel's model library.
+
+The kernel's clock is a parameter of `add_kernel` (`kernel_clock`), independent of the core's; the
+cycles `bk_cycles()` reports are in that clock. Cache sizes, memory latency, core clock and so on are
+yours to choose: none of them is specific to the kernel.
+
+## How it behaves
+
+* Reads and writes of the kernel go through its port into your memory system with its real latencies;
+  with an ideal memory the kernel takes exactly what bambu's own testbench says (DESIGN.md).
+* `START` first waits, inside the coprocessor, for every store the core has queued, so the kernel
+  sees the data the program has just written.
+* The core stalls (a few cycles) at `bk_set_arg`, `bk_status` and `bk_cycles` until the coprocessor
+  has taken the operands or written the answer; it does not stall while the kernel runs.
+  `bk_wait` polls, there is no interrupt.
+
+## When it does not work
+
+| Symptom | Likely cause |
+|---|---|
+| `cannot find a destination for address ...` at start | Rev without the `coproc-init` branch (the kernel's memory interface never took part in the init phases), or the kernel's interface is not connected |
+| `response to a request that was not sent` | the memory controller's range does not cover the kernel's own memory at 0x40000000 and up (checked: a range ending at 0x3FFFFFFF gives this), or a pointer outside the memory range |
+| `kernel did not finish in N cycles` | a run longer than `max_cycles` (default 200 million kernel cycles): raise it if the kernel is just large, otherwise suspect the arguments |
+| results wrong or stale | read before `bk_wait`; inputs written while it ran; a kernel built for other dimensions; two ports on different caches |
+| `Out of memory / Unable to expand system break` | newlib `printf` or `malloc` in the program: use `rev_write` and static arrays |
+| `SETARG n: the kernel has m arguments`, `START while the kernel is running` | the program broke the interface above |
+
+## Not covered
+
+Several kernels in one system (each bambu kernel with `malloc` expects its heap at 0x40000000, so two
+would collide), kernels with weights large enough to need loading at scale, other cores than Rev
+(a Vanadis RoCC accelerator exists, `BambuKernelRoCC`, without this kit), and your own PyTorch kernels
+(the scripts build the PolyBench ones; `sb_cli` is the way to scaffold others, and then
+`package_kernel.sh` applies to its experiment).

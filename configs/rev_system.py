@@ -33,10 +33,8 @@ parser.add_argument("--verbose", type=int, default=0, help="verbosity of the cop
 parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
 args = parser.parse_args(sys.argv[1:])
 
-md = os.path.abspath(args.model_dir)
-libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
-libs += [os.path.join(md, "build"), os.path.join(md, "build", "verilator-sst-element")]
-os.environ["SST_LIB_PATH"] = ":".join(libs)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
 
 MEM_END = 0x7FFFFFFF
 mem_size = 1 << 30   # Rev's memory model; its stack ends just below 0x40000000
@@ -52,20 +50,15 @@ cpu.addParams({
     "memCost": "[0:1:10]",
     "program": os.path.abspath(args.exe),
     "enableMemH": 1,
-    "enableCoProc": 1,
     "splash": 0,
 })
 ctrl = cpu.setSubComponent("memory", "revcpu.RevBasicMemCtrl")
 ctrl.addParams({"clock": args.cpu_clock, "max_loads": 64, "max_stores": 64, "ops_per_cycle": 2})
 cpu_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 
-cp = cpu.setSubComponent("co_proc", "sodarev.BambuKernelRevCoProc")
-cp.addParams({"verbose": args.verbose, "clockFreq": args.kernel_clock, "maxCycles": args.max_cycles})
-if args.globals:
-    cp.addParams({"globalsFile": os.path.abspath(args.globals)})
-model = cp.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
-model.addParams({"clockPort": "clock", "clockFreq": args.kernel_clock, "useVPI": 1})
-cp_if = cp.setSubComponent("memory", "memHierarchy.standardInterface")
+cp_if = bambu_rev.add_kernel(cpu, args.device, args.model_dir, kernel_clock=args.kernel_clock,
+                             globals_file=args.globals or None, verbose=args.verbose,
+                             max_cycles=args.max_cycles)
 
 bus = sst.Component("bus", "memHierarchy.Bus")
 bus.addParams({"bus_frequency": args.cpu_clock})

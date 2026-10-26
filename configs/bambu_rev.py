@@ -1,0 +1,65 @@
+"""Attach a bambu kernel to a Rev core. Import it from an SST Python config:
+
+    import sys, os
+    sys.path.insert(0, "<soda-sst-system>/configs")
+    import bambu_rev
+
+    cpu = sst.Component("cpu", "revcpu.RevCPU")
+    cpu.addParams({... "enableMemH": 1, ...})            # the kernel needs memHierarchy
+    ...                                                   # the core's own memory port, as usual
+    kernel_if = bambu_rev.add_kernel(cpu, "gemm", model_dir="<work>/gemm/model")
+    sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))
+
+add_kernel makes the kernel a coprocessor of the core and returns its memory interface. Connect that
+interface to the memory system the way the core's is, so that both reach the same cache: the kernel
+reads what the core has just written (still dirty in the cache), and the core reads the kernel's
+results. The usual way is a memHierarchy Bus in front of the L1 with the core's interface on one of
+its high links and the kernel's on another (see rev_system.py for the whole system).
+
+What the system around it must provide:
+
+  * a Rev with the coproc-init branch (it forwards init/setup/finish/complete to the coprocessor),
+    enableCoProc and enableMemH set on the RevCPU;
+  * a memory controller whose range covers the kernel's own memory, which bambu places at 0x40000000
+    and up (about 390 KiB), with zeroed backing ("backing_init_zero": True); keep Rev's memSize at
+    1 GiB or less so the program's stack stays below it;
+  * the kernel's model library, built by scripts/build_kernel.sh (scripts/package_kernel.sh makes
+    both that and the program's header).
+"""
+import os
+
+import sst
+
+
+def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, verbose=0,
+               max_cycles=200000000, queue_size=4, read_size=0):
+    """Make the bambu kernel `device` a coprocessor of the RevCPU component `cpu`.
+
+    device        the kernel's name, as given to scripts/build_kernel.sh (gemm, atax, ...)
+    model_dir     build_kernel.sh's work directory for it (holds build/libverilatorsst<device>Direct)
+    kernel_clock  the kernel's clock; the model is built for any, this sets the SST clock of both
+    globals_file  the kernel's constants (trmm and symm have some) in bambu's testbench image format;
+                  scripts/package_kernel.sh writes it when the kernel needs one
+    max_cycles    stop the simulation if a run takes longer
+    queue_size    requests a memory channel may have in flight (bambu's QUEUE_SIZE for the kernel)
+    read_size     0: reads are as wide as the channel (as in bambu's testbench); 1: the size the
+                  kernel gives, which keeps a read of the last element from touching the next page
+
+    Returns the kernel's memory interface subcomponent: connect its "lowlink" to the memory system.
+    """
+    md = os.path.abspath(model_dir)
+    libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
+    for d in (os.path.join(md, "build"), os.path.join(md, "build", "verilator-sst-element")):
+        if d not in libs:
+            libs.append(d)
+    os.environ["SST_LIB_PATH"] = ":".join(libs)
+
+    cpu.addParams({"enableCoProc": 1})
+    cp = cpu.setSubComponent("co_proc", "sodarev.BambuKernelRevCoProc")
+    cp.addParams({"verbose": verbose, "clockFreq": kernel_clock, "maxCycles": max_cycles,
+                  "queueSize": queue_size, "readSize": read_size})
+    if globals_file:
+        cp.addParams({"globalsFile": os.path.abspath(globals_file)})
+    model = cp.setSubComponent("model", f"verilatorsst{device}Direct.VerilatorSST{device}Direct")
+    model.addParams({"clockPort": "clock", "clockFreq": kernel_clock, "useVPI": 1})
+    return cp.setSubComponent("memory", "memHierarchy.standardInterface")

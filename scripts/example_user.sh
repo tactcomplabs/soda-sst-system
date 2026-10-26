@@ -1,0 +1,37 @@
+#!/bin/bash
+# The worked examples of using a kernel in your own program, in examples/rev_user/, on the system
+# of examples/rev_user/system.py (not the one the flow's scripts use):
+#
+#   gemm_chain.c   calls the gemm kernel twice on its own data, feeding the first result into the
+#                  second call, and works on the core while the first runs
+#   bicg_pair.c    calls the bicg kernel, which returns two results and takes its parameters in a
+#                  different order than the PyTorch module lists them
+#
+#   scripts/example_user.sh        builds the kernels first if scripts/polybench_host.sh has not run
+
+set -e -o pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$HERE/scripts/env.sh"
+REV_SRC="${REV_SRC:-$HOME/git/rev}"
+RVCC="${RVCC:-$HOME/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-elf-gcc}"
+
+cmake -S "$HERE" -B "$HERE/build/elements" -DVERILATOR_SST_SRC="$SODA_ROOT/verilator-sst" > /dev/null
+cmake --build "$HERE/build/elements" > /dev/null
+export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
+
+example() {   # example <kernel> <program>
+  local kernel="$1" prog="$2" work="$HERE/build/$1"
+  [ -f "$work/model/build/libverilatorsst${kernel}Direct.dylib" ] || "$HERE/scripts/polybench_host.sh" "$kernel"
+  "$HERE/scripts/package_kernel.sh" "$kernel" > /dev/null
+  "$RVCC" -march=rv64gc -static -O1 -I"$work/package" -I"$HERE/sw/rev" -I"$REV_SRC/common/syscalls" \
+    -o "$work/$prog.exe" "$HERE/examples/rev_user/$prog.c" 2> /dev/null
+  mkdir -p "$work/example_run"
+  echo "== $prog on your own system (examples/rev_user)"
+  (cd "$work/example_run" &&
+    sst "$HERE/examples/rev_user/system.py" -- --exe "$work/$prog.exe" --device "$kernel" --model-dir "$work/model" |
+      grep -E "call|bicg|PASSED|FAILED|FATAL|Simulation is complete")
+}
+
+example gemm gemm_chain
+example bicg bicg_pair

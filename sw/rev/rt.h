@@ -38,20 +38,11 @@ static void put_dec(uint64_t v) {
 }
 
 
-#define KSETARG(i, v) __asm__ volatile(".insn r 0x0b, 0, 0, x0, %0, %1" ::"r"((uint64_t)(i)), "r"((uint64_t)(v)) : "memory")
-#define KSTART() __asm__ volatile(".insn r 0x0b, 0, 1, x0, x0, x0" ::: "memory")
-#define KSTATUS()                                                                                  \
-  ({                                                                                               \
-    uint64_t r_;                                                                                   \
-    __asm__ volatile(".insn r 0x0b, 0, 2, %0, x0, x0" : "=&r"(r_)::"memory");                       \
-    r_;                                                                                            \
-  })
-#define KCYCLES()                                                                                  \
-  ({                                                                                               \
-    uint64_t r_;                                                                                   \
-    __asm__ volatile(".insn r 0x0b, 0, 3, %0, x0, x0" : "=&r"(r_)::"memory");                       \
-    r_;                                                                                            \
-  })
-
+// The kernel instructions: bambu_kernel.h has the API; these are the names gemm.c and driver.c use.
+#include "bambu_kernel.h"
+#define KSETARG(i, v) bk_set_arg((i), (const void *)(v))
+#define KSTART() bk_start()
+#define KSTATUS() ((uint64_t)bk_status())
+#define KCYCLES() bk_cycles()
 
 #endif
