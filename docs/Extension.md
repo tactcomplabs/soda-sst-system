@@ -1,10 +1,10 @@
-# Coprocessor instructions (draft spec)
+# Coprocessor instructions
 
 Two layers. The first is a generic way for a Rev program to send commands to the coprocessor
 attached to its core, in the encoding RoCC (Rocket Chip) uses; it knows nothing about what a
 command means. The second is the command set of the bambu kernel coprocessor, which is one user of
-the first. Today the kernel coprocessor recognises the instructions itself (`IssueInst`, see
-DESIGN.md); this is the contract the Rev extension would implement.
+the first. Rev implements the first layer as the `Xcoproc` extension (branch `coproc-ext`), and the
+kernel coprocessor the second; "Status" below lists where the implementation differs from the text.
 
 ## 1. Coprocessor forwarding (generic, RoCC-compatible)
 
@@ -25,8 +25,8 @@ R-type, one of the four custom opcodes, with `funct3` split into three flags as 
 | xd | the device answers, and the core writes the answer to `rd` |
 | rd, rs1, rs2 | register numbers; fields whose flag is 0 are not used (write them as x0) |
 
-Assembler form: `cop<n>.cmd rd, rs1, rs2` with `funct7` and the flags as immediates, `<n>` the
-custom opcode number. Software written for RoCC (`.insn r CUSTOM_0, funct3, funct7, rd, rs1, rs2`,
+Mnemonic (as Rev prints it; GNU as does not know it): `cop<n>.cmd`, `<n>` the custom opcode
+number. Programs emit the instruction with `.insn`. Software written for RoCC (`.insn r CUSTOM_0, funct3, funct7, rd, rs1, rs2`,
 the `ROCC_INSTRUCTION_*` macros) uses the same bits.
 
 ### What the core guarantees
@@ -36,8 +36,8 @@ the `ROCC_INSTRUCTION_*` macros) uses the same bits.
 * With `xd` set, `rd` is written like any instruction's result, and later instructions that read
   it wait for it; with `xd` clear the core does not wait for the device.
 * Commands for one device reach it in program order.
-* An opcode with no device behind it is an illegal instruction (Rev: its existing "failed to
-  decode" fatal error).
+* An opcode with no device behind it is an error (Rev: a fatal error naming the opcode; with the
+  extension not enabled, Rev's "failed to decode" error).
 
 What a command does, when it answers, and what ordering with memory it gives, is the device's
 contract (section 2 for the bambu kernel).
@@ -105,6 +105,5 @@ So `funct3` is `011` for `bk_set_arg`, `100` for `bk_status` and `bk_cycles`, `0
 * The kernel's own memory (heap, constants) is at fixed addresses from 0x40000000 (bambu's base
   address); two kernels in one system need different base addresses, which the flow does not
   provide yet.
-* The current `bambu_kernel.h` and the existing `.exe` files use `funct3` = 0 for all four; the
-  coprocessor ignores it today. The header would change to the flags above together with the
-  extension, and programs be rebuilt once.
+* `sw/rev/bambu_kernel.h` emits exactly the encodings above. Programs built before the extension
+  (all four with `funct3` = 0) must be rebuilt: with `xd` clear, `bk_status` would not write `rd`.
