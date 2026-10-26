@@ -37,8 +37,11 @@ public:
   /// idealLatency, and globalsFile, the kernel's constants (bambu's testbench image format),
   /// written into the memory behind the interface in init phase 0.
   /// defaultBaseAddr: the base address below which requests are ignored when not given.
+  /// forwardMemory false: the owner passes init, setup, complete and finish to the memory
+  /// interface itself (RevMemCoProc does); the device then only does the model's.
   BambuKernelDevice(SST::Output &out, const SST::Params &params, uint64_t defaultBaseAddr,
-                    SST::VerilatorSST::VerilatorSSTBase *model, StdMem *memory, const StatReg &stat);
+                    SST::VerilatorSST::VerilatorSSTBase *model, StdMem *memory, const StatReg &stat,
+                    bool forwardMemory = true);
 
   /// The clock the owner registers: twice clockFreq (default 1GHz), acting on the odd edges, halfway
   /// between two edges of the model (see BambuKernelEngine).
@@ -47,7 +50,10 @@ public:
   void init(unsigned int phase);
   void setup();
   void finish();
-  void complete(unsigned int phase) { memory->complete(phase); }
+  void complete(unsigned int phase) {
+    if (forwardMemory)
+      memory->complete(phase);
+  }
 
   /// A response from the memory interface; fatal if it answers no request of the engine.
   void handleMem(StdMem::Request *req);
@@ -58,6 +64,7 @@ private:
   SST::Output &out;
   SST::VerilatorSST::VerilatorSSTBase *model;
   StdMem *memory;
+  bool forwardMemory;
   std::unique_ptr<BambuKernelEngine> eng;
   std::vector<BambuImage::Region> globals;
 };

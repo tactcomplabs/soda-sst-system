@@ -137,6 +137,16 @@ kernel (RevCoProc) ──────────── std interface ─┘
   init/setup/finish/complete to the coprocessor; without that the coprocessor's memory interface
   never finds a destination), and programs use Rev's own syscall wrappers, since newlib's stdio
   needs `brk(0)`.
+* **Structure of the owners.** The host, the Vanadis RoCC and the Rev coprocessor each hold a
+  `BambuKernelDevice` (`src/BambuKernelDevice.{h,cpp}`): the engine's parameters, the clock at
+  twice the model's, the engine and its statistics, the constants loaded in init phase 0, and the
+  forwarding of init/setup/finish. It is a helper object, not a base class, since the owners have
+  different SST base classes and the functions that load slots and register clocks are protected
+  members of those; the owner loads the `model` and memory slots and passes them in. On Rev the
+  memory interface, its own clock and the lifecycle forwarding come from Rev's `RevMemCoProc` base
+  class (`documentation/CoProcessors.md` in the Rev repository, branch `coproc-ext`), which any
+  Rev co-processor with a memory port of its own can use; the device is then told not to forward
+  the memory interface's lifecycle itself (`forwardMemory` false).
 * Both element libraries share one compiled copy of the engine (`bambu_engine`, an object
   library). Rev's `SST.h` and verilator-sst's have the same include guard, so Rev's headers must
   come first.

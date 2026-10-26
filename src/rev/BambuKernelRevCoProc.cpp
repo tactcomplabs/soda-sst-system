@@ -15,34 +15,40 @@ using namespace SST::RevCPU;
 using namespace SST::VerilatorSST;
 
 BambuKernelRevCoProc::BambuKernelRevCoProc(SST::ComponentId_t id, SST::Params &params, RevCore *parent)
-    : RevCoProc(id, params, parent) {
-  auto tc = registerClock(BambuKernelDevice::doubledClock(params),
-                          new Clock::Handler<BambuKernelRevCoProc, &BambuKernelRevCoProc::kernelClock>(this));
-
+    : RevMemCoProc(id, params, parent, BambuKernelDevice::doubledClock(params)) {
+  // the memory interface and the clock, at twice the model's, are the base class's (see
+  // BambuKernelEngine for why the clock acts on the odd edges)
   auto *model = loadUserSubComponent<VerilatorSSTBase>("model");
   if (!model)
     output->fatal(CALL_INFO, -1, "no subcomponent in the model slot\n");
-  auto *memory = loadUserSubComponent<StdMem>("memory", ComponentInfo::SHARE_NONE, tc,
-                                        new StdMem::Handler<BambuKernelRevCoProc, &BambuKernelRevCoProc::handleMem>(this));
-  if (!memory)
-    output->fatal(CALL_INFO, -1, "no subcomponent in the memory slot\n");
   dev = std::make_unique<BambuKernelDevice>(*output, params, 0, model, memory,
-                                            [this](const char *n) { return registerStatistic<uint64_t>(n); });
+                                            [this](const char *n) { return registerStatistic<uint64_t>(n); },
+                                            false);
   engine = dev->engine();
   args.assign(engine->numArgs(), 0);
 }
 
-void BambuKernelRevCoProc::init(unsigned int phase) { dev->init(phase); }
+// the base class passes the lifecycle calls to the memory interface; the device does the model's
+void BambuKernelRevCoProc::init(unsigned int phase) {
+  RevMemCoProc::init(phase);
+  dev->init(phase);
+}
 
-void BambuKernelRevCoProc::setup() { dev->setup(); }
+void BambuKernelRevCoProc::setup() {
+  RevMemCoProc::setup();
+  dev->setup();
+}
 
 void BambuKernelRevCoProc::complete(unsigned int phase) {
   if (phase == 0)
     output->verbose(CALL_INFO, 1, 0, "complete phase\n");
-  dev->complete(phase);
+  RevMemCoProc::complete(phase);
 }
 
-void BambuKernelRevCoProc::finish() { dev->finish(); }
+void BambuKernelRevCoProc::finish() {
+  RevMemCoProc::finish();
+  dev->finish();
+}
 
 // Commands arrive from the core's Xcoproc instructions, at execute, with the operands read and the
 // answer taken by the core itself. SETARG, STATUS and CYCLES are answered at once; START is queued,
@@ -94,7 +100,7 @@ bool BambuKernelRevCoProc::ClockTick(SST::Cycle_t) {
   return true;
 }
 
-bool BambuKernelRevCoProc::kernelClock(SST::Cycle_t cycle) {
+bool BambuKernelRevCoProc::MemClock(SST::Cycle_t cycle) {
   if (!(cycle & 1))
     return false;
   engine->step();
@@ -107,6 +113,6 @@ bool BambuKernelRevCoProc::kernelClock(SST::Cycle_t cycle) {
   return false;
 }
 
-void BambuKernelRevCoProc::handleMem(StdMem::Request *req) { dev->handleMem(req); }
+void BambuKernelRevCoProc::HandleMemory(StdMem::Request *req) { dev->handleMem(req); }
 
 } // namespace SST::SodaSystem

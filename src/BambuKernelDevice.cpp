@@ -9,8 +9,9 @@ namespace SST::SodaSystem {
 using namespace SST::VerilatorSST;
 
 BambuKernelDevice::BambuKernelDevice(SST::Output &out, const SST::Params &params, uint64_t defaultBaseAddr,
-                                     VerilatorSSTBase *model, StdMem *memory, const StatReg &stat)
-    : out(out), model(model), memory(memory) {
+                                     VerilatorSSTBase *model, StdMem *memory, const StatReg &stat,
+                                     bool forwardMemory)
+    : out(out), model(model), memory(memory), forwardMemory(forwardMemory) {
   BambuKernelEngine::Config cfg;
   cfg.queueSize = params.find<unsigned>("queueSize", 4);
   cfg.resetCycles = params.find<unsigned>("resetCycles", 4);
@@ -40,7 +41,8 @@ std::string BambuKernelDevice::doubledClock(const SST::Params &params) {
 
 void BambuKernelDevice::init(unsigned int phase) {
   model->init(phase);
-  memory->init(phase);
+  if (forwardMemory)
+    memory->init(phase);
   // the constants go straight into the memory behind the cache, as the standalone host loads its
   // image: the core cannot write to the kernel's own region
   if (phase == 0)
@@ -54,13 +56,15 @@ void BambuKernelDevice::init(unsigned int phase) {
 
 void BambuKernelDevice::setup() {
   model->setup();
-  memory->setup();
+  if (forwardMemory)
+    memory->setup();
   eng->setLineSize(memory->getLineSize());
 }
 
 void BambuKernelDevice::finish() {
   model->finish();
-  memory->finish();
+  if (forwardMemory)
+    memory->finish();
 }
 
 void BambuKernelDevice::handleMem(StdMem::Request *req) {

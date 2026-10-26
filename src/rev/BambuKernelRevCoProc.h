@@ -27,14 +27,14 @@
 
 // Rev's SST.h must come first: verilator-sst has one of the same name and include guard, and Rev's
 // headers need the `using namespace SST::Interfaces` it contains.
-#include "RevCoProc.h"
+#include "RevMemCoProc.h"
 
 #include "BambuKernelDevice.h"
 #include "BambuKernelEngine.h"
 
 namespace SST::SodaSystem {
 
-class BambuKernelRevCoProc final : public SST::RevCPU::RevCoProc {
+class BambuKernelRevCoProc final : public SST::RevCPU::RevMemCoProc {
 public:
   // clang-format off
   SST_ELI_REGISTER_SUBCOMPONENT(
@@ -87,16 +87,14 @@ public:
   bool IsDone() override { return starts.empty() && !syncing && !engine->running(); }
 
 private:
-  using StdMem = SST::Interfaces::StandardMem;
-
   struct Start {
     std::vector<uint64_t> args; ///< the arguments as they were set when START executed
     SST::RevCPU::RevMem *mem;
     unsigned hart;
   };
 
-  bool kernelClock(SST::Cycle_t cycle);
-  void handleMem(StdMem::Request *req);
+  void HandleMemory(StdMem::Request *req) override;
+  bool MemClock(SST::Cycle_t cycle) override;
 
   std::unique_ptr<BambuKernelDevice> dev;
   BambuKernelEngine *engine = nullptr; ///< dev's
