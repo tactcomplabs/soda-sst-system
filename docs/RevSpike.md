@@ -1,5 +1,9 @@
 # Rev coprocessor spike
 
+*Historical: the first spike, since superseded by `BambuKernelRevCoProc` and Rev's `Xcoproc`
+extension (docs/Extension.md, docs/DESIGN.md). It still runs, with the plain `RV64GC` machine and
+the coprocessor claiming the instructions itself (`IssueInst`).*
+
 A spike for running bambu kernels as a Rev coprocessor with their own memory port. It uses no
 kernel yet: `src/rev/RevSpikeCoProc.*` is a `RevCoProc` with a few custom-0 instructions (store,
 load, count of unanswered requests, sync), `configs/rev_spike.py` joins its memory interface and
@@ -10,7 +14,7 @@ the Rev core's to one L1, and `sw/rev/spike.c` checks both directions.
 REV_EXE=sw/rev/spike.exe sst configs/rev_spike.py     # PASSED: 0 wrong
 ```
 
-Needs the `coproc-init` branch of the Rev repository (below), built and installed, and Rev's
+Needs a Rev with the `coproc-init` change (below; it is in the `coproc-ext` branch too), built and installed, and Rev's
 newlib toolchain (`RVCC`, default `~/git/riscv-tools/...`).
 
 ## What it shows
@@ -64,5 +68,7 @@ newlib toolchain (`RVCC`, default `~/git/riscv-tools/...`).
 
 The spike reads the source registers of a command when it runs the command, not when it is
 decoded; the core runs on and may have changed them by then (gemm's six SETARGs all saw the loop's
-last values). `BambuKernelRevCoProc` (docs/DESIGN.md) stalls the hart after the decode and takes
-the operands at once, and is the one to copy from; the spike's stores happen to run promptly.
+last values). `BambuKernelRevCoProc` first stalled the hart after the decode to take the operands
+at once; it now uses Rev's `Xcoproc` extension, where the core reads the operands at execute and
+writes `rd` itself (docs/Extension.md), and that, with `RevMemCoProc` for the memory port
+(examples/rev_memcoproc), is the one to copy from; the spike's stores happen to run promptly.

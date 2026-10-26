@@ -55,6 +55,14 @@ if(EXISTS "${REV_SRC}/include/RevCoProc.h")
     ${REV_SRC}/SST_SRC ${SST_PREFIX} ${SST_PREFIX}/include)
   target_compile_options(sodarev PRIVATE ${SST_CXXFLAGS} -frounding-math -ftrapping-math)
   target_link_options(sodarev PRIVATE -undefined dynamic_lookup)
+
+  # an example of a coprocessor built on Rev's RevMemCoProc (examples/rev_memcoproc), no bambu in it
+  add_library(sodaexample SHARED examples/rev_memcoproc/SumCoProc.cpp examples/rev_memcoproc/SumCoProc.h)
+  set_property(TARGET sodaexample PROPERTY CXX_STANDARD 17)
+  target_include_directories(sodaexample PRIVATE examples/rev_memcoproc
+    ${REV_SRC}/include ${REV_SRC}/common/include ${REV_SRC}/SST_SRC ${SST_PREFIX} ${SST_PREFIX}/include)
+  target_compile_options(sodaexample PRIVATE ${SST_CXXFLAGS} -frounding-math -ftrapping-math)
+  target_link_options(sodaexample PRIVATE -undefined dynamic_lookup)
 else()
   message(STATUS "Rev not found at ${REV_SRC}: not building the Rev coprocessors")
 endif()

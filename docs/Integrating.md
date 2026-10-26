@@ -104,6 +104,11 @@ yours to choose: none of them is specific to the kernel.
   read and `rd` written by the core, and the core does not stall while the kernel runs. `bk_wait`
   polls, there is no interrupt.
 * The core's `machine` must include the extension: `RV64GC_Xcoproc` (the example config does).
+  A program that reads the core's cycle counter (`rdcycle`) also needs `Zicntr`:
+  `RV64GC_Zicntr_Xcoproc` (`--machine` in `configs/rev_system.py`).
+* The core can work while the kernel runs: `scripts/overlap.sh` measures it (docs/DESIGN.md); the
+  time of start, work and wait is the longer of the work and the kernel, plus about 1.5% when the
+  work shares the L1 with it.
 
 ## Statistics
 
@@ -134,7 +139,7 @@ bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) doe
 
 ## Not covered
 
-Several kernels in one system (each bambu kernel with `malloc` expects its heap at 0x40000000, so two
+Your own coprocessor, which is not a bambu kernel (see `examples/rev_memcoproc`). Several kernels in one system (each bambu kernel with `malloc` expects its heap at 0x40000000, so two
 would collide), kernels with weights large enough to need loading at scale, other cores than Rev
 (a Vanadis RoCC accelerator exists, `BambuKernelRoCC`, without this kit), and your own PyTorch kernels
 (the scripts build the PolyBench ones; `sb_cli` is the way to scaffold others, and then

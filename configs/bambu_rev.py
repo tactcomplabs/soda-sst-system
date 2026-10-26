@@ -18,7 +18,8 @@ its high links and the kernel's on another (see rev_system.py for the whole syst
 
 What the system around it must provide:
 
-  * a Rev with the coproc-init branch (it forwards init/setup/finish/complete to the coprocessor),
+  * a Rev with the coproc-ext branch (the Xcoproc extension, and init/setup/finish/complete forwarded
+    to the coprocessor); the core's `machine` must include Xcoproc (RV64GC_Xcoproc),
     enableCoProc and enableMemH set on the RevCPU;
   * a memory controller whose range covers the kernel's own memory, which bambu places at 0x40000000
     and up (about 390 KiB), with zeroed backing ("backing_init_zero": True); keep Rev's memSize at

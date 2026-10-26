@@ -21,16 +21,27 @@ on the memory system like any other device.
 
 | Path | Holds |
 |---|---|
-| `src/` | the SST element library `sodakernel`: `BambuKernelEngine` (a bambu kernel over its native memory ports, as StandardMem requests), `BambuKernelHost` (it as a stand-alone component with a testbench's roles) and `BambuKernelRoCC` (it as a RoCC accelerator of a Vanadis core) and, with Rev, `BambuKernelRevCoProc` (it as a coprocessor of a Rev core) |
-| `configs/` | SST Python configs: `baseline.py` (memory system, no accelerator), `kernel.py` (a kernel on it, no core) and `system.py` (a Vanadis core with the kernel attached) and `rev_system.py` (a Rev core with it) |
-| `sw/` | programs for the cores: `gemm.c` for Vanadis (freestanding RISC-V, no libc; `make -C sw`), `rev/gemm.c` for Rev (`make -C sw/rev`) |
-| `scripts/gemm_mini.sh` | gemm MINI end to end: PyTorch, Verilog, verilator-sst model, SST run |
+| `src/` | the SST element library `sodakernel`: `BambuKernelEngine` (a bambu kernel over its native memory ports, as StandardMem requests), `BambuKernelDevice` (what the owners below share: parameters, clock, engine, statistics, constants), `BambuKernelHost` (the kernel as a stand-alone component with a testbench's roles) and `BambuKernelRoCC` (as a RoCC accelerator of a Vanadis core). `src/rev/`: library `sodarev` (needs Rev): `BambuKernelRevCoProc` (the kernel as a coprocessor of a Rev core, on Rev's `RevMemCoProc`) and `RevSpikeCoProc` (the first spike, docs/RevSpike.md) |
+| `configs/` | SST Python configs: `baseline.py` (memory system, no accelerator), `kernel.py` (a kernel on it, no core), `system.py` (a Vanadis core with the kernel attached), `rev_system.py` (a Rev core with it), `rev_spike.py`; `bambu_rev.py` (`add_kernel`, for your own config) and `bambu_stats.py` (statistics to CSV) |
+| `sw/` | programs for the cores: `gemm.c` for Vanadis (freestanding RISC-V, no libc; `make -C sw`); for Rev (`make -C sw/rev`): `gemm.c`, the generic `driver.c`, `overlap.c`, `spike.c`, and the C API `bambu_kernel.h` |
+| `scripts/gemm_mini.sh` | gemm MINI end to end: PyTorch, Verilog, verilator-sst model, SST run on the stand-alone host, a Vanadis core and a Rev core |
 | `scripts/polybench_host.sh`, `scripts/polybench_rev.sh`, `scripts/gen_driver.py`, `scripts/gen_bambu_tb.py`, `scripts/check_golden.py` | any PolyBench kernel: through bambu and the stand-alone host, and on a Rev core with a generic driver program generated from bambu's testbench (`sw/rev/driver.c`) |
 | `scripts/package_kernel.sh`, `configs/bambu_rev.py`, `sw/rev/bambu_kernel.h`, `examples/rev_user/` | the integration kit: use a kernel from your own program on a Rev core and your own SST system (docs/Integrating.md); `scripts/example_user.sh` runs the example |
 | `scripts/overlap.sh`, `sw/rev/overlap.c` | the core works while the kernel runs: times the work alone, the kernel alone and both (docs/DESIGN.md) |
+| `examples/rev_memcoproc/`, `scripts/example_memcoproc.sh` | an example of your own coprocessor on Rev's `RevMemCoProc` base class, with no bambu in it: sums an array through a memory port of its own |
 | `scripts/build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel |
 | `scripts/env.sh` | `source` it to get `sst` (16.0) and the soda-benchmarks tools on `PATH` |
-| `docs/DESIGN.md` | the architecture, what the adapter does and what it took to get right |
+| `docs/` | `DESIGN.md` (architecture, what the adapter does, what it took to get right, results), `Integrating.md` (use a kernel from your own program), `Extension.md` (the coprocessor instructions), `Addressing.md` (where the kernel's memory is), `RevSpike.md` (the first Rev spike, superseded) |
+
+## Needs
+
+* SST 16.0 (`scripts/env.sh` finds `~/SSTstable/sst16.0`) with memHierarchy and, for the Vanadis
+  core, Vanadis; [verilator-sst](../verilator-sst) and Verilator.
+* [soda-benchmarks](../soda-benchmarks) at commit 7873d84 or later, with its toolchain (soda-opt,
+  bambu, torch-mlir), to generate kernels.
+* For Rev: the `coproc-ext` branch of `tactcomplabs/rev`, built and installed (it adds the
+  `Xcoproc` extension, `RevMemCoProc`, and forwards init/setup/finish/complete to a coprocessor),
+  and Rev's newlib RISC-V toolchain (`RVCC`).
 
 ## Use
 
@@ -38,21 +49,25 @@ on the memory system like any other device.
 scripts/gemm_mini.sh        # about 3 minutes from scratch; build/gemm holds everything
 ```
 
-It prints bambu's own testbench result for the kernel, then runs the same Verilog in SST several
-ways. First, without a core: on an ideal memory (`--ideal-latency 0`, the timing of bambu's own
-testbench), on flat memory and behind a 16 KiB L1, checking the output memory against bambu's
-expected image. Then with a Vanadis RISC-V core, whose program sets up the
-data, starts the kernel, waits for it and checks the result against one computed on the core:
+It prints bambu's own testbench result for the kernel and the check of PyTorch's result against it,
+then runs the same Verilog in SST several ways. First, without a core: on an ideal memory
+(`--ideal-latency 0`, the timing of bambu's own testbench) and behind a 16 KiB L1 (three runs, the
+first with cold caches), checking the output memory against bambu's expected image. Then with a
+Vanadis RISC-V core and with a Rev core (if Rev is installed), whose programs set up the data,
+start the kernel, wait for it and check the result against one computed on the core:
 
 ```text
 bambu testbench (Verilator): 1	123484   (pass, cycles)
-== --no-cache --mem-latency 50ns
-BambuKernelHost: PASSED: 2006472 kernel cycles, 34555 reads, 4536 writes ..., 0 of 9408 expected bytes wrong
-== --mem-latency 50ns
-BambuKernelHost: PASSED: 286132 kernel cycles, 34555 reads, 4536 writes ..., 0 of 9408 expected bytes wrong
+PyTorch golden vs bambu's native run of the IR, gemm: OK: 500 elements in 1 result(s), largest error 2.34e-07 ...
+== --ideal-latency 0
+BambuKernelHost: PASSED: 123482 kernel cycles, 34555 reads, 4536 writes ..., 0 of 9408 expected bytes wrong
+== --mem-latency 50ns --runs 3
+BambuKernelHost: kernel cycles per run: 286132 273417 272327
 == core + kernel (Vanadis)
-BambuKernelRoCC: kernel finished after 455382 cycles, 34555 reads, 4536 writes
-gemm on the kernel: 455382 kernel cycles, 0 of 500 results wrong
+gemm on the kernel, kernel cycles per run: 455444 425641 425663
+PASSED
+== Rev core + kernel
+gemm on the kernel, kernel cycles per run: 353329 349399 348011
 PASSED
 ```
 
@@ -63,7 +78,9 @@ scripts/polybench_host.sh atax     # PyTorch -> Verilog -> SST on ideal memory a
 scripts/polybench_rev.sh atax      # the same Verilog as a coprocessor of a Rev core, 3 runs
 ```
 
-To use a kernel from your own program and system, see [docs/Integrating.md](docs/Integrating.md).
+To use a kernel from your own program and system, see [docs/Integrating.md](docs/Integrating.md). To
+write a coprocessor of your own on Rev's `RevMemCoProc`, see
+[examples/rev_memcoproc](examples/rev_memcoproc/README.md) (`scripts/example_memcoproc.sh`).
 
 The kernel runs on PolyBench's real input data, and PyTorch's result for it is checked against bambu's
 native run of the lowered kernel (`scripts/check_golden.py`), so the flow is verified from PyTorch to
@@ -79,6 +96,12 @@ controller.
 
 ## Status
 
-gemm (MINI, float32) runs on a Vanadis core with the kernel as its RoCC accelerator, sharing the
-core's TLB and caches. The kernel is the only one tried so far; the core is one core. See
-[docs/DESIGN.md](docs/DESIGN.md) for what comes next.
+All 13 PolyBench kernels (MINI, float32) run on real PolyBench data, checked against PyTorch, on the
+stand-alone host and as a coprocessor of a Rev core, through programs generated from bambu's
+testbench; gemm also runs on a Vanadis core as its RoCC accelerator. Programs call a kernel
+through a generated C header, in a system the user configures (`examples/rev_user/`). The core
+works while the kernel runs (`scripts/overlap.sh`). Per-run counters are SST statistics.
+
+Not done: several kernels in one system (they all expect their heap at 0x40000000), kernels beyond
+PolyBench (ML models), the generic driver and the integration kit on the Vanadis core, more than
+one core. See [docs/DESIGN.md](docs/DESIGN.md) for the results and the open questions.

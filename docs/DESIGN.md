@@ -14,9 +14,9 @@ own pure-Verilog testbench, and check that the result is still right.
  (verilator-sst, behind an adapter)
 ```
 
-* **Cores.** Start with Miranda (a traffic generator) so the memory system can be built and
-  measured without a binary. Move to Vanadis (RISC-V) once a cross-compiler and a driver program
-  are in place, so a real program configures and starts the kernel.
+* **Cores.** Miranda (a traffic generator) was the first, so the memory system could be built and
+  measured without a binary (`configs/baseline.py`). Then Vanadis (RISC-V), and Rev, so that a real
+  program configures and starts the kernel.
 * **Memory.** `memHierarchy`: private L1 per core, shared L2 if needed, `MemController` with a
   simple backend first and a timing DRAM backend later.
 * **Kernel.** The Verilog from soda-benchmarks, wrapped by verilator-sst. An adapter
@@ -109,8 +109,8 @@ What had to be got right:
 ## The Rev core (milestone 4, second core)
 
 gemm also runs as a Rev coprocessor (`BambuKernelRevCoProc`, `configs/rev_system.py`,
-`sw/rev/gemm.c`): 354,355 kernel cycles and 0 of 500 results wrong, with alpha and beta swapped
-495 of 500. The engine is the same one; what changes is the shape around it:
+`sw/rev/gemm.c`): 353,329 kernel cycles in the first of three runs and 0 of 500 results wrong, with
+alpha and beta swapped 495 of 500. The engine is the same one; what changes is the shape around it:
 
 ```text
 Rev core ── RevBasicMemCtrl ── std interface ──┐
@@ -288,6 +288,16 @@ host + L1: 50 ns memory, one run):
   system: Rev is about 2.5 to 3.5 times the ideal cycles, the host with an L1 about 2 to 2.6.
 * Not done: the same generic driver and constants loading for the Vanadis core.
 
+## Statistics
+
+The engine counts reads, writes, ignored requests and back-pressure stalls of each run, and the
+kernel's cycles. All three owners register them as SST statistics (`kernel_cycles`, `kernel_reads`,
+`kernel_writes`, `kernel_stalls`, `kernel_ignored`), one value added per run when it finishes, so a
+statistic's count is the number of runs and its sum, min and max are in the CSV
+(`configs/bambu_stats.py`, `--stats-file` in the configs). Enabling statistics by component type
+(`enableStatisticForComponentType`) or for all components produced an empty CSV with this SST; they
+are enabled per component (`component.enableStatistics`).
+
 ## Milestones
 
 1. Baseline memory system. Done: `configs/baseline.py`.
@@ -298,8 +308,12 @@ host + L1: 50 ns memory, one run):
 4. A Vanadis core runs a driver program that sets up the data, starts the kernel and verifies it.
    Done: `scripts/gemm_mini.sh`, 455,382 kernel cycles and 0 of 500 results wrong; the host's
    reset, argument and start roles are the program's, through RoCC instructions.
-   Also done on a Rev core: `scripts/gemm_mini.sh` (stage 6), 354,355 kernel cycles.
-5. More kernels (the other 12 PolyBench ones: done, see above), then multiple cores and kernels sharing memory.
+   Also done on a Rev core: `scripts/gemm_mini.sh`, 353,329 kernel cycles in the first of three runs.
+5. More kernels (the other 12 PolyBench ones: done, see above), then multiple cores and kernels
+   sharing memory (open).
+6. Using a kernel from your own program (`docs/Integrating.md`), the coprocessor instructions as a
+   Rev extension (`docs/Extension.md`), statistics, the core working while the kernel runs, and
+   Rev's `RevMemCoProc` base class with an example (`examples/rev_memcoproc`): done.
 
 ## Open questions
 
@@ -313,7 +327,9 @@ host + L1: 50 ns memory, one run):
   6.4 for Rev, 9.2 for Vanadis and 52 for flat memory at 50 ns. That they differ follows from the
   configs (links between the kernel and the L1, clocks of the caches, the TLB wrapper on the
   Vanadis path); it was not measured hop by hop.
-* The kernel's arguments and their order come from the gemm program's source and bambu's
-  first-use order; other kernels need their own program (or a generated one).
+* *Resolved:* the kernel's arguments and their order. bambu orders the parameters by first use;
+  the flow records that order (`kernel_arg_order.sh`), and `scripts/package_kernel.sh` generates a
+  header per kernel whose function takes them in the order of the PyTorch module's `forward()`
+  (docs/Integrating.md), and the generic driver passes them in the kernel's order.
 * Kernels that use bambu's own malloc (as gemm does) keep their heap at 0x40000000 in the same
   memory; two kernels in one system would need separate heaps.

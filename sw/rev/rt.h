@@ -1,6 +1,6 @@
 // Runtime for programs on the Rev core: output through Rev's own syscall wrappers (newlib's stdio
 // needs brk(0), which Rev treats as out of memory) and the kernel's custom-0 instructions
-// (src/rev/BambuKernelRevCoProc.h; rd is never a source register: "=&r").
+// (docs/Extension.md; the wrappers are in bambu_kernel.h).
 #ifndef REV_RT_H
 #define REV_RT_H
 

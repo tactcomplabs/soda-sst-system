@@ -42,6 +42,9 @@ the `ROCC_INSTRUCTION_*` macros) uses the same bits.
 What a command does, when it answers, and what ordering with memory it gives, is the device's
 contract (section 2 for the bambu kernel).
 
+Two coprocessors in this repository use it: the bambu kernel (section 2) and `SumCoProc`, the
+example of a coprocessor of your own (`examples/rev_memcoproc`), which defines its own commands.
+
 ### How this compares
 
 * **RoCC** (Rocket Chip, Chipyard, Spike, Gemmini; Vanadis has one): the same encoding and
