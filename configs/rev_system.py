@@ -31,7 +31,14 @@ parser.add_argument("--mem-latency", default="50ns", help="DRAM access time")
 parser.add_argument("--globals", default="", help="the kernel's constants, in bambu's testbench image format (gen_driver.py writes it)")
 parser.add_argument("--verbose", type=int, default=0, help="verbosity of the coprocessor")
 parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
+parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 args = parser.parse_args(sys.argv[1:])
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_stats  # noqa: E402
+
+if args.stats_file:
+    bambu_stats.output(args.stats_file)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
@@ -58,7 +65,7 @@ cpu_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 
 cp_if = bambu_rev.add_kernel(cpu, args.device, args.model_dir, kernel_clock=args.kernel_clock,
                              globals_file=args.globals or None, verbose=args.verbose,
-                             max_cycles=args.max_cycles)
+                             max_cycles=args.max_cycles, stats=bool(args.stats_file))
 
 bus = sst.Component("bus", "memHierarchy.Bus")
 bus.addParams({"bus_frequency": args.cpu_clock})

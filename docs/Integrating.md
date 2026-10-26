@@ -104,6 +104,21 @@ yours to choose: none of them is specific to the kernel.
   has taken the operands or written the answer; it does not stall while the kernel runs.
   `bk_wait` polls, there is no interrupt.
 
+## Statistics
+
+The kernel component registers five SST statistics, with one value added per run (so the count is
+the number of runs, and sum, min and max are there too): `kernel_cycles`, `kernel_reads`,
+`kernel_writes`, `kernel_stalls` (requests held up by back pressure) and `kernel_ignored`
+(requests below `baseAddr`). In a config:
+
+```python
+import bambu_stats
+bambu_stats.output("stats.csv")      # before the components are made
+bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) does this for you
+```
+
+`configs/rev_system.py`, `kernel.py` and `system.py` take `--stats-file stats.csv`.
+
 ## When it does not work
 
 | Symptom | Likely cause |

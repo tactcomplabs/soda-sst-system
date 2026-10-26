@@ -38,6 +38,8 @@ BambuKernelRevCoProc::BambuKernelRevCoProc(SST::ComponentId_t id, SST::Params &p
   if (!memory)
     output->fatal(CALL_INFO, -1, "no subcomponent in the memory slot\n");
   engine = std::make_unique<BambuKernelEngine>(*output, model, memory, cfg);
+  engine->setStats(BambuKernelEngine::makeStats(
+      [this](const char *n) { return registerStatistic<uint64_t>(n); }));
 
   const std::string globalsFile = params.find<std::string>("globalsFile", "");
   if (!globalsFile.empty()) {
@@ -173,7 +175,7 @@ bool BambuKernelRevCoProc::kernelClock(SST::Cycle_t cycle) {
   engine->step();
   if (engine->finished() && !reported) {
     reported = true;
-    output->output("BambuKernelRevCoProc: kernel finished after %" PRIu64 " cycles, %" PRIu64 " reads, %" PRIu64
+    output->verbose(CALL_INFO, 1, 0, "kernel finished after %" PRIu64 " cycles, %" PRIu64 " reads, %" PRIu64
                    " writes\n",
                    engine->cycles(), engine->reads, engine->writes);
   }

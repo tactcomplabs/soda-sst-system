@@ -203,8 +203,14 @@ void BambuKernelEngine::step() {
     bool idle = inflight.empty();
     for (auto &q : chq)
       idle = idle && q.empty();
-    if (idle)
+    if (idle) {
       state = State::Finished;
+      if (stats.cycles) stats.cycles->addData(cycles());
+      if (stats.reads) stats.reads->addData(reads);
+      if (stats.writes) stats.writes->addData(writes);
+      if (stats.stalls) stats.stalls->addData(stalls);
+      if (stats.ignored) stats.ignored->addData(ignored);
+    }
   }
 }
 

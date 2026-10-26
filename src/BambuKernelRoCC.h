@@ -56,6 +56,10 @@ public:
     {"maxCycles",       "Give up after this many kernel cycles",                         "200000000"},
   )
 
+  SST_ELI_DOCUMENT_STATISTICS(
+    BAMBU_KERNEL_ELI_STATISTICS
+  )
+
   SST_ELI_DOCUMENT_SUBCOMPONENT_SLOTS(
     {"model",            "The verilated kernel (Direct build, useVPI=1)", "SST::VerilatorSST::VerilatorSSTBase"},
     {"memory_interface", "Memory interface",                              "SST::Interfaces::StandardMem"},

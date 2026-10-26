@@ -41,6 +41,8 @@ BambuKernelHost::BambuKernelHost(SST::ComponentId_t id, const SST::Params &param
   if (!memory)
     out.fatal(CALL_INFO, -1, "no subcomponent in the memory slot\n");
   engine = std::make_unique<BambuKernelEngine>(out, model, memory, cfg);
+  engine->setStats(BambuKernelEngine::makeStats(
+      [this](const char *n) { return registerStatistic<uint64_t>(n); }));
 
   std::string err;
   const std::string imageFile = params.find<std::string>("imageFile", "");

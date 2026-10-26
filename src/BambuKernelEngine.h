@@ -28,6 +28,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include <sst/core/statapi/statbase.h>
+
 #include "verilatorSSTAPI.h"
 
 namespace SST::SodaSystem {
@@ -49,9 +51,29 @@ public:
     int idealLatency = -1;
   };
 
+  /// Per-run statistics; the owner registers them (any may be null) and the engine adds one value
+  /// each when a run ends, so count, sum, min and max over the runs are all available.
+  struct Stats {
+    SST::Statistics::Statistic<uint64_t> *cycles = nullptr, *reads = nullptr, *writes = nullptr,
+                                         *stalls = nullptr, *ignored = nullptr;
+  };
+
   BambuKernelEngine(SST::Output &out, VerilatorSST::VerilatorSSTBase *model, StdMem *memory,
                     const Config &cfg);
 
+  void setStats(const Stats &s) { stats = s; }
+  /// Register the statistics below through reg(name) (the owner's registerStatistic<uint64_t>).
+  template <class Reg> static Stats makeStats(Reg reg) {
+    return {reg("kernel_cycles"), reg("kernel_reads"), reg("kernel_writes"), reg("kernel_stalls"),
+            reg("kernel_ignored")};
+  }
+  /// For the owner's SST_ELI_DOCUMENT_STATISTICS
+#define BAMBU_KERNEL_ELI_STATISTICS \
+    {"kernel_cycles",  "Cycles of a kernel run (one value per run)",                            "cycles",   1}, \
+    {"kernel_reads",   "Memory reads a run issued",                                             "requests", 1}, \
+    {"kernel_writes",  "Memory writes a run issued",                                            "requests", 1}, \
+    {"kernel_stalls",  "Requests a run held up by back pressure",                               "requests", 1}, \
+    {"kernel_ignored", "Requests of a run below the base address, which were ignored",          "requests", 1}
   void setLineSize(uint64_t n) { lineSize = n ? n : 64; }
   unsigned numArgs() const { return nParams; }
 
@@ -107,6 +129,7 @@ private:
   VerilatorSST::VerilatorSSTBase *model;
   StdMem *memory;
   Config cfg;
+  Stats stats;
 
   unsigned nch = 0, addrBits = 0, wdataBits = 0, sizeBits = 0, rdataBits = 0, nParams = 0;
   uint64_t lineSize = 64;

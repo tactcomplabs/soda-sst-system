@@ -31,6 +31,8 @@ BambuKernelRoCC::BambuKernelRoCC(SST::ComponentId_t id, SST::Params &params)
   if (!memory)
     output->fatal(CALL_INFO, -1, "no subcomponent in the memory_interface slot\n");
   engine = std::make_unique<BambuKernelEngine>(*output, model, memory, cfg);
+  engine->setStats(BambuKernelEngine::makeStats(
+      [this](const char *n) { return registerStatistic<uint64_t>(n); }));
   args.assign(engine->numArgs(), 0);
 }
 

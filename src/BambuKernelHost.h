@@ -54,6 +54,10 @@ public:
 
   SST_ELI_DOCUMENT_PORTS()
 
+  SST_ELI_DOCUMENT_STATISTICS(
+    BAMBU_KERNEL_ELI_STATISTICS
+  )
+
   SST_ELI_DOCUMENT_SUBCOMPONENT_SLOTS(
     {"model",  "The verilated kernel (Direct build, useVPI=1)", "SST::VerilatorSST::VerilatorSSTBase"},
     {"memory", "Memory interface",                              "SST::Interfaces::StandardMem"},

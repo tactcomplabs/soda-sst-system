@@ -27,12 +27,16 @@ What the system around it must provide:
     both that and the program's header).
 """
 import os
+import sys
 
 import sst
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_stats  # noqa: E402
+
 
 def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, verbose=0,
-               max_cycles=200000000, queue_size=4, read_size=0):
+               max_cycles=200000000, queue_size=4, read_size=0, stats=False):
     """Make the bambu kernel `device` a coprocessor of the RevCPU component `cpu`.
 
     device        the kernel's name, as given to scripts/build_kernel.sh (gemm, atax, ...)
@@ -56,6 +60,8 @@ def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, v
 
     cpu.addParams({"enableCoProc": 1})
     cp = cpu.setSubComponent("co_proc", "sodarev.BambuKernelRevCoProc")
+    if stats:  # after bambu_stats.output(file)
+        bambu_stats.enable(cp)
     cp.addParams({"verbose": verbose, "clockFreq": kernel_clock, "maxCycles": max_cycles,
                   "queueSize": queue_size, "readSize": read_size})
     if globals_file:

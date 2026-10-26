@@ -30,7 +30,14 @@ parser.add_argument("--kernel-clock", default="1GHz")
 parser.add_argument("--stop-at", default="0 ns", help="stop the simulation at this time (0 ns: when the program exits)")
 parser.add_argument("--verbose", type=int, default=0, help="verbosity of the core and the OS")
 parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
+parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 args = parser.parse_args(sys.argv[1:])
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_stats  # noqa: E402
+
+if args.stats_file:
+    bambu_stats.output(args.stats_file)
 
 if args.device:
     libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
@@ -152,6 +159,8 @@ l2_low.addParams({"group": 1, "network_bw": "25GB/s"})
 # the kernel
 if args.device:
     rocc = cpu.setSubComponent("rocc", "sodakernel.BambuKernelRoCC", 0)
+    if args.stats_file:
+        bambu_stats.enable(rocc)
     rocc.addParams({"clockFreq": args.kernel_clock, "maxCycles": args.max_cycles, "max_instructions": 8})
     model = rocc.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
     model.addParams({"clockPort": "clock", "clockFreq": args.kernel_clock, "useVPI": 1})
