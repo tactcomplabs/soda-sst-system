@@ -14,35 +14,24 @@ BambuKernelHost::BambuKernelHost(SST::ComponentId_t id, const SST::Params &param
     : SST::Component(id) {
   out.init("BambuKernelHost[@p:@l]: ", params.find<int>("verbose", 0), 0, Output::STDOUT);
 
-  const std::string freq = params.find<std::string>("clockFreq", "1GHz");
-  cfg.queueSize = params.find<unsigned>("queueSize", 4);
-  cfg.resetCycles = params.find<unsigned>("resetCycles", 4);
-  cfg.readSizeFromPort = params.find<int>("readSize", 0) != 0;
-  cfg.baseAddr = params.find<uint64_t>("baseAddr", 0x40000000);
-  cfg.maxCycles = params.find<uint64_t>("maxCycles", 200000000);
-  cfg.idealLatency = params.find<int>("idealLatency", -1);
   runs = std::max(1u, params.find<unsigned>("runs", 1));
 
-  // The model clocks itself at clockFreq; this clock runs at twice that and acts on the odd edges,
-  // halfway between two edges of the model (see BambuKernelEngine).
-  UnitAlgebra twice(freq);
-  twice *= 2;
-  tc = registerClock(twice.toStringBestSI(),
+  tc = registerClock(BambuKernelDevice::doubledClock(params),
                      new Clock::Handler<BambuKernelHost, &BambuKernelHost::tick>(this));
 
   registerAsPrimaryComponent();
   primaryComponentDoNotEndSim();
 
-  model = loadUserSubComponent<VerilatorSSTBase>("model");
+  auto *model = loadUserSubComponent<VerilatorSSTBase>("model");
   if (!model)
     out.fatal(CALL_INFO, -1, "no subcomponent in the model slot\n");
   memory = loadUserSubComponent<StdMem>("memory", ComponentInfo::SHARE_NONE, tc,
                                         new StdMem::Handler<BambuKernelHost, &BambuKernelHost::handleMem>(this));
   if (!memory)
     out.fatal(CALL_INFO, -1, "no subcomponent in the memory slot\n");
-  engine = std::make_unique<BambuKernelEngine>(out, model, memory, cfg);
-  engine->setStats(BambuKernelEngine::makeStats(
-      [this](const char *n) { return registerStatistic<uint64_t>(n); }));
+  dev = std::make_unique<BambuKernelDevice>(out, params, 0x40000000, model, memory,
+                                            [this](const char *n) { return registerStatistic<uint64_t>(n); });
+  engine = dev->engine();
 
   std::string err;
   const std::string imageFile = params.find<std::string>("imageFile", "");
@@ -62,8 +51,7 @@ BambuKernelHost::BambuKernelHost(SST::ComponentId_t id, const SST::Params &param
 }
 
 void BambuKernelHost::init(unsigned int phase) {
-  model->init(phase);
-  memory->init(phase);
+  dev->init(phase);
   if (phase == 0) {
     // the image goes straight into the memory behind the hierarchy, or into the ideal memory
     for (const Region &r : image) {
@@ -75,15 +63,10 @@ void BambuKernelHost::init(unsigned int phase) {
   }
 }
 
-void BambuKernelHost::setup() {
-  model->setup();
-  memory->setup();
-  engine->setLineSize(memory->getLineSize());
-}
+void BambuKernelHost::setup() { dev->setup(); }
 
 void BambuKernelHost::finish() {
-  model->finish();
-  memory->finish();
+  dev->finish();
   const bool pass = engine->finished() && checking && checksLeft == 0 && mismatches == 0 && checkedBytes;
   out.output("BambuKernelHost: %s: %" PRIu64 " kernel cycles, %" PRIu64 " reads, %" PRIu64
              " writes (%" PRIu64 " requests below the base address ignored), %" PRIu64 " of %" PRIu64
@@ -118,10 +101,7 @@ bool BambuKernelHost::tick(SST::Cycle_t cycle) {
   return false;
 }
 
-void BambuKernelHost::handleMem(StdMem::Request *req) {
-  if (!engine->handleMem(req))
-    out.fatal(CALL_INFO, -1, "response to a request that was not sent\n");
-}
+void BambuKernelHost::handleMem(StdMem::Request *req) { dev->handleMem(req); }
 
 void BambuKernelHost::startChecks() {
   checking = true;

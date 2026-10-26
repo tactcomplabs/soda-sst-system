@@ -16,68 +16,33 @@ using namespace SST::VerilatorSST;
 
 BambuKernelRevCoProc::BambuKernelRevCoProc(SST::ComponentId_t id, SST::Params &params, RevCore *parent)
     : RevCoProc(id, params, parent) {
-  cfg.queueSize = params.find<unsigned>("queueSize", 4);
-  cfg.resetCycles = params.find<unsigned>("resetCycles", 4);
-  cfg.readSizeFromPort = params.find<int>("readSize", 0) != 0;
-  cfg.baseAddr = params.find<uint64_t>("baseAddr", 0);
-  cfg.maxCycles = params.find<uint64_t>("maxCycles", 200000000);
-
-  // The model clocks itself at clockFreq. This clock runs at twice that and acts on the odd edges,
-  // halfway between two edges of the model (see BambuKernelEngine); Rev's own call of ClockTick,
-  // once per core cycle, only works the instruction queue.
-  UnitAlgebra twice(params.find<std::string>("clockFreq", "1GHz"));
-  twice *= 2;
-  auto tc = registerClock(twice.toStringBestSI(),
+  auto tc = registerClock(BambuKernelDevice::doubledClock(params),
                           new Clock::Handler<BambuKernelRevCoProc, &BambuKernelRevCoProc::kernelClock>(this));
 
-  model = loadUserSubComponent<VerilatorSSTBase>("model");
+  auto *model = loadUserSubComponent<VerilatorSSTBase>("model");
   if (!model)
     output->fatal(CALL_INFO, -1, "no subcomponent in the model slot\n");
-  memory = loadUserSubComponent<StdMem>("memory", ComponentInfo::SHARE_NONE, tc,
+  auto *memory = loadUserSubComponent<StdMem>("memory", ComponentInfo::SHARE_NONE, tc,
                                         new StdMem::Handler<BambuKernelRevCoProc, &BambuKernelRevCoProc::handleMem>(this));
   if (!memory)
     output->fatal(CALL_INFO, -1, "no subcomponent in the memory slot\n");
-  engine = std::make_unique<BambuKernelEngine>(*output, model, memory, cfg);
-  engine->setStats(BambuKernelEngine::makeStats(
-      [this](const char *n) { return registerStatistic<uint64_t>(n); }));
-
-  const std::string globalsFile = params.find<std::string>("globalsFile", "");
-  if (!globalsFile.empty()) {
-    BambuImage img;
-    std::string err;
-    if (!img.load(globalsFile, err))
-      output->fatal(CALL_INFO, -1, "globalsFile: %s\n", err.c_str());
-    globals = std::move(img.regions);
-  }
+  dev = std::make_unique<BambuKernelDevice>(*output, params, 0, model, memory,
+                                            [this](const char *n) { return registerStatistic<uint64_t>(n); });
+  engine = dev->engine();
   args.assign(engine->numArgs(), 0);
 }
 
-void BambuKernelRevCoProc::init(unsigned int phase) {
-  model->init(phase);
-  memory->init(phase);
-  // the kernel's constants go straight into the memory behind the cache, as the standalone host
-  // loads its image: the core cannot write to the kernel's own region
-  if (phase == 0)
-    for (const auto &r : globals)
-      memory->sendUntimedData(new StdMem::Write(r.addr, r.bytes.size(), r.bytes));
-}
+void BambuKernelRevCoProc::init(unsigned int phase) { dev->init(phase); }
 
-void BambuKernelRevCoProc::setup() {
-  model->setup();
-  memory->setup();
-  engine->setLineSize(memory->getLineSize());
-}
+void BambuKernelRevCoProc::setup() { dev->setup(); }
 
 void BambuKernelRevCoProc::complete(unsigned int phase) {
   if (phase == 0)
     output->verbose(CALL_INFO, 1, 0, "complete phase\n");
-  memory->complete(phase);
+  dev->complete(phase);
 }
 
-void BambuKernelRevCoProc::finish() {
-  model->finish();
-  memory->finish();
-}
+void BambuKernelRevCoProc::finish() { dev->finish(); }
 
 // Commands arrive from the core's Xcoproc instructions, at execute, with the operands read and the
 // answer taken by the core itself. SETARG, STATUS and CYCLES are answered at once; START is queued,
@@ -142,9 +107,6 @@ bool BambuKernelRevCoProc::kernelClock(SST::Cycle_t cycle) {
   return false;
 }
 
-void BambuKernelRevCoProc::handleMem(StdMem::Request *req) {
-  if (!engine->handleMem(req))
-    output->fatal(CALL_INFO, -1, "response to a request that was not sent\n");
-}
+void BambuKernelRevCoProc::handleMem(StdMem::Request *req) { dev->handleMem(req); }
 
 } // namespace SST::SodaSystem

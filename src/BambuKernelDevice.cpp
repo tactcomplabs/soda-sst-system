@@ -1,0 +1,71 @@
+//
+// BambuKernelDevice.cpp
+//
+
+#include "BambuKernelDevice.h"
+
+namespace SST::SodaSystem {
+
+using namespace SST::VerilatorSST;
+
+BambuKernelDevice::BambuKernelDevice(SST::Output &out, const SST::Params &params, uint64_t defaultBaseAddr,
+                                     VerilatorSSTBase *model, StdMem *memory, const StatReg &stat)
+    : out(out), model(model), memory(memory) {
+  BambuKernelEngine::Config cfg;
+  cfg.queueSize = params.find<unsigned>("queueSize", 4);
+  cfg.resetCycles = params.find<unsigned>("resetCycles", 4);
+  cfg.readSizeFromPort = params.find<int>("readSize", 0) != 0;
+  cfg.baseAddr = params.find<uint64_t>("baseAddr", defaultBaseAddr);
+  cfg.maxCycles = params.find<uint64_t>("maxCycles", 200000000);
+  cfg.idealLatency = params.find<int>("idealLatency", -1);
+
+  eng = std::make_unique<BambuKernelEngine>(out, model, memory, cfg);
+  eng->setStats(BambuKernelEngine::makeStats(stat));
+
+  const std::string globalsFile = params.find<std::string>("globalsFile", "");
+  if (!globalsFile.empty()) {
+    BambuImage img;
+    std::string err;
+    if (!img.load(globalsFile, err))
+      out.fatal(CALL_INFO, -1, "globalsFile: %s\n", err.c_str());
+    globals = std::move(img.regions);
+  }
+}
+
+std::string BambuKernelDevice::doubledClock(const SST::Params &params) {
+  UnitAlgebra twice(params.find<std::string>("clockFreq", "1GHz"));
+  twice *= 2;
+  return twice.toStringBestSI();
+}
+
+void BambuKernelDevice::init(unsigned int phase) {
+  model->init(phase);
+  memory->init(phase);
+  // the constants go straight into the memory behind the cache, as the standalone host loads its
+  // image: the core cannot write to the kernel's own region
+  if (phase == 0)
+    for (const auto &r : globals) {
+      if (eng->ideal())
+        eng->loadIdeal(r.addr, r.bytes);
+      else
+        memory->sendUntimedData(new StdMem::Write(r.addr, r.bytes.size(), r.bytes));
+    }
+}
+
+void BambuKernelDevice::setup() {
+  model->setup();
+  memory->setup();
+  eng->setLineSize(memory->getLineSize());
+}
+
+void BambuKernelDevice::finish() {
+  model->finish();
+  memory->finish();
+}
+
+void BambuKernelDevice::handleMem(StdMem::Request *req) {
+  if (!eng->handleMem(req))
+    out.fatal(CALL_INFO, -1, "response to a request that was not sent\n");
+}
+
+} // namespace SST::SodaSystem

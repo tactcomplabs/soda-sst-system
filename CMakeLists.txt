@@ -22,8 +22,9 @@ if(NOT EXISTS "${SST_ELEMENTS_SRC}/sst/elements/vanadis/rocc/vroccinterface.h")
   message(FATAL_ERROR "set SST_ELEMENTS_SRC to the src/ directory of an sst-elements source tree")
 endif()
 
-# the kernel engine is compiled once and goes into both element libraries
-add_library(bambu_engine OBJECT src/BambuKernelEngine.cpp src/BambuKernelEngine.h src/BambuImage.cpp src/BambuImage.h)
+# the kernel engine and the device helper are compiled once and go into both element libraries
+add_library(bambu_engine OBJECT src/BambuKernelEngine.cpp src/BambuKernelEngine.h src/BambuImage.cpp src/BambuImage.h
+  src/BambuKernelDevice.cpp src/BambuKernelDevice.h)
 set_property(TARGET bambu_engine PROPERTY CXX_STANDARD 17)
 set_property(TARGET bambu_engine PROPERTY POSITION_INDEPENDENT_CODE ON)
 target_include_directories(bambu_engine PRIVATE src ${VERILATOR_SST_SRC}/verilator-sst-element ${SST_PREFIX}/include)

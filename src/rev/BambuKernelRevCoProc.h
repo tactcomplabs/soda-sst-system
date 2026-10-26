@@ -29,7 +29,7 @@
 // headers need the `using namespace SST::Interfaces` it contains.
 #include "RevCoProc.h"
 
-#include "BambuImage.h"
+#include "BambuKernelDevice.h"
 #include "BambuKernelEngine.h"
 
 namespace SST::SodaSystem {
@@ -98,10 +98,8 @@ private:
   bool kernelClock(SST::Cycle_t cycle);
   void handleMem(StdMem::Request *req);
 
-  VerilatorSST::VerilatorSSTBase *model = nullptr;
-  StdMem *memory = nullptr;
-  std::unique_ptr<BambuKernelEngine> engine;
-  BambuKernelEngine::Config cfg;
+  std::unique_ptr<BambuKernelDevice> dev;
+  BambuKernelEngine *engine = nullptr; ///< dev's
 
   std::deque<Start> starts; ///< START commands not begun yet
   std::vector<uint64_t> args;
@@ -109,7 +107,6 @@ private:
   // a START waits for what the core has queued: a fence and a read through the core's controller
   bool syncing = false;
   uint64_t syncBuf = 0;
-  std::vector<BambuImage::Region> globals; ///< loaded in the init phase
   bool everStarted = false, reported = false;
 };
 

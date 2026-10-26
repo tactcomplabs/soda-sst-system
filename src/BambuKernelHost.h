@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "BambuImage.h"
+#include "BambuKernelDevice.h"
 #include "BambuKernelEngine.h"
 
 namespace SST::SodaSystem {
@@ -75,11 +76,10 @@ private:
 
 
   SST::Output out;
-  VerilatorSST::VerilatorSSTBase *model = nullptr;
   StdMem *memory = nullptr;
   SST::TimeConverter tc;
-  std::unique_ptr<BambuKernelEngine> engine;
-  BambuKernelEngine::Config cfg;
+  std::unique_ptr<BambuKernelDevice> dev;
+  BambuKernelEngine *engine = nullptr; ///< dev's
 
   std::vector<Region> image, expected;
   std::vector<uint64_t> paramVals;
