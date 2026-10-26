@@ -220,6 +220,31 @@ cannot pass. Kernel cycles per run, gemm:
   write of 1 (running) can arrive after the program starts polling and it must not see the 2 left
   by the previous run.
 
+## The core works while the kernel runs
+
+`bk_start` does not block, so the core can do work of its own until it polls for the result.
+`sw/rev/overlap.c` (`scripts/overlap.sh`) measures it on a Rev core with the gemm kernel, in core
+cycles (`rdcycle`, so the core needs `Zicntr`: `--machine RV64GC_Zicntr_Xcoproc`). It times some
+work alone, the kernel alone (warm), and start + the work + wait, for two kinds of work: `alu`
+(registers only) and `mem` (streams a 4 KiB array of its own through the L1 the kernel also uses).
+The result of the kernel and the work's checksum are checked, and the test fails if the overlapped
+time is more than 15% above the longer of the two (checked by running a version that waits before
+it works, which fails).
+
+| Work | work alone | kernel alone | sum | overlapped |
+|---|---|---|---|---|
+| alu, shorter than the kernel | 240,217 | 703,206 | 943,423 | 699,800 |
+| mem, shorter than the kernel | 286,975 | 706,539 | 993,514 | 717,437 |
+| alu, longer than the kernel | 720,217 | 703,206 | 1,423,423 | 720,494 |
+| mem, longer than the kernel | 946,515 | 706,545 | 1,653,060 | 947,893 |
+
+* The work is hidden by the kernel when it is shorter (the kernel was still running when it ended),
+  and the kernel is hidden by the work when it is longer; the overlapped time is the longer of the
+  two to within a few cycles. The alu work does not slow the kernel at all (699,800 against 703,206
+  alone: the fence at the start of the kernel run is only paid once the work has begun).
+* Sharing the L1 costs about 1.5% when the kernel is the longer (717,437 against 706,539): the
+  work's lines and the kernel's compete for a 16 KiB cache.
+
 ## The other PolyBench kernels
 
 All 13 PolyBench kernels of `sb_cli` (MINI, float32) run through `scripts/polybench_host.sh <kernel>`

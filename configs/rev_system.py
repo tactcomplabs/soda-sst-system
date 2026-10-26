@@ -25,6 +25,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--exe", required=True, help="Rev (riscv64) static executable")
 parser.add_argument("--device", required=True, help="kernel device name (gemm)")
 parser.add_argument("--model-dir", required=True, help="build_kernel.sh work directory of the kernel")
+parser.add_argument("--machine", default="RV64GC_Xcoproc", help="the core's extensions (RV64GC_Zicntr_Xcoproc for a program that reads rdcycle)")
 parser.add_argument("--cpu-clock", default="2.0GHz")
 parser.add_argument("--kernel-clock", default="1GHz")
 parser.add_argument("--mem-latency", default="50ns", help="DRAM access time")
@@ -52,7 +53,7 @@ cpu.addParams({
     "numCores": 1,
     "clock": args.cpu_clock,
     "memSize": mem_size,
-    "machine": "[0:RV64GC_Xcoproc]",
+    "machine": "[0:%s]" % args.machine,
     "startAddr": "[0:0x00000000]",
     "memCost": "[0:1:10]",
     "program": os.path.abspath(args.exe),

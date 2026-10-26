@@ -27,6 +27,7 @@ on the memory system like any other device.
 | `scripts/gemm_mini.sh` | gemm MINI end to end: PyTorch, Verilog, verilator-sst model, SST run |
 | `scripts/polybench_host.sh`, `scripts/polybench_rev.sh`, `scripts/gen_driver.py`, `scripts/gen_bambu_tb.py`, `scripts/check_golden.py` | any PolyBench kernel: through bambu and the stand-alone host, and on a Rev core with a generic driver program generated from bambu's testbench (`sw/rev/driver.c`) |
 | `scripts/package_kernel.sh`, `configs/bambu_rev.py`, `sw/rev/bambu_kernel.h`, `examples/rev_user/` | the integration kit: use a kernel from your own program on a Rev core and your own SST system (docs/Integrating.md); `scripts/example_user.sh` runs the example |
+| `scripts/overlap.sh`, `sw/rev/overlap.c` | the core works while the kernel runs: times the work alone, the kernel alone and both (docs/DESIGN.md) |
 | `scripts/build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel |
 | `scripts/env.sh` | `source` it to get `sst` (16.0) and the soda-benchmarks tools on `PATH` |
 | `docs/DESIGN.md` | the architecture, what the adapter does and what it took to get right |
