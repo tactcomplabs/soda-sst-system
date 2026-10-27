@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "BambuImage.h"
+#include "BambuKernelDevice.h"
 #include "BambuKernelEngine.h"
 
 namespace SST::SodaSystem {
@@ -47,9 +49,15 @@ public:
     {"readSize",     "Read size: 0 always the channel width (as the testbench), 1 the size the kernel gives", "0"},
     {"baseAddr",     "Requests below this address are ignored, as in bambu's testbench", "0x40000000"},
     {"maxCycles",    "Give up after this many kernel cycles",                       "200000000"},
+    {"runs",         "Run the kernel this many times back to back (the first run has cold caches); the memory is checked after the last", "1"},
+    {"idealLatency", "If >= 0, serve memory from the host itself (no memory system), answering this many cycles after the earliest possible; 0 matches bambu's testbench timing", "-1"},
   )
 
   SST_ELI_DOCUMENT_PORTS()
+
+  SST_ELI_DOCUMENT_STATISTICS(
+    BAMBU_KERNEL_ELI_STATISTICS
+  )
 
   SST_ELI_DOCUMENT_SUBCOMPONENT_SLOTS(
     {"model",  "The verilated kernel (Direct build, useVPI=1)", "SST::VerilatorSST::VerilatorSSTBase"},
@@ -60,28 +68,24 @@ public:
 private:
   using StdMem = SST::Interfaces::StandardMem;
 
-  struct Region {
-    uint64_t addr = 0;
-    std::vector<uint8_t> bytes;
-  };
+  using Region = BambuImage::Region;
 
   bool tick(SST::Cycle_t cycle);
   void handleMem(StdMem::Request *req);
   void startChecks();
 
-  static bool loadFile(const std::string &path, std::vector<Region> &regions,
-                       std::vector<uint64_t> &params, std::string &err);
 
   SST::Output out;
-  VerilatorSST::VerilatorSSTBase *model = nullptr;
   StdMem *memory = nullptr;
   SST::TimeConverter tc;
-  std::unique_ptr<BambuKernelEngine> engine;
-  BambuKernelEngine::Config cfg;
+  std::unique_ptr<BambuKernelDevice> dev;
+  BambuKernelEngine *engine = nullptr; ///< dev's
 
   std::vector<Region> image, expected;
   std::vector<uint64_t> paramVals;
 
+  unsigned runs = 1;
+  std::vector<uint64_t> runCycles;
   bool started = false, checking = false;
   unsigned checksLeft = 0;
   uint64_t mismatches = 0, checkedBytes = 0;

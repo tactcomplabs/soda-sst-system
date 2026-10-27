@@ -30,6 +30,7 @@
 
 #include <sst/elements/vanadis/rocc/vroccinterface.h>
 
+#include "BambuKernelDevice.h"
 #include "BambuKernelEngine.h"
 
 namespace SST::SodaSystem {
@@ -56,6 +57,10 @@ public:
     {"maxCycles",       "Give up after this many kernel cycles",                         "200000000"},
   )
 
+  SST_ELI_DOCUMENT_STATISTICS(
+    BAMBU_KERNEL_ELI_STATISTICS
+  )
+
   SST_ELI_DOCUMENT_SUBCOMPONENT_SLOTS(
     {"model",            "The verilated kernel (Direct build, useVPI=1)", "SST::VerilatorSST::VerilatorSSTBase"},
     {"memory_interface", "Memory interface",                              "SST::Interfaces::StandardMem"},
@@ -80,10 +85,8 @@ private:
   void handleMem(StdMem::Request *req);
   void execute(const Vanadis::RoCCCommand &cmd);
 
-  VerilatorSST::VerilatorSSTBase *model = nullptr;
-  StdMem *memory = nullptr;
-  std::unique_ptr<BambuKernelEngine> engine;
-  BambuKernelEngine::Config cfg;
+  std::unique_ptr<BambuKernelDevice> dev;
+  BambuKernelEngine *engine = nullptr; ///< dev's
   SST::TimeConverter tc;
 
   size_t maxInstructions;

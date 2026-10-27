@@ -22,8 +22,16 @@ if(NOT EXISTS "${SST_ELEMENTS_SRC}/sst/elements/vanadis/rocc/vroccinterface.h")
   message(FATAL_ERROR "set SST_ELEMENTS_SRC to the src/ directory of an sst-elements source tree")
 endif()
 
+# the kernel engine and the device helper are compiled once and go into both element libraries
+add_library(bambu_engine OBJECT src/BambuKernelEngine.cpp src/BambuKernelEngine.h src/BambuImage.cpp src/BambuImage.h
+  src/BambuKernelDevice.cpp src/BambuKernelDevice.h)
+set_property(TARGET bambu_engine PROPERTY CXX_STANDARD 17)
+set_property(TARGET bambu_engine PROPERTY POSITION_INDEPENDENT_CODE ON)
+target_include_directories(bambu_engine PRIVATE src ${VERILATOR_SST_SRC}/verilator-sst-element ${SST_PREFIX}/include)
+target_compile_options(bambu_engine PRIVATE ${SST_CXXFLAGS})
+
 add_library(sodakernel SHARED
-  src/BambuKernelEngine.cpp src/BambuKernelEngine.h
+  $<TARGET_OBJECTS:bambu_engine>
   src/BambuKernelHost.cpp src/BambuKernelHost.h
   src/BambuKernelRoCC.cpp src/BambuKernelRoCC.h)
 set_property(TARGET sodakernel PROPERTY CXX_STANDARD 17)
@@ -32,3 +40,29 @@ target_include_directories(sodakernel PRIVATE src
 target_compile_options(sodakernel PRIVATE ${SST_CXXFLAGS})
 # SST and verilator-sst symbols resolve when SST loads the library
 target_link_options(sodakernel PRIVATE -undefined dynamic_lookup)
+
+# ---- Rev coprocessors. They need the Rev headers (declarations only; Rev's own library supplies
+# the code when SST loads it) and a Rev that forwards init/setup to its coprocessor (branch
+# coproc-init of the Rev repository) ----
+set(REV_SRC "$ENV{HOME}/git/rev" CACHE PATH "Rev source tree")
+if(EXISTS "${REV_SRC}/include/RevCoProc.h")
+  add_library(sodarev SHARED $<TARGET_OBJECTS:bambu_engine>
+    src/rev/RevSpikeCoProc.cpp src/rev/RevSpikeCoProc.h
+    src/rev/BambuKernelRevCoProc.cpp src/rev/BambuKernelRevCoProc.h)
+  set_property(TARGET sodarev PROPERTY CXX_STANDARD 17)
+  target_include_directories(sodarev PRIVATE src src/rev ${VERILATOR_SST_SRC}/verilator-sst-element
+    ${REV_SRC}/include ${REV_SRC}/common/include
+    ${REV_SRC}/SST_SRC ${SST_PREFIX} ${SST_PREFIX}/include)
+  target_compile_options(sodarev PRIVATE ${SST_CXXFLAGS} -frounding-math -ftrapping-math)
+  target_link_options(sodarev PRIVATE -undefined dynamic_lookup)
+
+  # an example of a coprocessor built on Rev's RevMemCoProc (examples/rev_memcoproc), no bambu in it
+  add_library(sodaexample SHARED examples/rev_memcoproc/SumCoProc.cpp examples/rev_memcoproc/SumCoProc.h)
+  set_property(TARGET sodaexample PROPERTY CXX_STANDARD 17)
+  target_include_directories(sodaexample PRIVATE examples/rev_memcoproc
+    ${REV_SRC}/include ${REV_SRC}/common/include ${REV_SRC}/SST_SRC ${SST_PREFIX} ${SST_PREFIX}/include)
+  target_compile_options(sodaexample PRIVATE ${SST_CXXFLAGS} -frounding-math -ftrapping-math)
+  target_link_options(sodaexample PRIVATE -undefined dynamic_lookup)
+else()
+  message(STATUS "Rev not found at ${REV_SRC}: not building the Rev coprocessors")
+endif()

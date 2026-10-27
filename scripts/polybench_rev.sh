@@ -1,0 +1,31 @@
+#!/bin/bash
+# A PolyBench kernel on a Rev core: the generic driver program (sw/rev/driver.c) with the data of
+# bambu's testbench for the kernel, run with the kernel as the core's coprocessor.
+#
+#   scripts/polybench_rev.sh <kernel> [work_dir]      needs scripts/polybench_host.sh <kernel> run first
+#
+# RUNS (default 3) is how many times the kernel is run back to back. RVCC: Rev's newlib compiler.
+
+set -e -o pipefail
+
+[ "$#" -ge 1 ] || { echo "Usage: $0 <kernel> [work_dir]" >&2; exit 1; }
+KERNEL="$1"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$HERE/scripts/env.sh"
+WORK="${2:-$HERE/build/$KERNEL}"
+RUN="$WORK/exp/output/bambu-devpanda-tb/baseline"
+[ -f "$WORK/model/build/libverilatorsst${KERNEL}Direct.dylib" ] || { echo "run scripts/polybench_host.sh $KERNEL first" >&2; exit 1; }
+RUNS="${RUNS:-3}"
+REV_SRC="${REV_SRC:-$HOME/git/rev}"
+RVCC="${RVCC:-$HOME/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-elf-gcc}"
+
+python3 "$HERE/scripts/gen_driver.py" "$RUN" "$WORK/kernel_data.h" "$WORK/kernel_globals.mem"
+"$RVCC" -march=rv64gc -static -O1 -I"$REV_SRC/common/syscalls" -I"$WORK" -DRUNS="$RUNS" \
+  -o "$WORK/driver_rev.exe" "$HERE/sw/rev/driver.c"
+
+export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
+mkdir -p "$WORK/rev_run"
+echo "== $KERNEL on a Rev core (bambu testbench: $(cat "$RUN/07_results.txt" | tr '\t' ' '))"
+(cd "$WORK/rev_run" &&
+  sst "$HERE/configs/rev_system.py" -- --exe "$WORK/driver_rev.exe" --device "$KERNEL" --model-dir "$WORK/model" --globals "$WORK/kernel_globals.mem" |
+    grep -E "per run|wrong|PASSED|FAILED|FATAL|Simulation is complete")

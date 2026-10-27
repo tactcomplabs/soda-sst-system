@@ -28,6 +28,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include <sst/core/statapi/statbase.h>
+
 #include "verilatorSSTAPI.h"
 
 namespace SST::SodaSystem {
@@ -42,11 +44,36 @@ public:
     bool readSizeFromPort = false; ///< read the size the kernel gives instead of the channel width
     uint64_t baseAddr = 0x40000000; ///< requests below this are ignored, as in the testbench
     uint64_t maxCycles = 200000000;  ///< give up on a kernel that runs longer
+    /// >= 0: serve memory from the engine's own byte map (see loadIdeal) instead of the memory
+    /// interface, answering a request this many cycles after the earliest cycle it can be answered
+    /// in. 0 is the timing of bambu's own testbench: the cycle counts match it (gemm: 123,482 against
+    /// 123,484). An ideal memory baseline, for a kernel whose data is given by loadIdeal.
+    int idealLatency = -1;
+  };
+
+  /// Per-run statistics; the owner registers them (any may be null) and the engine adds one value
+  /// each when a run ends, so count, sum, min and max over the runs are all available.
+  struct Stats {
+    SST::Statistics::Statistic<uint64_t> *cycles = nullptr, *reads = nullptr, *writes = nullptr,
+                                         *stalls = nullptr, *ignored = nullptr;
   };
 
   BambuKernelEngine(SST::Output &out, VerilatorSST::VerilatorSSTBase *model, StdMem *memory,
                     const Config &cfg);
 
+  void setStats(const Stats &s) { stats = s; }
+  /// Register the statistics below through reg(name) (the owner's registerStatistic<uint64_t>).
+  template <class Reg> static Stats makeStats(Reg reg) {
+    return {reg("kernel_cycles"), reg("kernel_reads"), reg("kernel_writes"), reg("kernel_stalls"),
+            reg("kernel_ignored")};
+  }
+  /// For the owner's SST_ELI_DOCUMENT_STATISTICS
+#define BAMBU_KERNEL_ELI_STATISTICS \
+    {"kernel_cycles",  "Cycles of a kernel run (one value per run)",                            "cycles",   1}, \
+    {"kernel_reads",   "Memory reads a run issued",                                             "requests", 1}, \
+    {"kernel_writes",  "Memory writes a run issued",                                            "requests", 1}, \
+    {"kernel_stalls",  "Requests a run held up by back pressure",                               "requests", 1}, \
+    {"kernel_ignored", "Requests of a run below the base address, which were ignored",          "requests", 1}
   void setLineSize(uint64_t n) { lineSize = n ? n : 64; }
   unsigned numArgs() const { return nParams; }
 
@@ -58,6 +85,10 @@ public:
   /// engine's, which it always does when the engine owns the memory interface.
   bool handleMem(StdMem::Request *req);
 
+  /// Ideal memory only: put bytes in the engine's own memory.
+  void loadIdeal(uint64_t addr, const std::vector<uint8_t> &bytes);
+  bool ideal() const { return cfg.idealLatency >= 0; }
+
   /// Read memory through the same interface, on top of the kernel's traffic.
   void read(uint64_t addr, unsigned size, std::function<void(const std::vector<uint8_t> &)> done);
 
@@ -68,6 +99,7 @@ public:
   /// done_port seen and every request answered
   bool finished() const { return state == State::Finished; }
   uint64_t cycles() const { return doneCycle - startCycle; }
+  /// requests of the current (or last) run
   uint64_t reads = 0, writes = 0, ignored = 0, stalls = 0;
 
 private:
@@ -76,6 +108,7 @@ private:
   struct Entry {
     bool write = false;
     bool ready = false;
+    uint64_t readyAt = 0; ///< ideal memory: the first step it can be answered in
     unsigned partsLeft = 0;
     std::vector<uint8_t> data; ///< read data, little-endian
     std::function<void(const std::vector<uint8_t> &)> onData; ///< for read()
@@ -96,6 +129,7 @@ private:
   VerilatorSST::VerilatorSSTBase *model;
   StdMem *memory;
   Config cfg;
+  Stats stats;
 
   unsigned nch = 0, addrBits = 0, wdataBits = 0, sizeBits = 0, rdataBits = 0, nParams = 0;
   uint64_t lineSize = 64;
@@ -111,6 +145,7 @@ private:
   std::vector<bool> lastStall;
   uint64_t lastBp = 0; ///< back pressure written this cycle
   std::vector<std::shared_ptr<Entry>> rawReads; ///< keeps read() entries alive
+  std::unordered_map<uint64_t, uint8_t> idealMem; ///< ideal memory
 };
 
 } // namespace SST::SodaSystem

@@ -14,9 +14,9 @@ own pure-Verilog testbench, and check that the result is still right.
  (verilator-sst, behind an adapter)
 ```
 
-* **Cores.** Start with Miranda (a traffic generator) so the memory system can be built and
-  measured without a binary. Move to Vanadis (RISC-V) once a cross-compiler and a driver program
-  are in place, so a real program configures and starts the kernel.
+* **Cores.** Miranda (a traffic generator) was the first, so the memory system could be built and
+  measured without a binary (`configs/baseline.py`). Then Vanadis (RISC-V), and Rev, so that a real
+  program configures and starts the kernel.
 * **Memory.** `memHierarchy`: private L1 per core, shared L2 if needed, `MemController` with a
   simple backend first and a timing DRAM backend later.
 * **Kernel.** The Verilog from soda-benchmarks, wrapped by verilator-sst. An adapter
@@ -106,6 +106,198 @@ What had to be got right:
   program's own gemm (any summation order) must equal the kernel's output bit for bit. A run with
   alpha and beta swapped fails 495 of 500, so the comparison can fail.
 
+## The Rev core (milestone 4, second core)
+
+gemm also runs as a Rev coprocessor (`BambuKernelRevCoProc`, `configs/rev_system.py`,
+`sw/rev/gemm.c`): 353,329 kernel cycles in the first of three runs and 0 of 500 results wrong, with
+alpha and beta swapped 495 of 500. The engine is the same one; what changes is the shape around it:
+
+```text
+Rev core ── RevBasicMemCtrl ── std interface ──┐
+                                               ├── bus ── L1 ── memory
+kernel (RevCoProc) ──────────── std interface ─┘
+```
+
+* Instructions (custom-0): SETARG, START, STATUS, CYCLES, in the encoding RoCC uses (funct7 the
+  command, funct3 = xd/xs1/xs2; docs/Extension.md), no status record in memory. START first waits
+  for everything the core has queued (a fence and a read through Rev's own controller), so the
+  data the core wrote is in the cache before the kernel looks.
+* **They are a Rev extension, not something the coprocessor claims.** Rev's `Xcoproc` extension
+  (`RV64GC_Xcoproc` in the `machine` string) decodes custom-0..3 itself, reads the source
+  registers at execute, hands the command to `RevCoProc::Command()` and writes `rd` with the
+  answer, so the core's own hazard checks apply. Before it, the coprocessor took the raw
+  instruction (`IssueInst`, which Rev replaces by a NOP), and had to capture the registers itself
+  (reading them later gave stale values: all six SETARGs saw the loop's last one) and stall the
+  hart (`ExternalStallHart`, applied in `ClockTick`; applied in `IssueInst` the core would decode
+  the same instruction again after the release) until it had written the answer. The cycle counts
+  of that version and this one are identical (gemm 353,329 349,399 348,011).
+* The answer is taken at execute, so `STATUS` counts a START that has not begun yet (it waits for
+  the fence) as running. A device that cannot answer at once would need more from the core.
+* Rev needs the `coproc-ext` branch (it adds Xcoproc, and contains `coproc-init`, which forwards
+  init/setup/finish/complete to the coprocessor; without that the coprocessor's memory interface
+  never finds a destination), and programs use Rev's own syscall wrappers, since newlib's stdio
+  needs `brk(0)`.
+* **Structure of the owners.** The host, the Vanadis RoCC and the Rev coprocessor each hold a
+  `BambuKernelDevice` (`src/BambuKernelDevice.{h,cpp}`): the engine's parameters, the clock at
+  twice the model's, the engine and its statistics, the constants loaded in init phase 0, and the
+  forwarding of init/setup/finish. It is a helper object, not a base class, since the owners have
+  different SST base classes and the functions that load slots and register clocks are protected
+  members of those; the owner loads the `model` and memory slots and passes them in. On Rev the
+  memory interface, its own clock and the lifecycle forwarding come from Rev's `RevMemCoProc` base
+  class (`documentation/CoProcessors.md` in the Rev repository, branch `coproc-ext`), which any
+  Rev co-processor with a memory port of its own can use; the device is then told not to forward
+  the memory interface's lifecycle itself (`forwardMemory` false).
+* Both element libraries share one compiled copy of the engine (`bambu_engine`, an object
+  library). Rev's `SST.h` and verilator-sst's have the same include guard, so Rev's headers must
+  come first.
+
+## Real input data and the check against PyTorch
+
+soda-opt's own testbench fills every argument with 1.0, which hides whole classes of errors (swapped
+indices, a wrong stride), and the reference was bambu's native run of the kernel's IR, so nothing
+tied the hardware back to PyTorch. `scripts/polybench_host.sh` now builds the testbench from real
+data instead:
+
+1. soda-benchmarks' `torchscript.py --emit-testdata` (the `output/testdata.h` target of the
+   experiment, the one its cpu backend uses) gives the inputs from PolyBench's `init_array`, the
+   result PyTorch computes from them, a tolerance (1e-3 for float32) and the order the outlined
+   `forward_kernel` takes its parameters in (`kernel_arg_order.sh`).
+2. `scripts/gen_bambu_tb.py` turns that into the testbench C file bambu runs (`--generate-tb`), with
+   the result buffers starting at zero. bambu runs the lowered kernel natively on it and records
+   the memory it leaves (`tb_expected.mem`), which the Verilog is checked against, in Verilator and
+   in every SST setup.
+3. `scripts/check_golden.py` compares that native result with PyTorch's, element by element
+   (relative error for values above 1).
+
+So the chain is now PyTorch = the lowered LLVM IR run natively = the Verilog in Verilator = the
+Verilog in SST (stand-alone host, ideal memory and L1) = the Verilog as a coprocessor of a Rev core,
+all on the same real data. Largest error against PyTorch: atax 1.46e-07, bicg 2.09e-07, gemm
+2.34e-07, gemver 2.06e-07, gesummv 2.17e-07, mvt 1.91e-07, twomm 1.41e-07, threemm 1.19e-07, syrk
+2.31e-07, syr2k 2.05e-07, trmm 2.07e-07, symm 2.18e-07, doitgen 1.32e-07, against a tolerance of
+1e-3. The check fails when it should (corrupting the exponent of one expected value gives MISMATCH
+and exit status 1). Cycle counts are the same as with all-ones data: the control flow of these
+kernels does not depend on the values.
+
+bicg and mvt return two tensors, which `--emit-testdata` refused; it now supports several results
+(soda-benchmarks, `tjd-verilator-sst`, commit 7873d84: numbered buffers, `TD_NOUT`, `TD_OUTPUTS`),
+and its C test driver walks them, so the cpu backend runs both too. This repository needs that
+commit or later.
+
+## Ideal memory baseline
+
+`BambuKernelHost` can serve the kernel's memory from the engine itself instead of the memory
+system (`idealLatency` >= 0, `--ideal-latency N` in `configs/kernel.py`): the image is loaded into
+a byte map and each request is answered N cycles after the earliest cycle it can be answered in.
+N = 0 is the timing of bambu's own testbench (gemm: 123,482 against its 123,484), so it is the
+fast, memory-free reference to compare the real setups with, and the check that a kernel runs
+the same in the system as in bambu's testbench. Kernel cycles grow linearly with N (for gemm,
+123,482 + 36,111 x N). It exists only for the stand-alone host: with a core the data is in the
+core's memory, which the engine does not own.
+
+## Running the kernel more than once
+
+The first run has cold caches. `BambuKernelHost` (`--runs N` in `configs/kernel.py`) and the
+driver programs (`make RUNS=N`; `scripts/gemm_mini.sh` uses 3) run the kernel N times back to back,
+and the programs clear the result buffer before each run, so a result left by the previous one
+cannot pass. Kernel cycles per run, gemm:
+
+| Setup | Runs |
+|---|---|
+| Ideal memory (`--ideal-latency 0`) | 123,482 123,416 123,426 |
+| Standalone host, L1, 50 ns | 286,132 273,417 272,327 273,318 |
+| Rev core | 353,329 349,399 348,011 349,432 |
+| Vanadis core | 455,444 425,641 425,663 |
+
+* The first run is the slowest wherever there is a cache (1% to 7% here: the working set is about
+  10 KiB and the L1 holds it, so only the first touches miss).
+* Even with ideal memory the runs differ slightly, and later runs make slightly fewer requests
+  (34,542 reads against 34,555 for gemm): the kernel's own `malloc` state is left in memory
+  between runs, so the second run takes a different path through the allocator. Only the first
+  run has the pristine heap (and is the one that matches bambu's testbench to 2 cycles).
+* Restarting needed one fix: the engine kept the first run's start cycle, so the cycle limit
+  tripped at the start of the second.
+* On Vanadis the program also clears the status record before START, since the accelerator's
+  write of 1 (running) can arrive after the program starts polling and it must not see the 2 left
+  by the previous run.
+
+## The core works while the kernel runs
+
+`bk_start` does not block, so the core can do work of its own until it polls for the result.
+`sw/rev/overlap.c` (`scripts/overlap.sh`) measures it on a Rev core with the gemm kernel, in core
+cycles (`rdcycle`, so the core needs `Zicntr`: `--machine RV64GC_Zicntr_Xcoproc`). It times some
+work alone, the kernel alone (warm), and start + the work + wait, for two kinds of work: `alu`
+(registers only) and `mem` (streams a 4 KiB array of its own through the L1 the kernel also uses).
+The result of the kernel and the work's checksum are checked, and the test fails if the overlapped
+time is more than 15% above the longer of the two (checked by running a version that waits before
+it works, which fails).
+
+| Work | work alone | kernel alone | sum | overlapped |
+|---|---|---|---|---|
+| alu, shorter than the kernel | 240,217 | 703,206 | 943,423 | 699,800 |
+| mem, shorter than the kernel | 286,975 | 706,539 | 993,514 | 717,437 |
+| alu, longer than the kernel | 720,217 | 703,206 | 1,423,423 | 720,494 |
+| mem, longer than the kernel | 946,515 | 706,545 | 1,653,060 | 947,893 |
+
+* The work is hidden by the kernel when it is shorter (the kernel was still running when it ended),
+  and the kernel is hidden by the work when it is longer; the overlapped time is the longer of the
+  two to within a few cycles. The alu work does not slow the kernel at all (699,800 against 703,206
+  alone: the fence at the start of the kernel run is only paid once the work has begun).
+* Sharing the L1 costs about 1.5% when the kernel is the longer (717,437 against 706,539): the
+  work's lines and the kernel's compete for a 16 KiB cache.
+
+## The other PolyBench kernels
+
+All 13 PolyBench kernels of `sb_cli` (MINI, float32) run through `scripts/polybench_host.sh <kernel>`
+(PyTorch to Verilog to the stand-alone host) and on a Rev core through `scripts/polybench_rev.sh
+<kernel>`, and every one passes. Kernel cycles (bambu: its own testbench; ideal: `--ideal-latency 0`;
+host + L1: 50 ns memory, one run):
+
+| Kernel | bambu | ideal | host + L1 | Rev core, kernel cycles per run (3 runs) |
+|---|---|---|---|---|
+| atax | 26,929 | 26,927 | 70,627 | 81,487 81,358 81,284 |
+| bicg | 27,166 | 27,164 | 71,012 | 82,939 83,226 84,719 |
+| gemm | 123,484 | 123,482 | 286,132 | 353,329 349,399 348,011 349,432 (hand-written driver, sw/rev/gemm.c) |
+| gemver | 73,612 | 73,610 | 201,499 | 249,904 251,352 249,541 |
+| gesummv | 10,758 | 10,756 | 29,942 | 28,347 28,327 28,307 |
+| mvt | 27,813 | 27,811 | 73,603 | 84,975 85,505 86,241 |
+| twomm | 134,668 | 134,666 | 304,290 | 376,369 376,718 377,662 |
+| threemm | 188,661 | 188,659 | 418,263 | 521,020 520,825 520,797 |
+| syrk | 191,833 | 191,831 | 408,897 | 527,428 527,900 528,413 |
+| syr2k | 367,049 | 367,047 | 753,887 | 975,159 974,916 974,119 |
+| trmm | 149,762 | 149,760 | 339,310 | 427,821 428,192 429,410 |
+| symm | 161,286 | 161,284 | 368,238 | 464,430 463,299 464,113 |
+| doitgen | 99,092 | 99,090 | 232,566 | 289,701 289,777 289,851 |
+
+* **Ideal memory reproduces bambu's cycle count for every kernel, 2 cycles below it** (the
+  reset/start handshake), so the engine's timing is right across 13 different kernels, not just gemm.
+* **No program per kernel.** `scripts/gen_driver.py` turns bambu's testbench image (the arguments'
+  memory and the bytes bambu's native run left) into `kernel_data.h`; `sw/rev/driver.c` copies the
+  initial memory into an array, passes the kernel pointers into it (keeping the alignment bambu's
+  testbench had), runs the kernel RUNS times and compares the checked bytes. The reference is bambu's
+  native run of the kernel's IR, which `scripts/check_golden.py` ties to PyTorch (below); gemm's
+  `sw/rev/gemm.c` computes its own. The check fails when it should: a corrupted expected byte gives
+  FAILED.
+* **Kernel constants.** trmm and symm keep two 20x20 float tables (triangular and identity masks) in
+  the kernel's own memory at 0x40060c00 and 0x40061400. The core cannot write there, so the
+  generator writes them to `kernel_globals.mem` and the coprocessor loads them in the init phase
+  (`globalsFile`, `--globals`), the way the stand-alone host loads its image. Without them trmm gets
+  3,420 of 19,212 bytes wrong. This is the case Addressing.md predicted.
+* On a Rev core the three runs are nearly identical: the program rewrites the whole arena before each
+  run, so the kernel's data is in the cache even in the first run (gemm's hand-written driver
+  initialises once, hence its 1% first-run penalty). The difference to ideal memory is the memory
+  system: Rev is about 2.5 to 3.5 times the ideal cycles, the host with an L1 about 2 to 2.6.
+* Not done: the same generic driver and constants loading for the Vanadis core.
+
+## Statistics
+
+The engine counts reads, writes, ignored requests and back-pressure stalls of each run, and the
+kernel's cycles. All three owners register them as SST statistics (`kernel_cycles`, `kernel_reads`,
+`kernel_writes`, `kernel_stalls`, `kernel_ignored`), one value added per run when it finishes, so a
+statistic's count is the number of runs and its sum, min and max are in the CSV
+(`configs/bambu_stats.py`, `--stats-file` in the configs). Enabling statistics by component type
+(`enableStatisticForComponentType`) or for all components produced an empty CSV with this SST; they
+are enabled per component (`component.enableStatistics`).
+
 ## Milestones
 
 1. Baseline memory system. Done: `configs/baseline.py`.
@@ -116,14 +308,28 @@ What had to be got right:
 4. A Vanadis core runs a driver program that sets up the data, starts the kernel and verifies it.
    Done: `scripts/gemm_mini.sh`, 455,382 kernel cycles and 0 of 500 results wrong; the host's
    reset, argument and start roles are the program's, through RoCC instructions.
-5. More kernels (the other 12 PolyBench ones), then multiple cores and kernels sharing memory.
+   Also done on a Rev core: `scripts/gemm_mini.sh`, 353,329 kernel cycles in the first of three runs.
+5. More kernels (the other 12 PolyBench ones: done, see above), then multiple cores and kernels
+   sharing memory (open).
+6. Using a kernel from your own program (`docs/Integrating.md`), the coprocessor instructions as a
+   Rev extension (`docs/Extension.md`), statistics, the core working while the kernel runs, and
+   Rev's `RevMemCoProc` base class with an example (`examples/rev_memcoproc`): done.
 
 ## Open questions
 
-* With a memory that answers after one cycle, which should be bambu's testbench timing, gemm took
-  159,593 cycles against 123,484 in the testbench (measured with a since-removed host-local
-  memory): about one cycle per request more. Not understood yet.
-* The kernel's arguments and their order come from the gemm program's source and bambu's
-  first-use order; other kernels need their own program (or a generated one).
+* *Resolved:* the engine's cycle count matches bambu's own testbench. With the ideal memory
+  (`idealLatency` 0, below), gemm takes 123,482 kernel cycles against the testbench's 123,484; the
+  2 are the reset/start handshake. The earlier apparent gap of about a cycle per request (159,593) came from
+  a test whose "latency 1" was really one step more than the earliest. Kernel cycles are exactly
+  123,482 + 36,111 x L for an extra memory latency of L cycles (L = 0, 1, 2, 5, 20 all fit).
+  Differences between the setups are therefore memory-system latency: the average extra latency
+  per setup is (cycles - 123,482) / 36,111, about 4.5 cycles for the standalone host on an L1,
+  6.4 for Rev, 9.2 for Vanadis and 52 for flat memory at 50 ns. That they differ follows from the
+  configs (links between the kernel and the L1, clocks of the caches, the TLB wrapper on the
+  Vanadis path); it was not measured hop by hop.
+* *Resolved:* the kernel's arguments and their order. bambu orders the parameters by first use;
+  the flow records that order (`kernel_arg_order.sh`), and `scripts/package_kernel.sh` generates a
+  header per kernel whose function takes them in the order of the PyTorch module's `forward()`
+  (docs/Integrating.md), and the generic driver passes them in the kernel's order.
 * Kernels that use bambu's own malloc (as gemm does) keep their heap at 0x40000000 in the same
   memory; two kernels in one system would need separate heaps.

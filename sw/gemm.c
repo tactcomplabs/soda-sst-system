@@ -8,6 +8,10 @@
 
 enum { NI = 20, NJ = 25, NK = 30 };
 
+#ifndef RUNS
+#define RUNS 1 // how many times the kernel is run back to back; the first run has cold caches
+#endif
+
 static float A[NI * NK], B[NK * NJ], C[NI * NJ], R[NI * NJ], alpha, beta;
 static struct kstatus status __attribute__((aligned(16)));
 
@@ -28,7 +32,6 @@ int main(void) {
   for (int i = 0; i < NI; i++)
     for (int j = 0; j < NJ; j++) {
       C[i * NJ + j] = (float)((i * j) % 4);
-      R[i * NJ + j] = -1.0f;
     }
 
   // forward_kernel(A, B, alpha, beta, C, result): the order bambu derived from first use
@@ -40,33 +43,41 @@ int main(void) {
   for (u64 i = 0; i < 6; i++)
     ROCC(K_SETARG, i, args[i]);
   ROCC(K_SETSTATUS, &status, 0);
-  __asm__ volatile("fence" ::: "memory"); // the data is in the cache before the kernel looks
-  ROCC(K_START, 0, 0);
-  while (status.state != 2) {}
-  const u64 cycles = status.cycles;
 
+  u64 cycles[RUNS];
   int bad = 0, firstbad = -1;
-  for (int i = 0; i < NI; i++)
-    for (int j = 0; j < NJ; j++) {
-      float acc = 0.0f;
-      for (int k = 0; k < NK; k++)
-        acc += A[i * NK + k] * B[k * NJ + j];
-      const float want = alpha * acc + beta * C[i * NJ + j];
-      if (R[i * NJ + j] != want) {
-        if (!bad++)
-          firstbad = i * NJ + j;
-      }
-    }
+  for (int run = 0; run < RUNS; run++) {
+    for (int i = 0; i < NI * NJ; i++)
+      R[i] = -1.0f; // so a result left by the previous run cannot pass
+    status.state = 0; // so is a status left by it: the accelerator writes 1 and then 2
+    __asm__ volatile("fence" ::: "memory"); // the data is in the cache before the kernel looks
+    ROCC(K_START, 0, 0);
+    while (status.state != 2) {}
+    cycles[run] = status.cycles;
 
-  put("gemm on the kernel: ");
-  put_u(cycles);
-  put(" kernel cycles, ");
+    for (int i = 0; i < NI; i++)
+      for (int j = 0; j < NJ; j++) {
+        float acc = 0.0f;
+        for (int k = 0; k < NK; k++)
+          acc += A[i * NK + k] * B[k * NJ + j];
+        const float want = alpha * acc + beta * C[i * NJ + j];
+        if (R[i * NJ + j] != want && !bad++)
+          firstbad = run * NI * NJ + i * NJ + j;
+      }
+  }
+
+  put("gemm on the kernel, kernel cycles per run:");
+  for (int run = 0; run < RUNS; run++) {
+    put(" ");
+    put_u(cycles[run]);
+  }
+  put("\n");
   put_u(bad);
   put(" of ");
-  put_u(NI * NJ);
+  put_u(RUNS * NI * NJ);
   put(" results wrong\n");
   if (bad) {
-    put("first wrong element ");
+    put("first wrong result ");
     put_u(firstbad);
     put("\n");
   }

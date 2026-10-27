@@ -24,9 +24,19 @@ parser.add_argument("--clock", default="1GHz", help="kernel clock (default 1GHz)
 parser.add_argument("--no-cache", action="store_true", help="kernel straight on the memory controller")
 parser.add_argument("--mem-latency", default="50ns", help="DRAM access time (default 50ns)")
 parser.add_argument("--read-size", type=int, default=0, help="1: use the size the kernel gives for reads")
+parser.add_argument("--ideal-latency", type=int, default=-1,
+                    help="serve memory from the host (ideal memory, no memory system); 0 is the timing of bambu's own testbench")
+parser.add_argument("--runs", type=int, default=1, help="run the kernel this many times back to back")
 parser.add_argument("--max-cycles", type=int, default=200000000)
+parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 parser.add_argument("--verbose", type=int, default=0)
 args = parser.parse_args(sys.argv[1:])
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_stats  # noqa: E402
+
+if args.stats_file:
+    bambu_stats.output(args.stats_file)
 
 libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
 libs.append(os.path.join(os.path.abspath(args.model_dir), "build"))
@@ -36,6 +46,8 @@ os.environ["SST_LIB_PATH"] = ":".join(libs)
 run = os.path.abspath(args.run_dir)
 
 host = sst.Component("kernel0", "sodakernel.BambuKernelHost")
+if args.stats_file:
+    bambu_stats.enable(host)
 host.addParams({
     "verbose": args.verbose,
     "clockFreq": args.clock,
@@ -43,6 +55,8 @@ host.addParams({
     "expectedFile": os.path.join(run, "tb_expected.mem"),
     "readSize": args.read_size,
     "maxCycles": args.max_cycles,
+    "runs": args.runs,
+    "idealLatency": args.ideal_latency,
 })
 model = host.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
 model.addParams({"clockPort": "clock", "clockFreq": args.clock, "useVPI": 1})

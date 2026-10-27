@@ -66,10 +66,35 @@ void BambuKernelEngine::start(const std::vector<uint64_t> &a) {
   state = State::Reset;
   done = false;
   c = 0;
+  startCycle = doneCycle = 0; // a second run must not see the first one's
+  reads = writes = ignored = stalls = 0; // counted per run
+}
+
+void BambuKernelEngine::loadIdeal(uint64_t addr, const std::vector<uint8_t> &bytes) {
+  for (size_t i = 0; i < bytes.size(); i++)
+    idealMem[addr + i] = bytes[i];
 }
 
 void BambuKernelEngine::issue(uint64_t addr, unsigned size, bool write, const std::vector<uint8_t> &data,
                               const std::shared_ptr<Entry> &entry) {
+  if (ideal()) {
+    if (write) {
+      for (unsigned i = 0; i < size; i++)
+        idealMem[addr + i] = data[i];
+    } else {
+      entry->data.assign(size, 0);
+      for (unsigned i = 0; i < size; i++) {
+        auto it = idealMem.find(addr + i);
+        if (it != idealMem.end())
+          entry->data[i] = it->second;
+      }
+    }
+    // issued in step c - 1 (c counts the steps taken, this one included); the earliest answer is
+    // in step c
+    entry->ready = true;
+    entry->readyAt = c + cfg.idealLatency;
+    return;
+  }
   unsigned off = 0;
   while (off < size) {
     const uint64_t a = addr + off;
@@ -88,6 +113,16 @@ void BambuKernelEngine::issue(uint64_t addr, unsigned size, bool write, const st
 
 void BambuKernelEngine::read(uint64_t addr, unsigned size,
                              std::function<void(const std::vector<uint8_t> &)> done) {
+  if (ideal()) {
+    std::vector<uint8_t> d(size, 0);
+    for (unsigned i = 0; i < size; i++) {
+      auto it = idealMem.find(addr + i);
+      if (it != idealMem.end())
+        d[i] = it->second;
+    }
+    done(d);
+    return;
+  }
   auto e = std::make_shared<Entry>();
   e->data.assign(size, 0);
   e->onData = std::move(done);
@@ -150,7 +185,7 @@ void BambuKernelEngine::step() {
   if (n < cfg.resetCycles + 2)
     return;
 
-  if (n - startCycle > cfg.maxCycles)
+  if (state == State::Run && n - startCycle > cfg.maxCycles)
     out.fatal(CALL_INFO, -1, "kernel did not finish in %" PRIu64 " cycles\n", cfg.maxCycles);
   if (state == State::Run && (n - startCycle) % 10000 == 0)
     out.verbose(CALL_INFO, 1, 0, "cycle %" PRIu64 ": %" PRIu64 " reads, %" PRIu64 " writes, %zu in flight, done=%d\n",
@@ -168,8 +203,14 @@ void BambuKernelEngine::step() {
     bool idle = inflight.empty();
     for (auto &q : chq)
       idle = idle && q.empty();
-    if (idle)
+    if (idle) {
       state = State::Finished;
+      if (stats.cycles) stats.cycles->addData(cycles());
+      if (stats.reads) stats.reads->addData(reads);
+      if (stats.writes) stats.writes->addData(writes);
+      if (stats.stalls) stats.stalls->addData(stalls);
+      if (stats.ignored) stats.ignored->addData(ignored);
+    }
   }
 }
 
@@ -182,7 +223,7 @@ void BambuKernelEngine::answerRequests() {
   std::vector<uint8_t> rdata((rdataWidth + 7) / 8, 0);
   for (unsigned i = 0; i < nch; i++) {
     auto &q = chq[i];
-    if (!q.empty() && q.front()->ready) {
+    if (!q.empty() && q.front()->ready && c - 1 >= q.front()->readyAt) {
       const auto &e = q.front();
       if (!e->write) {
         // each channel owns rdataBits of the port, little-endian

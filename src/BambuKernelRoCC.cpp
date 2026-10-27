@@ -11,26 +11,19 @@ using namespace SST::VerilatorSST;
 BambuKernelRoCC::BambuKernelRoCC(SST::ComponentId_t id, SST::Params &params)
     : Vanadis::VanadisRoCCInterface(id, params),
       maxInstructions(params.find<size_t>("max_instructions", 8)) {
-  cfg.queueSize = params.find<unsigned>("queueSize", 4);
-  cfg.resetCycles = params.find<unsigned>("resetCycles", 4);
-  cfg.readSizeFromPort = params.find<int>("readSize", 0) != 0;
-  cfg.baseAddr = params.find<uint64_t>("baseAddr", 0);
-  cfg.maxCycles = params.find<uint64_t>("maxCycles", 200000000);
-
-  // as in BambuKernelHost: twice the model's clock, acting on the odd edges
-  UnitAlgebra twice(params.find<std::string>("clockFreq", "1GHz"));
-  twice *= 2;
-  tc = registerClock(twice.toStringBestSI(),
+  tc = registerClock(BambuKernelDevice::doubledClock(params),
                      new Clock::Handler<BambuKernelRoCC, &BambuKernelRoCC::kernelClock>(this));
 
-  model = loadUserSubComponent<VerilatorSSTBase>("model");
+  auto *model = loadUserSubComponent<VerilatorSSTBase>("model");
   if (!model)
     output->fatal(CALL_INFO, -1, "no subcomponent in the model slot\n");
-  memory = loadUserSubComponent<StdMem>("memory_interface", ComponentInfo::SHARE_PORTS | ComponentInfo::INSERT_STATS, tc,
+  auto *memory = loadUserSubComponent<StdMem>("memory_interface", ComponentInfo::SHARE_PORTS | ComponentInfo::INSERT_STATS, tc,
                                         new StdMem::Handler<BambuKernelRoCC, &BambuKernelRoCC::handleMem>(this));
   if (!memory)
     output->fatal(CALL_INFO, -1, "no subcomponent in the memory_interface slot\n");
-  engine = std::make_unique<BambuKernelEngine>(*output, model, memory, cfg);
+  dev = std::make_unique<BambuKernelDevice>(*output, params, 0, model, memory,
+                                            [this](const char *n) { return registerStatistic<uint64_t>(n); });
+  engine = dev->engine();
   args.assign(engine->numArgs(), 0);
 }
 
@@ -42,10 +35,7 @@ BambuKernelRoCC::~BambuKernelRoCC() {
   delete response;
 }
 
-void BambuKernelRoCC::init(unsigned int phase) {
-  model->init(phase);
-  memory->init(phase);
-}
+void BambuKernelRoCC::init(unsigned int phase) { dev->init(phase); }
 
 void BambuKernelRoCC::push(Vanadis::RoCCCommand *cmd) {
   stat_rocc_issued->addData(1);
@@ -110,9 +100,7 @@ bool BambuKernelRoCC::kernelClock(SST::Cycle_t cycle) {
     return false;
   if (!setUp) {
     setUp = true;
-    model->setup();
-    memory->setup();
-    engine->setLineSize(memory->getLineSize());
+    dev->setup();
   }
   engine->step();
   if (engine->finished() && !reported) {
@@ -126,9 +114,6 @@ bool BambuKernelRoCC::kernelClock(SST::Cycle_t cycle) {
   return false;
 }
 
-void BambuKernelRoCC::handleMem(StdMem::Request *req) {
-  if (!engine->handleMem(req))
-    output->fatal(CALL_INFO, -1, "response to a request that was not sent\n");
-}
+void BambuKernelRoCC::handleMem(StdMem::Request *req) { dev->handleMem(req); }
 
 } // namespace SST::SodaSystem
