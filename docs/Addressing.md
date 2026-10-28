@@ -81,6 +81,11 @@ does too (`baseAddr`); `BambuKernelRoCC` turns that off.
 
 ## Where the heap can go in a Rev system
 
+The gemm example on `configs/rev_system.py` (the program's arrays are what the kernel's
+arguments point at; the default base 0x40000000):
+
+![Memory layout of the gemm example on a Rev core](img/gemm_rev_memory.svg)
+
 Three things in the system have to agree with the heap's address (`B`, the base the kernel was
 synthesised with; the heap is `B` to `B + 0x61000`, about 388 KiB):
 
@@ -92,6 +97,20 @@ synthesised with; the heap is `B` to `B + 0x61000`, about 388 KiB):
 
 The kernel's port bypasses Rev's segment checks, so Rev never tells you about a heap inside its
 own range; the overlap is silent until something uses both.
+
+**When Rev's own heap or stack grows too large** (from Rev's source; not run):
+
+* The heap is capped at `maxHeapSize` (a quarter of `memSize`, so 256 MiB for 1 GiB) above the
+  program's static data. `brk` or `malloc` past it stops the simulation with `Out Of Memory ---
+  Attempted to expand heap ... beyond the maxHeapSize`. It cannot reach 0x40000000 and the
+  kernel's memory.
+* The main thread's stack is a 1 MiB segment below the stack top. Rev checks every core access
+  against its memory segments, so a stack that grows below the segment stops with `Segmentation
+  Fault: Virtual address ... was not found in any mem segments`. How a small overrun just below
+  the segment behaves was not checked.
+* The kernel's own accesses are not checked against Rev's segments. A heap inside Rev's range
+  is therefore not noticed by Rev: both sides' accesses are legal and the overlap shows up as
+  wrong data (see the 0x3FFFF000 case below).
 
 Checked with gemm on `configs/rev_system.py` (memory controller range 0 to 0x7FFFFFFF, backend
 2 GiB, Rev `memSize` 1 GiB) and variations of it. "Passes" is 0 of 1500 results wrong and the
