@@ -98,6 +98,24 @@ synthesised with; the heap is `B` to `B + 0x61000`, about 388 KiB):
 The kernel's port bypasses Rev's segment checks, so Rev never tells you about a heap inside its
 own range; the overlap is silent until something uses both.
 
+**A static check before the run.** `scripts/build_kernel.sh` records the kernel's memory in
+`<model_dir>/kernel_memory.json` (`base`, `end`, and each object; the starts are the `MEM_var_*`
+parameters of the Verilog, the sizes those of bambu's `mem_*.dat` files; `scripts/kernel_memory.py`).
+`configs/bambu_check.py` compares it with the system when the configuration is read, and stops with
+the numbers if the memory is not inside the controller's range, goes past the backend's `mem_size`,
+or overlaps Rev's stack (the top 1 MiB + 1 KiB of `memSize`). The heap being inside `memSize`
+but clear of the stack is a warning. `configs/rev_system.py`, `configs/kernel.py` and
+`examples/rev_user/system.py` call it; a system of your own does the same with
+
+```python
+import bambu_check
+bambu_check.check(model_dir, ctrl_start=0, ctrl_end=0x7FFFFFFF, backend_size="2GiB", rev_mem_size=1 << 30)
+```
+
+It does not see the argument pointers (the program chooses them), the program's own layout, or
+Rev's heap segment, and a model built before `kernel_memory.json` existed gets a notice and no
+check (rebuild it with `build_kernel.sh`). It is a screen for the simple mistakes, not a proof.
+
 **When Rev's own heap or stack grows too large** (from Rev's source; not run):
 
 * The heap is capped at `maxHeapSize` (a quarter of `memSize`, so 256 MiB for 1 GiB) above the
@@ -166,6 +184,7 @@ or in how the kernel's model forms the address. Heaps above 2 GiB are not known 
 
 ## Not checked
 
+* The argument pointers against the memory system: `bambu_check` sees only the kernel's own memory.
 * Two kernels at different bases in one system.
 * The host path (`BambuKernelHost`, `configs/kernel.py`) at another base: the component has a
   `baseAddr` parameter (default 0x40000000, the address below which it ignores requests) that

@@ -33,6 +33,7 @@ parser.add_argument("--verbose", type=int, default=0)
 args = parser.parse_args(sys.argv[1:])
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_check  # noqa: E402
 import bambu_stats  # noqa: E402
 
 if args.stats_file:
@@ -62,15 +63,18 @@ model = host.setSubComponent("model", f"verilatorsst{args.device}Direct.Verilato
 model.addParams({"clockPort": "clock", "clockFreq": args.clock, "useVPI": 1})
 host_mem = host.setSubComponent("memory", "memHierarchy.standardInterface")
 
+MEM_START, MEM_END, BACKEND_SIZE = 0x40000000, 0x7FFFFFFF, "1GiB"
+bambu_check.check(args.model_dir, MEM_START, MEM_END, BACKEND_SIZE)
+
 mem = sst.Component("memory0", "memHierarchy.MemController")
 mem.addParams({
     "clock": "1GHz",
-    "addr_range_start": 0x40000000,
-    "addr_range_end": 0x7FFFFFFF,
+    "addr_range_start": MEM_START,
+    "addr_range_end": MEM_END,
     "backing": "malloc",
 })
 backend = mem.setSubComponent("backend", "memHierarchy.simpleMem")
-backend.addParams({"access_time": args.mem_latency, "mem_size": "1GiB"})
+backend.addParams({"access_time": args.mem_latency, "mem_size": BACKEND_SIZE})
 
 if args.no_cache:
     sst.Link("host_mem").connect((host_mem, "lowlink", "1ns"), (mem, "highlink", "1ns"))

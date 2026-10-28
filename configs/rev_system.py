@@ -42,6 +42,7 @@ if args.stats_file:
     bambu_stats.output(args.stats_file)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_check  # noqa: E402  (the kernel's memory against the system's, before the run)
 import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
 
 # The kernel's heap (0x40000000 and up, 388 KiB, unless it was synthesised with another
@@ -49,6 +50,8 @@ import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
 # below; docs/Addressing.md, "Where the heap can go".
 MEM_END = 0x7FFFFFFF
 mem_size = 1 << 30   # Rev's memory model; its stack ends just below 0x40000000
+BACKEND_SIZE = "2GiB"
+bambu_check.check(args.model_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=mem_size)
 
 cpu = sst.Component("cpu", "revcpu.RevCPU")
 cpu.addParams({
@@ -90,7 +93,7 @@ mem = sst.Component("memory", "memHierarchy.MemController")
 mem.addParams({"clock": args.cpu_clock, "addr_range_start": 0, "addr_range_end": MEM_END,
                "backing": "malloc", "backing_init_zero": True})
 be = mem.setSubComponent("backend", "memHierarchy.simpleMem")
-be.addParams({"access_time": args.mem_latency, "mem_size": "2GiB"})
+be.addParams({"access_time": args.mem_latency, "mem_size": BACKEND_SIZE})
 
 sst.Link("cpu_bus").connect((cpu_if, "lowlink", "1ns"), (bus, "highlink0", "1ns"))
 sst.Link("cp_bus").connect((cp_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))

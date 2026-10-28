@@ -59,6 +59,7 @@ In the SST configuration (Python), after the RevCPU and its memory port are made
     import bambu_rev
     kernel_if = bambu_rev.add_kernel(cpu, "$KERNEL", model_dir="$WORK/model"$GLOBALS)
     # then connect kernel_if's "lowlink" to the same cache as the core's (docs/Integrating.md)
+    # and, with the memory configured, bambu_check.check(...) against it (docs/Addressing.md)
 
 and put the elements on SST_LIB_PATH:   $HERE/build/elements
 TXT

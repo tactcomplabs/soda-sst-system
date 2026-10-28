@@ -36,4 +36,6 @@ cmake -S "$VERILATOR_SST_SRC" -B "$OUT/build" \
   -DCLOCK_PORT_NAME=clock \
   > "$OUT/cmake-config.log" 2>&1
 cmake --build "$OUT/build" -j "$(sysctl -n hw.ncpu 2>/dev/null || nproc)" > "$OUT/build.log" 2>&1
+# the kernel's own memory (where it allocates its heap), for the checks in configs/bambu_check.py
+"$(dirname "$0")/kernel_memory.py" "$BAMBU_DIR" "$OUT/kernel_memory.json"
 echo "built: $(find "$OUT/build" -name "libverilatorsst${NAME}Direct*" | head -1)"

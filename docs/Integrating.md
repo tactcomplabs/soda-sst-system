@@ -82,6 +82,10 @@ sst.Link("core_bus").connect((core_if, "lowlink", "1ns"), (bus, "highlink0", "1n
 sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))
 sst.Link("bus_l1").connect((bus, "lowlink0", "1ns"), (l1, "highlink", "1ns"))
 ...
+import bambu_check                                           # once the memory is configured
+bambu_check.check("build/gemm/model", ctrl_start=0, ctrl_end=0x7FFFFFFF, backend_size="2GiB",
+                  rev_mem_size=1 << 30)                       # stops with the reasons if the kernel's memory
+                                                              # does not fit (docs/Addressing.md)
 ```
 
 `examples/rev_user/system.py` is the whole thing. What the system must provide:
@@ -133,6 +137,7 @@ bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) doe
 |---|---|
 | `failed to decode instruction` at the first `bk_` call | `machine` without `_Xcoproc`, or a Rev without the extension |
 | `cannot find a destination for address ...` at start | Rev without the `coproc-ext` branch (the kernel's memory interface never took part in the init phases), or the kernel's interface is not connected |
+| `bambu_check: ...` and the run stops before it starts | the kernel's memory (recorded when the model was built) does not fit the memory system you configured: the message has the addresses and what to change |
 | `response to a request that was not sent` | an address the memory does not serve: the controller's range, or the backend's `mem_size`, does not cover the kernel's own memory (at 0x40000000 and up by default; checked: a range ending at 0x3FFFFFFF, and a 1 GiB backend, both give this), or a pointer outside the memory range. Addressing.md has the rules |
 | wrong cycle counts, then `response to a request that was not sent` | the kernel's memory overlaps Rev's stack: its base is below `memSize` (see Addressing.md) |
 | `kernel did not finish in N cycles` | a run longer than `max_cycles` (default 200 million kernel cycles): raise it if the kernel is just large, otherwise suspect the arguments |

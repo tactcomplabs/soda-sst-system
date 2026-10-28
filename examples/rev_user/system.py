@@ -18,6 +18,7 @@ import sys
 import sst
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "configs"))
+import bambu_check  # noqa: E402
 import bambu_rev  # noqa: E402
 
 parser = argparse.ArgumentParser()
@@ -28,11 +29,16 @@ parser.add_argument("--globals", default="", help="the kernel's constants, if it
 args = parser.parse_args(sys.argv[1:])
 
 CORE_CLOCK = "1.5GHz"
+MEM_SIZE = 1 << 30        # Rev's memSize
+MEM_END = 0x7FFFFFFF      # the memory controller's range is 0 to this
+BACKEND_SIZE = "2GiB"
+# the kernel's own memory must be inside the memory and above Rev's memSize (docs/Addressing.md)
+bambu_check.check(args.model_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=MEM_SIZE)
 
 # the core: memHierarchy for its memory, and a stack that ends below the kernel's own memory
 cpu = sst.Component("cpu", "revcpu.RevCPU")
 cpu.addParams({
-    "verbose": 0, "numCores": 1, "clock": CORE_CLOCK, "memSize": 1 << 30,
+    "verbose": 0, "numCores": 1, "clock": CORE_CLOCK, "memSize": MEM_SIZE,
     "machine": "[0:RV64GC_Xcoproc]", "startAddr": "[0:0x00000000]", "memCost": "[0:1:10]",
     "program": os.path.abspath(args.exe), "enableMemH": 1, "splash": 0,
 })
@@ -54,9 +60,9 @@ l1.addParams({"access_latency_cycles": "3", "cache_frequency": CORE_CLOCK, "repl
 
 # memory: the range covers the kernel's own memory (0x40000000 and up) and starts zeroed
 mem = sst.Component("memory", "memHierarchy.MemController")
-mem.addParams({"clock": CORE_CLOCK, "addr_range_start": 0, "addr_range_end": 0x7FFFFFFF,
+mem.addParams({"clock": CORE_CLOCK, "addr_range_start": 0, "addr_range_end": MEM_END,
                "backing": "malloc", "backing_init_zero": True})
-mem.setSubComponent("backend", "memHierarchy.simpleMem").addParams({"access_time": "80ns", "mem_size": "2GiB"})
+mem.setSubComponent("backend", "memHierarchy.simpleMem").addParams({"access_time": "80ns", "mem_size": BACKEND_SIZE})
 
 sst.Link("core_bus").connect((core_if, "lowlink", "1ns"), (bus, "highlink0", "1ns"))
 sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))
