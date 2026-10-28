@@ -45,9 +45,14 @@ intermediate buffer; `libbambu` supplies it):
   written to `freep`). The region cannot be moved by changing the program: it is fixed when the
   kernel is synthesised, or it needs an adapter that translates every request address in the
   window (addresses only, never data).
-* `bambu --base-address=<addr>` is documented as "the starting address for objects allocated
-  externally to the top module". Not tried here, so it is not known whether it moves all four
-  objects.
+* **The base can be changed at synthesis (checked).** `bambu --base-address=<addr>` moves all four
+  objects together, keeping their layout: with `--base-address=1342177280` the `MEM_var_*`
+  parameters of gemm are 0x50000000, 0x50000400, 0x50000800 and 0x50060800, and the kernel runs on
+  a Rev core with the same results and the same cycles (353,329 / 349,399 / 348,011) as at
+  0x40000000. **Give the address in decimal**: `--base-address=0x50000000` is read as 0, which puts
+  the objects at 0, 1024, 2048 and 395264 and turns bambu's null-pointer checks off. Where the
+  heap may go in a system is the next section. bambu's own flow (the testbench the host path uses)
+  was not rebuilt at another base.
 
 ## 2. The argument pointers are free (checked)
 
@@ -74,6 +79,49 @@ does too (`baseAddr`); `BambuKernelRoCC` turns that off.
   must be mapped in the process: the linker script reserves it and the program touches each page
   (the OS maps on first touch, about 9 us per page).
 
+## Where the heap can go in a Rev system
+
+Three things in the system have to agree with the heap's address (`B`, the base the kernel was
+synthesised with; the heap is `B` to `B + 0x61000`, about 388 KiB):
+
+| Constraint | Rule | If it is broken |
+|---|---|---|
+| The memory controller's range (`addr_range_start` .. `addr_range_end`) | covers `B` to `B + 0x61000` | `response to a request that was not sent` |
+| The memory backend's size (`mem_size` of `simpleMem`; the range starts at 0, so this is the highest usable address) | at least `B + 0x61000` and at least the top of Rev's stack | the same message |
+| Rev's own address space, `[0, memSize)`: the program's static data and its heap segment (`maxHeapSize`, a quarter of `memSize` by default) from the bottom, the stack ending at `memSize - 1024` | `B` outside the stack and the heap segment; safest is `B >= memSize` | the program's stack and the kernel's heap overlap: wrong cycle counts and, later, the same fatal error |
+
+The kernel's port bypasses Rev's segment checks, so Rev never tells you about a heap inside its
+own range; the overlap is silent until something uses both.
+
+Checked with gemm on `configs/rev_system.py` (memory controller range 0 to 0x7FFFFFFF, backend
+2 GiB, Rev `memSize` 1 GiB) and variations of it. "Passes" is 0 of 1500 results wrong and the
+normal cycle counts:
+
+| Heap | System | Result |
+|---|---|---|
+| 0x40000000 | stock | passes |
+| 0x50000000 | stock | passes |
+| 0x20000000 | stock (inside Rev's 1 GiB, below the stack and its heap segment) | passes |
+| 0x40000000 | Rev `memSize` 2 GiB (the stack moves to 0x7FFFFC00; the heap is now inside Rev's range) | passes (the program never reaches it) |
+| 0x3FFFF000 | stock (overlaps the top of Rev's stack at 0x3FFFFC00) | corrupt cycle counts, then fatal |
+| 0x80000000 | stock (above the controller's range) | fatal |
+| 0x80000000 | controller range to 0xFFFFFFFF, backend 4 GiB | fatal (not understood, see below) |
+| 0x40000000 | backend `mem_size` 1 GiB | fatal |
+| 0x50000000 | backend `mem_size` 1 GiB or 1280 MiB | fatal |
+| 0x40000000 | backend `mem_size` 256 MiB | fatal (the stack, at 0x3FFFFB00, is above it) |
+
+So `configs/rev_system.py`'s default (`memSize` 1 GiB, heap at 0x40000000, range to 0x7FFFFFFF,
+backend 2 GiB) is one consistent choice: the heap is just above Rev's range and inside the
+controller. To move the heap, change `B` and the memory settings together:
+
+* below 2 GiB (the default range): raise nothing if `B + 0x61000 < 2 GiB` and `B >= memSize`;
+* above it: raise `addr_range_end` and the backend's `mem_size` past `B + 0x61000`;
+* with a larger Rev `memSize`: keep `B >= memSize`, or know that the program will not reach it.
+
+The 0x80000000 case with a controller and backend that cover it still failed. Not understood: it
+may be an address-width limit somewhere in the memory path (the range, the cache or the interface),
+or in how the kernel's model forms the address. Heaps above 2 GiB are not known to work.
+
 ## What this means for the choice of core
 
 * **Vanadis (done).** Virtual addresses through the core's TLB; the heap range has to be mapped.
@@ -85,16 +133,25 @@ does too (`baseAddr`); `BambuKernelRoCC` turns that off.
   stack ends at `memSize - 1024`, 0x3FFFFC00 for 1 GiB). A *program* that wanted to claim that
   range would have to `mmap` it, which only succeeds inside Rev's free heap segment (`maxHeapSize`
   above the static data, a quarter of `memSize` by default), so it would need a larger
-  `maxHeapSize` or a kernel synthesised with a lower `--base-address`. (An earlier version of
+  `maxHeapSize` or a kernel synthesised with a lower `--base-address`. The memory the heap lives
+  in must be there: see the previous section. (An earlier version of
   this note blamed `memSize` and called Rev's memory flat; both were wrong.) The kernel's port
   bypasses Rev's segment checks, so an exact read size matters even more there.
 * **More than one kernel.** Every bambu kernel that uses `malloc` expects the same block at
-  0x40000000, so two in one flat address space collide. Options: a different `--base-address`
-  per kernel at synthesis, or an adapter window that relocates the kernel's internal range per
-  instance. In a Vanadis-style system with one address space per process the same problem holds
+  0x40000000, so two in one flat address space collide. The fix is a different `--base-address`
+  per kernel at synthesis (the base moves all four objects, see section 1), with a memory system
+  that covers every heap (the previous section); an adapter window that relocates the range per
+  instance is the alternative if rebuilding is not wanted. Two kernels at different bases were not
+  run together (Rev takes one coprocessor per core). In a Vanadis-style system with one address space per process the same problem holds
   when two kernels serve one process.
 
 ## Not checked
 
-* `--base-address` on a rebuild.
+* Two kernels at different bases in one system.
+* The host path (`BambuKernelHost`, `configs/kernel.py`) at another base: it filters on 0x40000000
+  and its initial image comes from bambu's testbench at that base.
+* Heaps above 2 GiB.
+* A kernel whose constant tables (nonzero initial heap contents) are rebased: the `globalsFile`
+  (trmm, symm) holds absolute addresses such as 0x40060c00, so it would have to be regenerated
+  from a build at the new base.
 * Whether `readSize=1` is right for every kernel, not just gemm.

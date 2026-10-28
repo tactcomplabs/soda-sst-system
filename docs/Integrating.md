@@ -55,8 +55,10 @@ memory.
   one-element arrays. Element type is what the header says (float32 or float64).
 * From `*_start` until `bk_wait` returns, do not write the kernel's inputs and do not read or write
   its results. Reading the inputs is fine.
-* The kernel's own memory (bambu's malloc pool and tables) is at 0x40000000 and up, about 390 KiB:
-  keep your data out of it. Rev's stack ends just below, for `memSize` up to 1 GiB.
+* The kernel's own memory (bambu's malloc pool and tables) is at 0x40000000 and up by default,
+  about 390 KiB: keep your data out of it. Rev's stack ends just below, for `memSize` up to 1 GiB.
+  The address is fixed when the kernel is synthesised (`bambu --base-address=<decimal>`), and the
+  memory system must be built for it: see "Where the heap can go" in Addressing.md.
 * One kernel run at a time; `*_start` while it runs stops the simulation. Running it again after
   `bk_wait` is fine (the arguments stay set).
 * Kernels differ in size (MINI dataset here): the generated header has the element counts, and a
@@ -131,7 +133,8 @@ bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) doe
 |---|---|
 | `failed to decode instruction` at the first `bk_` call | `machine` without `_Xcoproc`, or a Rev without the extension |
 | `cannot find a destination for address ...` at start | Rev without the `coproc-ext` branch (the kernel's memory interface never took part in the init phases), or the kernel's interface is not connected |
-| `response to a request that was not sent` | the memory controller's range does not cover the kernel's own memory at 0x40000000 and up (checked: a range ending at 0x3FFFFFFF gives this), or a pointer outside the memory range |
+| `response to a request that was not sent` | an address the memory does not serve: the controller's range, or the backend's `mem_size`, does not cover the kernel's own memory (at 0x40000000 and up by default; checked: a range ending at 0x3FFFFFFF, and a 1 GiB backend, both give this), or a pointer outside the memory range. Addressing.md has the rules |
+| wrong cycle counts, then `response to a request that was not sent` | the kernel's memory overlaps Rev's stack: its base is below `memSize` (see Addressing.md) |
 | `kernel did not finish in N cycles` | a run longer than `max_cycles` (default 200 million kernel cycles): raise it if the kernel is just large, otherwise suspect the arguments |
 | results wrong or stale | read before `bk_wait`; inputs written while it ran; a kernel built for other dimensions; two ports on different caches |
 | `Out of memory / Unable to expand system break` | newlib `printf` or `malloc` in the program: use `rev_write` and static arrays |

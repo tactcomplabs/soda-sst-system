@@ -44,6 +44,9 @@ if args.stats_file:
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
 
+# The kernel's heap (0x40000000 and up, 388 KiB, unless it was synthesised with another
+# --base-address) must be above Rev's memSize and inside both MEM_END and the backend's mem_size
+# below; docs/Addressing.md, "Where the heap can go".
 MEM_END = 0x7FFFFFFF
 mem_size = 1 << 30   # Rev's memory model; its stack ends just below 0x40000000
 

@@ -332,4 +332,6 @@ are enabled per component (`component.enableStatistics`).
   header per kernel whose function takes them in the order of the PyTorch module's `forward()`
   (docs/Integrating.md), and the generic driver passes them in the kernel's order.
 * Kernels that use bambu's own malloc (as gemm does) keep their heap at 0x40000000 in the same
-  memory; two kernels in one system would need separate heaps.
+  memory; two kernels in one system need separate heaps, which `bambu --base-address` gives
+  (checked for one kernel moved to 0x50000000, and the constraints on the memory system, in
+  Addressing.md); two together were not run.
