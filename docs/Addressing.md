@@ -167,9 +167,12 @@ or in how the kernel's model forms the address. Heaps above 2 GiB are not known 
 ## Not checked
 
 * Two kernels at different bases in one system.
-* The host path (`BambuKernelHost`, `configs/kernel.py`) at another base: it filters on 0x40000000
-  and its initial image comes from bambu's testbench at that base.
-* Heaps above 2 GiB.
+* The host path (`BambuKernelHost`, `configs/kernel.py`) at another base: the component has a
+  `baseAddr` parameter (default 0x40000000, the address below which it ignores requests) that
+  `configs/kernel.py` does not expose, and its initial image comes from bambu's testbench, which
+  would have to be rebuilt at the new base.
+* Heaps above 2 GiB: tried once and failed (0x80000000, with the controller range and the backend
+  raised to cover it); the cause is not known.
 * A kernel whose constant tables (nonzero initial heap contents) are rebased: the `globalsFile`
   (trmm, symm) holds absolute addresses such as 0x40060c00, so it would have to be regenerated
   from a build at the new base.
