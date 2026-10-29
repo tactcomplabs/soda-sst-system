@@ -46,6 +46,17 @@ BambuKernelHost::BambuKernelHost(SST::ComponentId_t id, const SST::Params &param
     out.fatal(CALL_INFO, -1, "expected: %s\n", err.c_str());
   expected = std::move(exp.regions);
 
+  // relocateTo without relocateSize: the window is all of bambu's image, the heap and the argument
+  // data above it, from baseAddr (relocateFrom) up to the end of the highest region
+  if (dev->relocateTo && !params.contains("relocateSize")) {
+    const uint64_t from = params.find<uint64_t>("relocateFrom", params.find<uint64_t>("baseAddr", 0x40000000));
+    uint64_t end = from;
+    for (const auto *set : {&image, &expected})
+      for (const Region &r : *set)
+        end = std::max<uint64_t>(end, r.addr + r.bytes.size());
+    engine->setRelocation(from, end - from, params.find<uint64_t>("relocateTo", from));
+  }
+
   out.verbose(CALL_INFO, 1, 0, "%u argument ports, %zu image regions, %zu to check\n", engine->numArgs(),
               image.size(), expected.size());
 }
@@ -54,12 +65,8 @@ void BambuKernelHost::init(unsigned int phase) {
   dev->init(phase);
   if (phase == 0) {
     // the image goes straight into the memory behind the hierarchy, or into the ideal memory
-    for (const Region &r : image) {
-      if (engine->ideal())
-        engine->loadIdeal(r.addr, r.bytes);
-      else
-        memory->sendUntimedData(new StdMem::Write(r.addr, r.bytes.size(), r.bytes));
-    }
+    for (const Region &r : image)
+      engine->preload(r.addr, r.bytes);
   }
 }
 

@@ -34,7 +34,8 @@ public:
   using StatReg = std::function<SST::Statistics::Statistic<uint64_t> *(const char *)>;
 
   /// Parameters (all optional): queueSize, resetCycles, readSize, baseAddr, maxCycles,
-  /// idealLatency, and globalsFile, the kernel's constants (bambu's testbench image format),
+  /// idealLatency, relocateFrom (default baseAddr), relocateSize and relocateTo (the kernel's
+  /// addresses in that window go to relocateTo and up, see BambuKernelEngine::Config), and globalsFile, the kernel's constants (bambu's testbench image format),
   /// written into the memory behind the interface in init phase 0.
   /// defaultBaseAddr: the base address below which requests are ignored when not given.
   /// forwardMemory false: the owner passes init, setup, complete and finish to the memory
@@ -67,6 +68,10 @@ private:
   bool forwardMemory;
   std::unique_ptr<BambuKernelEngine> eng;
   std::vector<BambuImage::Region> globals;
+
+public:
+  /// relocateTo was given (the host then sizes the window from its image if relocateSize was not)
+  bool relocateTo = false;
 };
 
 } // namespace SST::SodaSystem

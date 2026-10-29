@@ -28,6 +28,8 @@ parser.add_argument("--ideal-latency", type=int, default=-1,
                     help="serve memory from the host (ideal memory, no memory system); 0 is the timing of bambu's own testbench")
 parser.add_argument("--runs", type=int, default=1, help="run the kernel this many times back to back")
 parser.add_argument("--max-cycles", type=int, default=200000000)
+parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
+                    help="move all of bambu's memory image (the heap and the argument data, from 0x40000000) to this address")
 parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 parser.add_argument("--verbose", type=int, default=0)
 args = parser.parse_args(sys.argv[1:])
@@ -59,12 +61,14 @@ host.addParams({
     "runs": args.runs,
     "idealLatency": args.ideal_latency,
 })
+if args.heap_target is not None:
+    host.addParams({"relocateTo": args.heap_target})   # the window is all of the image, from 0x40000000
 model = host.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
 model.addParams({"clockPort": "clock", "clockFreq": args.clock, "useVPI": 1})
 host_mem = host.setSubComponent("memory", "memHierarchy.standardInterface")
 
 MEM_START, MEM_END, BACKEND_SIZE = 0x40000000, 0x7FFFFFFF, "1GiB"
-bambu_check.check(args.model_dir, MEM_START, MEM_END, BACKEND_SIZE)
+bambu_check.check(args.model_dir, MEM_START, MEM_END, BACKEND_SIZE, heap_target=args.heap_target, host=True)
 
 mem = sst.Component("memory0", "memHierarchy.MemController")
 mem.addParams({

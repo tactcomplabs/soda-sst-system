@@ -35,11 +35,12 @@ import sys
 import sst
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_check  # noqa: E402  (relocation parameters)
 import bambu_stats  # noqa: E402
 
 
 def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, verbose=0,
-               max_cycles=200000000, queue_size=4, read_size=0, stats=False):
+               max_cycles=200000000, queue_size=4, read_size=0, stats=False, heap_target=None):
     """Make the bambu kernel `device` a coprocessor of the RevCPU component `cpu`.
 
     device        the kernel's name, as given to scripts/build_kernel.sh (gemm, atax, ...)
@@ -51,6 +52,11 @@ def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, v
     queue_size    requests a memory channel may have in flight (bambu's QUEUE_SIZE for the kernel)
     read_size     0: reads are as wide as the channel (as in bambu's testbench); 1: the size the
                   kernel gives, which keeps a read of the last element from touching the next page
+
+    heap_target   move the kernel's own memory (bambu's heap, 0x40000000 by default) to this address
+                  at run time, without rebuilding the kernel: its requests in that range are
+                  rewritten (docs/Addressing.md, "Relocating"). A multiple of 64 from the original base.
+                  Needs <model_dir>/kernel_memory.json, which build_kernel.sh writes
 
     Returns the kernel's memory interface subcomponent: connect its "lowlink" to the memory system.
     """
@@ -67,6 +73,7 @@ def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, v
         bambu_stats.enable(cp)
     cp.addParams({"verbose": verbose, "clockFreq": kernel_clock, "maxCycles": max_cycles,
                   "queueSize": queue_size, "readSize": read_size})
+    cp.addParams(bambu_check.relocation_params(md, heap_target))
     if globals_file:
         cp.addParams({"globalsFile": os.path.abspath(globals_file)})
     model = cp.setSubComponent("model", f"verilatorsst{device}Direct.VerilatorSST{device}Direct")

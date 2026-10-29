@@ -43,8 +43,8 @@ intermediate buffer; `libbambu` supplies it):
   loads them through its memory interface in the init phase.
 * The kernel stores absolute addresses in this memory (the heap's own pointers, like `0x40000400`
   written to `freep`). The region cannot be moved by changing the program: it is fixed when the
-  kernel is synthesised, or it needs an adapter that translates every request address in the
-  window (addresses only, never data).
+  kernel is synthesised, or the kernel's requests are translated at run time (see "Relocating the
+  kernel's memory", below: addresses only, never data).
 * **The base can be changed at synthesis (checked).** `bambu --base-address=<addr>` moves all four
   objects together, keeping their layout: with `--base-address=1342177280` the `MEM_var_*`
   parameters of gemm are 0x50000000, 0x50000400, 0x50000800 and 0x50060800, and the kernel runs on
@@ -52,7 +52,7 @@ intermediate buffer; `libbambu` supplies it):
   0x40000000. **Give the address in decimal**: `--base-address=0x50000000` is read as 0, which puts
   the objects at 0, 1024, 2048 and 395264 and turns bambu's null-pointer checks off. Where the
   heap may go in a system is the next section. bambu's own flow (the testbench the host path uses)
-  was not rebuilt at another base.
+  was not rebuilt at another base. Without rebuilding, see "Relocating the kernel's memory".
 
 ## 2. The argument pointers are free (checked)
 
@@ -159,6 +159,66 @@ The 0x80000000 case with a controller and backend that cover it still failed. No
 may be an address-width limit somewhere in the memory path (the range, the cache or the interface),
 or in how the kernel's model forms the address. Heaps above 2 GiB are not known to work.
 
+## Relocating the kernel's memory
+
+The kernel can be moved without being rebuilt: its component translates the address of every
+request in a window, and only the address. Three parameters of `BambuKernelHost`, `BambuKernelRoCC`
+and the Rev coprocessor (default: off):
+
+| Parameter | Meaning |
+|---|---|
+| `relocateFrom` | start of the window, in the kernel's own addresses (default `baseAddr`) |
+| `relocateSize` | its size; 0 is no relocation |
+| `relocateTo` | where it lands in the system; `relocateTo - relocateFrom` must be a multiple of the cache line size (64), checked at setup |
+
+An address `a` in the window is sent as `a - relocateFrom + relocateTo`, anything else unchanged.
+`BambuKernelEngine::translate` does it where each request is made, for the constants and the
+image loaded in the init phase, and for the ideal memory, so the kernel's data and its constants
+move together. The "ignored below `baseAddr`" filter acts on the kernel's own address, before
+the translation. No cycles are added.
+
+Why it is consistent: the pointers the kernel stores in its heap (`freep` holds 0x40000400) stay in
+the kernel's address space, and only the kernel reads them back, so each use is translated again
+on the way out. Responses carry no address the kernel uses.
+
+* **Core paths (Rev, RoCC):** the window is the kernel's heap. `bambu_rev.add_kernel(...,
+  heap_target=0x50000000)` and `rev_system.py --heap-target 0x50000000` set the three parameters from
+  `kernel_memory.json`; the program's argument pointers are outside the window and unchanged.
+  `bambu_check` checks the moved range.
+* **Host path:** the arguments live in bambu's image above the heap, so with `relocateTo` the window is
+  all of the image, from `baseAddr` to the end of its highest region (the host works this out).
+  `kernel.py --heap-target` sets it. `bambu_check` sees only the heap there, not the argument
+  data above it.
+* **Several instances:** each gets its own target, and the model must be one whose VPI accesses
+  go to their own instance (see below). `configs/kernel_pair.py` runs two instances of the same
+  model on one L1 and memory, at 0x40000000 and 0x50000000 by default, and
+  `bambu_check.check_instances` checks the targets (each against the system, none overlapping).
+
+Checked on gemm (`scripts/relocate_test.sh`): on a Rev core the model moved to 0x50000000 gives the
+cycles of the unmoved run (353,329 / 349,399 / 348,011), and so does trmm with its constant tables.
+With the backend at 1 GiB, where 0x40000000 is not backed, the unmoved kernel is stopped by
+`bambu_check` and the one moved to 0x20000000 passes; on the host path a memory that starts at
+0x50000000 (nothing at 0x40000000) runs the kernel moved there, so no request keeps the old address.
+
+**Two instances need a fix in verilator-sst.** The first two-instance runs passed and were wrong:
+both instances reported the same cycles and, for the second, fewer requests than a single run
+(34,554 reads, or 34,443 with the instances close together, against 34,555; 4,536 writes). The
+model reads and writes its ports through VPI, which looks names up in the thread's *current*
+Verilated context, and both instances' accesses went to the same one, so the engines drove one model.
+Setting `Verilated::threadContextp(ContextP)` at the top of `readPortVPI` and `writePortVPI`
+(`verilator-sst-element/verilatorSSTSubcomponent.cpp.in`) makes them independent: both instances
+then give 34,555 reads and 4,536 writes, slightly different cycles (about 454,340 at 0x40000000 and
+0x50000000, 433,500 and 432,900 when the second is put right after the first, at the end of
+bambu's image, 0x40062d00, where it also passes: `image_end` is exact). Tried on a scratch copy of
+verilator-sst; the change is not in its repository, and every model has to be rebuilt after it.
+Until then a single instance per process is the supported case, and `scripts/relocate_test.sh`
+fails on the counts, not only on PASSED.
+
+Limits: a kernel that returns a heap pointer to the program would hand it a kernel-space address
+(the PolyBench kernels return results through their arguments); no argument pointer may lie in
+the window (they cannot today either, the heap is there); Rev takes one coprocessor per core, so two
+instances are a host or Vanadis arrangement, and need the verilator-sst fix above.
+
 ## What this means for the choice of core
 
 * **Vanadis (done).** Virtual addresses through the core's TLB; the heap range has to be mapped.
@@ -176,23 +236,22 @@ or in how the kernel's model forms the address. Heaps above 2 GiB are not known 
   bypasses Rev's segment checks, so an exact read size matters even more there.
 * **More than one kernel.** Every bambu kernel that uses `malloc` expects the same block at
   0x40000000, so two in one flat address space collide. The fix is a different `--base-address`
-  per kernel at synthesis (the base moves all four objects, see section 1), with a memory system
-  that covers every heap (the previous section); an adapter window that relocates the range per
-  instance is the alternative if rebuilding is not wanted. Two kernels at different bases were not
-  run together (Rev takes one coprocessor per core). In a Vanadis-style system with one address space per process the same problem holds
-  when two kernels serve one process.
+  per kernel at synthesis (the base moves all four objects, see section 1), or, without
+  rebuilding, relocation of the heap per instance ("Relocating the kernel's memory"), with a
+  memory system that covers every heap. Two instances on the host path work with the
+  verilator-sst fix (Rev takes one coprocessor per core). In a Vanadis-style system with one address space per process
+  the same problem holds when two kernels serve one process, and the relocation applies the same.
 
 ## Not checked
 
 * The argument pointers against the memory system: `bambu_check` sees only the kernel's own memory.
-* Two kernels at different bases in one system.
-* The host path (`BambuKernelHost`, `configs/kernel.py`) at another base: the component has a
-  `baseAddr` parameter (default 0x40000000, the address below which it ignores requests) that
-  `configs/kernel.py` does not expose, and its initial image comes from bambu's testbench, which
-  would have to be rebuilt at the new base.
+* Two kernels at different bases, or relocated, in a Rev or Vanadis system (the two-instance run is
+  on the host path), and two different kernels (not two instances of one) in one system.
+* The host path with a base other than 0x40000000: `relocateFrom` follows `baseAddr`, but a kernel
+  built at another `--base-address` was run only on Rev, not through bambu's testbench image.
 * Heaps above 2 GiB: tried once and failed (0x80000000, with the controller range and the backend
   raised to cover it); the cause is not known.
-* A kernel whose constant tables (nonzero initial heap contents) are rebased: the `globalsFile`
-  (trmm, symm) holds absolute addresses such as 0x40060c00, so it would have to be regenerated
-  from a build at the new base.
+* A kernel rebuilt at another `--base-address` with constant tables (trmm, symm): the `globalsFile`
+  holds absolute addresses such as 0x40060c00 and would have to be regenerated from that build.
+  With relocation it is not needed: trmm's tables move with the window (checked on Rev).
 * Whether `readSize=1` is right for every kernel, not just gemm.

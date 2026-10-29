@@ -1,0 +1,53 @@
+#!/bin/bash
+# The relocation of a kernel's memory, on gemm (after scripts/gemm_mini.sh has built build/gemm):
+#
+#   1. Rev core: the stock model relocated to 0x50000000 gives the cycles of the unrelocated run
+#   2. Rev core, backend of 1 GiB: the kernel's own address (0x40000000) is not backed, so the
+#      unrelocated run is stopped by bambu_check, and the run relocated to 0x20000000 passes
+#   3. two instances of the model at 0x40000000 and 0x50000000 on one L1 and memory (host path)
+#
+#   scripts/relocate_test.sh [work_dir]      (default build/gemm)
+#
+# Needs the Rev toolchain and coproc-ext Rev for 1 and 2 (they are skipped without); 3 needs only the
+# kernel's model and bambu's output.
+
+set -e -o pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$HERE/scripts/env.sh"
+WORK="$(cd "${1:-$HERE/build/gemm}" && pwd)"
+RUN="$WORK/exp/output/bambu-devpanda-tb/baseline"
+export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
+mkdir -p "$WORK/relocate" && cd "$WORK/relocate"
+[ -f "$WORK/model/kernel_memory.json" ] || "$HERE/scripts/kernel_memory.py" "$RUN" "$WORK/model/kernel_memory.json"
+
+rev() { sst "$HERE/configs/rev_system.py" -- --exe "$HERE/sw/rev/gemm.exe" --device gemm --model-dir "$WORK/model" "$@" 2>&1 |
+          grep -E "bambu_check: the kernel's|bambu_check: warning|per run|PASSED|FAILED|FATAL" || true; }
+
+if [ -f "$HERE/sw/rev/gemm.exe" ] && [ -f "$HERE/build/elements/libsodarev.dylib" ]; then
+  echo "== Rev, gemm unrelocated"; rev
+  echo "== Rev, gemm relocated to 0x50000000 (same cycles)"; rev --heap-target 0x50000000
+  echo "== Rev, 1 GiB backend: the kernel's own address is not backed"; rev --backend-size 1GiB
+  echo "== Rev, 1 GiB backend, relocated to 0x20000000"; rev --backend-size 1GiB --heap-target 0x20000000
+else
+  echo "== Rev: skipped (no sw/rev/gemm.exe or no libsodarev; run scripts/gemm_mini.sh)"
+fi
+
+# 3. Two instances of one model only work if the model's VPI accesses go to the right instance (a
+# verilator-sst model that sets Verilated::threadContextp before them: docs/Addressing.md). Without
+# that both engines drive one model, and each instance's request counts differ from a single run's:
+# so compare them, not just PASSED.
+echo "== one instance, for the request counts"
+single=$(sst "$HERE/configs/kernel.py" -- --device gemm --run-dir "$RUN" --model-dir "$WORK/model" 2>&1 |
+         grep -E "BambuKernelHost: PASSED" | sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 reads \2 writes/')
+echo "$single"
+echo "== two instances at 0x40000000 and 0x50000000 on one L1 and memory"
+sst "$HERE/configs/kernel_pair.py" -- --device gemm --run-dir "$RUN" --model-dir "$WORK/model" 2>&1 > pair.log || true
+grep -E "bambu_check|PASSED|FAILED|FATAL|Simulation is complete" pair.log | cut -c1-150
+bad=$(grep -E "BambuKernelHost: (PASSED|FAILED)" pair.log | sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 reads \2 writes/' | grep -vc "^$single$" || true)
+if [ "$(grep -cE 'BambuKernelHost: PASSED' pair.log)" = 2 ] && [ "$bad" = 0 ]; then
+  echo "OK: both instances passed with the request counts of a single run"
+else
+  echo "NOT OK: the instances differ from a single run (or failed): the model's VPI accesses may not be per instance" >&2
+  exit 1
+fi

@@ -70,13 +70,26 @@ void BambuKernelEngine::start(const std::vector<uint64_t> &a) {
   reads = writes = ignored = stalls = 0; // counted per run
 }
 
-void BambuKernelEngine::loadIdeal(uint64_t addr, const std::vector<uint8_t> &bytes) {
-  for (size_t i = 0; i < bytes.size(); i++)
-    idealMem[addr + i] = bytes[i];
+void BambuKernelEngine::setLineSize(uint64_t n) {
+  lineSize = n ? n : 64;
+  if (cfg.relocSize && (cfg.relocTo - cfg.relocFrom) % lineSize)
+    out.fatal(CALL_INFO, -1, "relocateTo - relocateFrom (0x%" PRIx64 ") is not a multiple of the cache line size, %" PRIu64 "\n",
+              cfg.relocTo - cfg.relocFrom, lineSize);
+}
+
+void BambuKernelEngine::preload(uint64_t addr, const std::vector<uint8_t> &bytes) {
+  addr = translate(addr);
+  if (ideal()) {
+    for (size_t i = 0; i < bytes.size(); i++)
+      idealMem[addr + i] = bytes[i];
+  } else {
+    memory->sendUntimedData(new StdMem::Write(addr, bytes.size(), bytes));
+  }
 }
 
 void BambuKernelEngine::issue(uint64_t addr, unsigned size, bool write, const std::vector<uint8_t> &data,
                               const std::shared_ptr<Entry> &entry) {
+  addr = translate(addr);
   if (ideal()) {
     if (write) {
       for (unsigned i = 0; i < size; i++)
@@ -114,6 +127,7 @@ void BambuKernelEngine::issue(uint64_t addr, unsigned size, bool write, const st
 void BambuKernelEngine::read(uint64_t addr, unsigned size,
                              std::function<void(const std::vector<uint8_t> &)> done) {
   if (ideal()) {
+    addr = translate(addr);
     std::vector<uint8_t> d(size, 0);
     for (unsigned i = 0; i < size; i++) {
       auto it = idealMem.find(addr + i);

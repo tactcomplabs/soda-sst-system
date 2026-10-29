@@ -334,4 +334,6 @@ are enabled per component (`component.enableStatistics`).
 * Kernels that use bambu's own malloc (as gemm does) keep their heap at 0x40000000 in the same
   memory; two kernels in one system need separate heaps, which `bambu --base-address` gives
   (checked for one kernel moved to 0x50000000, and the constraints on the memory system, in
-  Addressing.md); two together were not run.
+  Addressing.md) or relocation of the kernel's addresses at run time (`relocateFrom`, `relocateSize`,
+  `relocateTo`; `configs/kernel_pair.py` runs two instances of gemm on one L1 and memory, given a
+  verilator-sst whose VPI accesses go to their own instance: docs/Addressing.md).

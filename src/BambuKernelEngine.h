@@ -44,11 +44,16 @@ public:
     bool readSizeFromPort = false; ///< read the size the kernel gives instead of the channel width
     uint64_t baseAddr = 0x40000000; ///< requests below this are ignored, as in the testbench
     uint64_t maxCycles = 200000000;  ///< give up on a kernel that runs longer
-    /// >= 0: serve memory from the engine's own byte map (see loadIdeal) instead of the memory
+    /// >= 0: serve memory from the engine's own byte map (see preload) instead of the memory
     /// interface, answering a request this many cycles after the earliest cycle it can be answered
     /// in. 0 is the timing of bambu's own testbench: the cycle counts match it (gemm: 123,482 against
-    /// 123,484). An ideal memory baseline, for a kernel whose data is given by loadIdeal.
+    /// 123,484). An ideal memory baseline, for a kernel whose data is given by preload.
     int idealLatency = -1;
+    /// Relocation: an address of the kernel in [relocFrom, relocFrom + relocSize) goes to the system
+    /// at relocTo + (address - relocFrom); other addresses are unchanged. relocSize 0: off. Only
+    /// addresses move, never data, and the offset must be a multiple of the cache line size. The
+    /// base-address filter above acts on the kernel's own address, before this.
+    uint64_t relocFrom = 0, relocSize = 0, relocTo = 0;
   };
 
   /// Per-run statistics; the owner registers them (any may be null) and the engine adds one value
@@ -74,7 +79,15 @@ public:
     {"kernel_writes",  "Memory writes a run issued",                                            "requests", 1}, \
     {"kernel_stalls",  "Requests a run held up by back pressure",                               "requests", 1}, \
     {"kernel_ignored", "Requests of a run below the base address, which were ignored",          "requests", 1}
-  void setLineSize(uint64_t n) { lineSize = n ? n : 64; }
+  void setLineSize(uint64_t n);
+  /// The address of the kernel's `a` in the system (see Config::relocFrom).
+  uint64_t translate(uint64_t a) const {
+    return cfg.relocSize && a - cfg.relocFrom < cfg.relocSize ? a - cfg.relocFrom + cfg.relocTo : a;
+  }
+  /// Set the relocation after construction (before setup); the host sizes its window from its image.
+  void setRelocation(uint64_t from, uint64_t size, uint64_t to) {
+    cfg.relocFrom = from; cfg.relocSize = size; cfg.relocTo = to;
+  }
   unsigned numArgs() const { return nParams; }
 
   /// Begin a run: reset, then a start pulse, with the argument ports P0.. set to args.
@@ -85,8 +98,9 @@ public:
   /// engine's, which it always does when the engine owns the memory interface.
   bool handleMem(StdMem::Request *req);
 
-  /// Ideal memory only: put bytes in the engine's own memory.
-  void loadIdeal(uint64_t addr, const std::vector<uint8_t> &bytes);
+  /// Put bytes, at the kernel's address, into the memory in the init phase: the engine's own memory
+  /// when it is ideal, otherwise untimed data into the memory behind the interface.
+  void preload(uint64_t addr, const std::vector<uint8_t> &bytes);
   bool ideal() const { return cfg.idealLatency >= 0; }
 
   /// Read memory through the same interface, on top of the kernel's traffic.

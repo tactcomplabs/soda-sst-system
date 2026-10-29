@@ -54,6 +54,9 @@ public:
     {"readSize",    "Read size: 0 the channel width, 1 the size the kernel gives",     "0"},
     {"baseAddr",    "Requests below this address are ignored",                         "0"},
     {"maxCycles",   "Give up after this many kernel cycles",                           "200000000"},
+    {"relocateFrom", "Start of the window of the kernel's own addresses that is moved (relocation), default baseAddr", "baseAddr"},
+    {"relocateSize", "Size of that window; 0 is no relocation. The host defaults it to all of bambu's image when relocateTo is given", "0"},
+    {"relocateTo",   "Where the window lands in the system; its offset from relocateFrom must be a multiple of the cache line size", "relocateFrom"},
     {"globalsFile", "Memory regions the kernel needs at its own fixed addresses (its constants), in bambu's testbench image format; loaded into memory before the run", ""},
   )
 

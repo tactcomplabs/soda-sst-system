@@ -5,8 +5,10 @@
 
 bambu_dir is the output/bambu-devpanda-tb/<strategy> directory of a soda-benchmarks experiment.
 The start of each object is its MEM_var_<id>_0 parameter in <top>.v, its size the size of
-HLS_output/simulation/mem_<id>.<name>.dat. Writes {"base", "end", "objects"}: the kernel's memory
-is [base, end), empty (no objects) for a kernel that allocates none.
+HLS_output/simulation/mem_<id>.<name>.dat. Writes {"base", "end", "image_end", "objects"}: the
+kernel's memory is [base, end), empty (no objects) for a kernel that allocates none. image_end is the
+end of everything bambu's testbench image (tb_init.mem, tb_expected.mem) puts in memory, the heap and
+the argument data above it: what the host path moves (BambuKernelHost with relocateTo).
 """
 import glob
 import json
@@ -31,6 +33,15 @@ info = {"objects": objects}
 if objects:
     info["base"] = objects[0]["start"]
     info["end"] = max(o["start"] + o["size"] for o in objects)
+    image_end = info["end"]
+    for name in ("tb_init.mem", "tb_expected.mem"):
+        path = os.path.join(bambu_dir, name)
+        if os.path.exists(path):
+            for line in open(path):
+                t = line.split()
+                if len(t) >= 5 and t[0] == "m":   # m <id> <kind> <hex address> <size> <hex data>
+                    image_end = max(image_end, int(t[3], 16) + int(t[4]))
+    info["image_end"] = image_end
 with open(out, "w") as f:
     json.dump(info, f, indent=1)
     f.write("\n")

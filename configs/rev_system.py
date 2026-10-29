@@ -32,6 +32,9 @@ parser.add_argument("--mem-latency", default="50ns", help="DRAM access time")
 parser.add_argument("--globals", default="", help="the kernel's constants, in bambu's testbench image format (gen_driver.py writes it)")
 parser.add_argument("--verbose", type=int, default=0, help="verbosity of the coprocessor")
 parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
+parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
+                    help="move the kernel's own memory (default 0x40000000) to this address at run time")
+parser.add_argument("--backend-size", default="2GiB", help="the memory backend's mem_size")
 parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 args = parser.parse_args(sys.argv[1:])
 
@@ -50,8 +53,8 @@ import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
 # below; docs/Addressing.md, "Where the heap can go".
 MEM_END = 0x7FFFFFFF
 mem_size = 1 << 30   # Rev's memory model; its stack ends just below 0x40000000
-BACKEND_SIZE = "2GiB"
-bambu_check.check(args.model_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=mem_size)
+BACKEND_SIZE = args.backend_size
+bambu_check.check(args.model_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=mem_size, heap_target=args.heap_target)
 
 cpu = sst.Component("cpu", "revcpu.RevCPU")
 cpu.addParams({
@@ -72,7 +75,8 @@ cpu_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 
 cp_if = bambu_rev.add_kernel(cpu, args.device, args.model_dir, kernel_clock=args.kernel_clock,
                              globals_file=args.globals or None, verbose=args.verbose,
-                             max_cycles=args.max_cycles, stats=bool(args.stats_file))
+                             max_cycles=args.max_cycles, stats=bool(args.stats_file),
+                             heap_target=args.heap_target)
 
 bus = sst.Component("bus", "memHierarchy.Bus")
 bus.addParams({"bus_frequency": args.cpu_clock})
