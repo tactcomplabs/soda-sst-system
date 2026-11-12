@@ -23,6 +23,11 @@ BambuKernelDevice::BambuKernelDevice(SST::Output &out, const SST::Params &params
   cfg.relocFrom = params.find<uint64_t>("relocateFrom", cfg.baseAddr);
   cfg.relocTo = params.find<uint64_t>("relocateTo", cfg.relocFrom);
   relocateTo = params.contains("relocateTo");
+  if (params.contains("validStart") || params.contains("validEnd")) {
+    cfg.validRange = true;
+    cfg.validStart = params.find<uint64_t>("validStart", 0);
+    cfg.validEnd = params.find<uint64_t>("validEnd", ~uint64_t(0));
+  }
 
   eng = std::make_unique<BambuKernelEngine>(out, model, memory, cfg);
   eng->setStats(BambuKernelEngine::makeStats(stat));

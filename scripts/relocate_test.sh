@@ -2,13 +2,15 @@
 # The relocation of a kernel's memory, on gemm (after scripts/gemm_mini.sh has built build/gemm):
 #
 #   1. Rev core: the stock model relocated to 0x50000000 gives the cycles of the unrelocated run
-#   2. Rev core, backend of 1 GiB: the kernel's own address (0x40000000) is not backed, so the
+#   2. Rev core, a served range that leaves out the program's arrays: the kernel's run-time check
+#      stops the run, naming the address and the arguments
+#   3. Rev core, backend of 1 GiB: the kernel's own address (0x40000000) is not backed, so the
 #      unrelocated run is stopped by bambu_check, and the run relocated to 0x20000000 passes
-#   3. two instances of the model at 0x40000000 and 0x50000000 on one L1 and memory (host path)
+#   4. two instances of the model at 0x40000000 and 0x50000000 on one L1 and memory (host path)
 #
 #   scripts/relocate_test.sh [work_dir]      (default build/gemm)
 #
-# Needs the Rev toolchain and coproc-ext Rev for 1 and 2 (they are skipped without); 3 needs only the
+# Needs the Rev toolchain and coproc-ext Rev for 1 to 3 (they are skipped without); 4 needs only the
 # kernel's model and bambu's output.
 
 set -e -o pipefail
@@ -22,11 +24,12 @@ mkdir -p "$WORK/relocate" && cd "$WORK/relocate"
 [ -f "$WORK/model/kernel_memory.json" ] || "$HERE/scripts/kernel_memory.py" "$RUN" "$WORK/model/kernel_memory.json"
 
 rev() { sst "$HERE/configs/rev_system.py" -- --exe "$HERE/sw/rev/gemm.exe" --device gemm --model-dir "$WORK/model" "$@" 2>&1 |
-          grep -E "bambu_check: the kernel's|bambu_check: warning|per run|PASSED|FAILED|FATAL" || true; }
+          grep -E "bambu_check: the kernel's|bambu_check: warning|per run|PASSED|FAILED|FATAL" | cut -c1-260 || true; }
 
 if [ -f "$HERE/sw/rev/gemm.exe" ] && [ -f "$HERE/build/elements/libsodarev.dylib" ]; then
   echo "== Rev, gemm unrelocated"; rev
   echo "== Rev, gemm relocated to 0x50000000 (same cycles)"; rev --heap-target 0x50000000
+  echo "== Rev, a served range that excludes the program's arrays: the run-time check"; rev --valid-range 0x40000000,0x7FFFFFFF
   echo "== Rev, 1 GiB backend: the kernel's own address is not backed"; rev --backend-size 1GiB
   echo "== Rev, 1 GiB backend, relocated to 0x20000000"; rev --backend-size 1GiB --heap-target 0x20000000
 else

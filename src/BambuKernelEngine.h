@@ -54,6 +54,11 @@ public:
     /// addresses move, never data, and the offset must be a multiple of the cache line size. The
     /// base-address filter above acts on the kernel's own address, before this.
     uint64_t relocFrom = 0, relocSize = 0, relocTo = 0;
+    /// If set, a request outside [validStart, validEnd] (inclusive, in the system's addresses, after
+    /// relocation) stops the simulation with the address and the kernel's arguments, instead of an
+    /// obscure failure in the memory system later. The range the memory actually serves.
+    bool validRange = false;
+    uint64_t validStart = 0, validEnd = ~uint64_t(0);
   };
 
   /// Per-run statistics; the owner registers them (any may be null) and the engine adds one value
@@ -132,6 +137,7 @@ private:
     unsigned offset = 0;
   };
 
+  void checkRange(uint64_t kernelAddr, uint64_t addr, unsigned size, bool write) const;
   void issue(uint64_t addr, unsigned size, bool write, const std::vector<uint8_t> &data,
              const std::shared_ptr<Entry> &entry);
   void writeVal(const std::string &p, uint64_t v);

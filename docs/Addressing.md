@@ -116,6 +116,26 @@ It does not see the argument pointers (the program chooses them), the program's 
 Rev's heap segment, and a model built before `kernel_memory.json` existed gets a notice and no
 check (rebuild it with `build_kernel.sh`). It is a screen for the simple mistakes, not a proof.
 
+**A check at run time.** What the static check cannot see, the kernel checks itself: the three
+kernel components take `validStart` and `validEnd` (inclusive, the addresses the memory actually
+serves, after relocation), and a request outside them stops the simulation with
+
+```
+the kernel read 8 bytes at 0x14598, outside the memory that is served, 0x40000000-0x7fffffff.
+Its arguments: P0=0x14598, P1=0x139e0, ... A pointer that is not in that memory, or a kernel memory (its heap) the system does not provide
+```
+
+(a relocated address also gives the kernel's own address) in place of `response to a request that
+was not sent`, which comes later and names nothing. `bambu_check.valid_range(ctrl_start, ctrl_end,
+backend_size)` computes the range (the controller's, cut at the backend's size) and
+`bambu_rev.add_kernel(..., valid_range=...)` or `host.addParams({"validStart": ..., "validEnd": ...})`
+passes it; `rev_system.py`, `kernel.py`, `kernel_pair.py` and `examples/rev_user/system.py` do.
+`rev_system.py --valid-range FIRST,LAST` overrides it, to try the check (`scripts/relocate_test.sh`).
+It costs a comparison per request and no cycles. It sees a request only when the kernel makes it, so
+a bad pointer is found when the kernel reaches it, not before the run; and a range that is
+configured wrongly in the memory system (a controller that does not cover what the range says)
+is not detected.
+
 **When Rev's own heap or stack grows too large** (from Rev's source; not run):
 
 * The heap is capped at `maxHeapSize` (a quarter of `memSize`, so 256 MiB for 1 GiB) above the
@@ -244,7 +264,8 @@ instances are a host or Vanadis arrangement, and need the verilator-sst fix abov
 
 ## Not checked
 
-* The argument pointers against the memory system: `bambu_check` sees only the kernel's own memory.
+* The argument pointers before the run: `bambu_check` sees only the kernel's own memory; a bad pointer
+  is found by the run-time check when the kernel reaches it.
 * Two kernels at different bases, or relocated, in a Rev or Vanadis system (the two-instance run is
   on the host path), and two different kernels (not two instances of one) in one system.
 * The host path with a base other than 0x40000000: `relocateFrom` follows `baseAddr`, but a kernel
@@ -255,3 +276,15 @@ instances are a host or Vanadis arrangement, and need the verilator-sst fix abov
   holds absolute addresses such as 0x40060c00 and would have to be regenerated from that build.
   With relocation it is not needed: trmm's tables move with the window (checked on Rev).
 * Whether `readSize=1` is right for every kernel, not just gemm.
+
+## ToDo
+
+* **Relocation on Vanadis.** `relocateFrom`/`relocateSize`/`relocateTo` are parameters of
+  `BambuKernelRoCC` too, but were not run there. Behind Vanadis's data TLB the kernel's addresses are
+  the program's virtual addresses, and the kernel's memory must be mapped in the process: the
+  linker script (`sw/link.ld`) reserves 0x40000000 to 0x40061000 and the program touches each page
+  (the OS maps on first touch). A relocated heap would need the same at its new address: a
+  linker-script region or an `mmap` at `relocateTo`, and the page touching, in the program, and
+  `validStart`/`validEnd` in `configs/system.py` (which does not set them). The static
+  `bambu_check` does not apply there (the page table decides what is served, not the controller's
+  range).

@@ -63,6 +63,7 @@ for i, target in enumerate((args.target0, args.target1)):
         "runs": args.runs,
         "relocateTo": target,   # the window is all of the image, from 0x40000000
     })
+    host.addParams(dict(zip(("validStart", "validEnd"), bambu_check.valid_range(MEM_START, MEM_END, BACKEND_SIZE))))
     model = host.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
     model.addParams({"clockPort": "clock", "clockFreq": args.clock, "useVPI": 1})
     iface = host.setSubComponent("memory", "memHierarchy.standardInterface")

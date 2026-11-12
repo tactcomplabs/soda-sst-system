@@ -34,6 +34,7 @@ parser.add_argument("--verbose", type=int, default=0, help="verbosity of the cop
 parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
                     help="move the kernel's own memory (default 0x40000000) to this address at run time")
+parser.add_argument("--valid-range", default="", help="FIRST,LAST: the addresses the kernel may access, in place of the memory's own range (to try the run-time check)")
 parser.add_argument("--backend-size", default="2GiB", help="the memory backend's mem_size")
 parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 args = parser.parse_args(sys.argv[1:])
@@ -76,7 +77,9 @@ cpu_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 cp_if = bambu_rev.add_kernel(cpu, args.device, args.model_dir, kernel_clock=args.kernel_clock,
                              globals_file=args.globals or None, verbose=args.verbose,
                              max_cycles=args.max_cycles, stats=bool(args.stats_file),
-                             heap_target=args.heap_target)
+                             heap_target=args.heap_target,
+                             valid_range=(tuple(int(x, 0) for x in args.valid_range.split(",")) if args.valid_range
+                                          else bambu_check.valid_range(0, MEM_END, BACKEND_SIZE)))
 
 bus = sst.Component("bus", "memHierarchy.Bus")
 bus.addParams({"bus_frequency": args.cpu_clock})

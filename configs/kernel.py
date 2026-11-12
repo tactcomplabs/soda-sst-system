@@ -48,6 +48,9 @@ os.environ["SST_LIB_PATH"] = ":".join(libs)
 
 run = os.path.abspath(args.run_dir)
 
+MEM_START, MEM_END, BACKEND_SIZE = 0x40000000, 0x7FFFFFFF, "1GiB"
+bambu_check.check(args.model_dir, MEM_START, MEM_END, BACKEND_SIZE, heap_target=args.heap_target, host=True)
+
 host = sst.Component("kernel0", "sodakernel.BambuKernelHost")
 if args.stats_file:
     bambu_stats.enable(host)
@@ -61,14 +64,12 @@ host.addParams({
     "runs": args.runs,
     "idealLatency": args.ideal_latency,
 })
+host.addParams(dict(zip(("validStart", "validEnd"), bambu_check.valid_range(MEM_START, MEM_END, BACKEND_SIZE))))
 if args.heap_target is not None:
     host.addParams({"relocateTo": args.heap_target})   # the window is all of the image, from 0x40000000
 model = host.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
 model.addParams({"clockPort": "clock", "clockFreq": args.clock, "useVPI": 1})
 host_mem = host.setSubComponent("memory", "memHierarchy.standardInterface")
-
-MEM_START, MEM_END, BACKEND_SIZE = 0x40000000, 0x7FFFFFFF, "1GiB"
-bambu_check.check(args.model_dir, MEM_START, MEM_END, BACKEND_SIZE, heap_target=args.heap_target, host=True)
 
 mem = sst.Component("memory0", "memHierarchy.MemController")
 mem.addParams({

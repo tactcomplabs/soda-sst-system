@@ -22,6 +22,9 @@
 #   bambu_check.check_instances(model_dir, [t0, t1], ...)    several instances of one kernel in one
 #                        system: each checked as above, and no two overlapping
 #
+# valid_range(ctrl_start, ctrl_end, backend_size) is the same system's served range for the kernel's
+# own check at run time (the argument pointers, which this static check cannot see).
+#
 # Errors stop the run (SystemExit); a warning is printed and the run goes on. A model built before
 # kernel_memory.json existed gets a notice and no check. What it cannot see: the argument pointers
 # (the program chooses them) and the program's own layout. docs/Addressing.md, "Where the heap can go".
@@ -45,6 +48,14 @@ def size(value):
     if not m or m.group(2) not in _UNITS:
         raise ValueError("cannot read the size %r" % (value,))
     return int(m.group(1)) * _UNITS[m.group(2)]
+
+
+def valid_range(ctrl_start, ctrl_end, backend_size):
+    """(first, last) address the memory serves: the controller's range, cut at the backend's size.
+    Give it to the kernel (add_kernel(..., valid_range=...), or validStart/validEnd on a host) and a
+    request outside it, such as a bad argument pointer, stops the run naming the address and the
+    kernel's arguments, in place of "response to a request that was not sent" later."""
+    return ctrl_start, min(ctrl_end, ctrl_start + size(backend_size) - 1)
 
 
 def heap(model_dir):

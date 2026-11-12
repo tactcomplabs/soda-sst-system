@@ -48,7 +48,8 @@ core_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 
 # the kernel, a coprocessor of the core with a memory interface of its own
 kernel_if = bambu_rev.add_kernel(cpu, args.device, args.model_dir, kernel_clock="500MHz",
-                                 globals_file=args.globals or None)
+                                 globals_file=args.globals or None,
+                                 valid_range=bambu_check.valid_range(0, MEM_END, BACKEND_SIZE))
 
 # both interfaces on one bus, in front of one L1: what the core writes is what the kernel reads
 bus = sst.Component("bus", "memHierarchy.Bus")

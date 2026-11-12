@@ -5,6 +5,7 @@
 #include "BambuKernelEngine.h"
 
 #include <algorithm>
+#include <cstdio>
 
 namespace SST::SodaSystem {
 
@@ -87,9 +88,30 @@ void BambuKernelEngine::preload(uint64_t addr, const std::vector<uint8_t> &bytes
   }
 }
 
+void BambuKernelEngine::checkRange(uint64_t kernelAddr, uint64_t addr, unsigned size, bool write) const {
+  if (!cfg.validRange || (addr >= cfg.validStart && size && addr + size - 1 <= cfg.validEnd))
+    return;
+  std::string argList;
+  for (size_t i = 0; i < args.size(); i++) {
+    char b[48];
+    snprintf(b, sizeof b, "%sP%zu=0x%" PRIx64, i ? ", " : "", i, args[i]);
+    argList += b;
+  }
+  char moved[96] = "";
+  if (addr != kernelAddr)
+    snprintf(moved, sizeof moved, " (the kernel's own address 0x%" PRIx64 ", relocated)", kernelAddr);
+  out.fatal(CALL_INFO, -1,
+            "the kernel %s %u bytes at 0x%" PRIx64 "%s, outside the memory that is served, 0x%" PRIx64
+            "-0x%" PRIx64 ". Its arguments: %s. A pointer that is not in that memory, or a kernel memory (its heap) the "
+            "system does not provide: docs/Addressing.md\n",
+            write ? "wrote" : "read", size, addr, moved, cfg.validStart, cfg.validEnd, argList.c_str());
+}
+
 void BambuKernelEngine::issue(uint64_t addr, unsigned size, bool write, const std::vector<uint8_t> &data,
                               const std::shared_ptr<Entry> &entry) {
+  const uint64_t kernelAddr = addr;
   addr = translate(addr);
+  checkRange(kernelAddr, addr, size, write);
   if (ideal()) {
     if (write) {
       for (unsigned i = 0; i < size; i++)

@@ -40,7 +40,7 @@ import bambu_stats  # noqa: E402
 
 
 def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, verbose=0,
-               max_cycles=200000000, queue_size=4, read_size=0, stats=False, heap_target=None):
+               max_cycles=200000000, queue_size=4, read_size=0, stats=False, heap_target=None, valid_range=None):
     """Make the bambu kernel `device` a coprocessor of the RevCPU component `cpu`.
 
     device        the kernel's name, as given to scripts/build_kernel.sh (gemm, atax, ...)
@@ -58,6 +58,10 @@ def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, v
                   rewritten (docs/Addressing.md, "Relocating"). A multiple of 64 from the original base.
                   Needs <model_dir>/kernel_memory.json, which build_kernel.sh writes
 
+    valid_range   (first, last) address the memory serves, from bambu_check.valid_range: a request of the
+                  kernel outside it (a bad argument pointer) stops the run with the address and the
+                  kernel's arguments
+
     Returns the kernel's memory interface subcomponent: connect its "lowlink" to the memory system.
     """
     md = os.path.abspath(model_dir)
@@ -74,6 +78,8 @@ def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, v
     cp.addParams({"verbose": verbose, "clockFreq": kernel_clock, "maxCycles": max_cycles,
                   "queueSize": queue_size, "readSize": read_size})
     cp.addParams(bambu_check.relocation_params(md, heap_target))
+    if valid_range:
+        cp.addParams({"validStart": valid_range[0], "validEnd": valid_range[1]})
     if globals_file:
         cp.addParams({"globalsFile": os.path.abspath(globals_file)})
     model = cp.setSubComponent("model", f"verilatorsst{device}Direct.VerilatorSST{device}Direct")

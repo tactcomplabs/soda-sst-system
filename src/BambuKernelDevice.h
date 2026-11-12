@@ -34,7 +34,8 @@ public:
   using StatReg = std::function<SST::Statistics::Statistic<uint64_t> *(const char *)>;
 
   /// Parameters (all optional): queueSize, resetCycles, readSize, baseAddr, maxCycles,
-  /// idealLatency, relocateFrom (default baseAddr), relocateSize and relocateTo (the kernel's
+  /// idealLatency, validStart and validEnd (the memory the system serves, inclusive: a request outside
+  /// it is a fatal error that names the address and the arguments), relocateFrom (default baseAddr), relocateSize and relocateTo (the kernel's
   /// addresses in that window go to relocateTo and up, see BambuKernelEngine::Config), and globalsFile, the kernel's constants (bambu's testbench image format),
   /// written into the memory behind the interface in init phase 0.
   /// defaultBaseAddr: the base address below which requests are ignored when not given.

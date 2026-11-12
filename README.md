@@ -102,6 +102,6 @@ testbench; gemm also runs on a Vanadis core as its RoCC accelerator. Programs ca
 through a generated C header, in a system the user configures (`examples/rev_user/`). The core
 works while the kernel runs (`scripts/overlap.sh`). Per-run counters are SST statistics.
 
-Several instances of a kernel in one system are possible by relocating each one's memory, but need a fix in verilator-sst's VPI access (docs/Addressing.md, "Relocating"). Not done: two different kernels in one system, kernels beyond
+Several instances of a kernel in one system are possible by relocating each one's memory, but need a fix in verilator-sst's VPI access (docs/Addressing.md, "Relocating"). Not done: relocation on Vanadis (docs/Addressing.md, ToDo), two different kernels in one system, kernels beyond
 PolyBench (ML models), the generic driver and the integration kit on the Vanadis core, more than
 one core. See [docs/DESIGN.md](docs/DESIGN.md) for the results and the open questions.
