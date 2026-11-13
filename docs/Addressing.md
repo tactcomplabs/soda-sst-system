@@ -140,19 +140,30 @@ a bad pointer is found when the kernel reaches it, not before the run; and a ran
 configured wrongly in the memory system (a controller that does not cover what the range says)
 is not detected.
 
-**When Rev's own heap or stack grows too large** (from Rev's source; not run):
+**When Rev's own heap or stack grows too large** (run: `scripts/rev_limits.sh`, `sw/rev/limits.c`, a Rev
+core with no memory system and `memSize` 1 GiB):
 
-* The heap is capped at `maxHeapSize` (a quarter of `memSize`, so 256 MiB for 1 GiB) above the
-  program's static data. `brk` or `malloc` past it stops the simulation with `Out Of Memory ---
-  Attempted to expand heap ... beyond the maxHeapSize`. It cannot reach 0x40000000 and the
-  kernel's memory.
-* The main thread's stack is a 1 MiB segment below the stack top. Rev checks every core access
-  against its memory segments, so a stack that grows below the segment stops with `Segmentation
-  Fault: Virtual address ... was not found in any mem segments`. How a small overrun just below
-  the segment behaves was not checked.
-* The kernel's own accesses are not checked against Rev's segments. A heap inside Rev's range
-  is therefore not noticed by Rev: both sides' accesses are legal and the overlap shows up as
+* **`malloc` does not work at all.** newlib's first `brk(0)` is already fatal (`Out of memory / Unable to
+  expand system break (brk)`): programs use static arrays, as the examples do.
+* **`brk` memory is not mapped.** `rev_brk(end + 16 MiB)` returns, and touching the new memory stops with
+  `Segmentation Fault: Virtual address 0x1012f9f ... was not found in any mem segments`.
+* **`mmap` is the heap, and is capped at `maxHeapSize`** (a quarter of `memSize` by default, 0x10000000 for
+  1 GiB, compared as an address, not a size above the static data): 16 MiB at a time from the end of
+  the static data (0x12FA1 here), then `Out Of Memory --- Attempted to expand heap to 0x10012fa1 which
+  goes beyond the maxHeapSize = 0x10000000`. (The addresses repeat after the first 16 mmaps before it
+  stops; not investigated.) Nothing a program does gets it to 0x40000000, the kernel's memory.
+* **The stack is a 1 MiB segment below the stack top, and a program gets about 1 MiB less 1 KiB of it**:
+  with 1000-byte frames from a main frame at 0x3FFFFAEF the run stopped at 0x3FEFFEE8 (about 1,047,559
+  bytes in) with `Segmentation Fault: Virtual address 0x3feffee8 ... was not found in any mem
+  segments`. A small overrun is not silent: the first access below the segment stops the run; the
+  core's accesses are checked one by one.
+* **The kernel's own accesses are not checked against Rev's segments.** A kernel memory inside Rev's
+  range is therefore not noticed by Rev: both sides' accesses are legal and the overlap shows up as
   wrong data (see the 0x3FFFF000 case below).
+* **The static check reads the program** (`rev_exe` of `bambu_check`): a kernel memory that overlaps
+  the program's own code, data or bss is an error, and one inside the heap segment above it (up to
+  `maxHeapSize`) a warning, checked with `rev_system.py --heap-target 0x12000` (error) and `0x08000000`
+  (warning).
 
 Checked with gemm on `configs/rev_system.py` (memory controller range 0 to 0x7FFFFFFF, backend
 2 GiB, Rev `memSize` 1 GiB) and variations of it. "Passes" is 0 of 1500 results wrong and the
@@ -330,8 +341,8 @@ change to the program's code moved it by 650 cycles, see DESIGN.md.)
   of one) in one system anywhere.
 * Relocation on Vanadis beyond gemm: kernels with constants (trmm, symm) need `KHEAP_SIZE` and a
   program, which does not exist for them on Vanadis. The Vanadis runs used one run and three runs of gemm.
-* Rev's own heap segment against the kernel's memory: `bambu_check` checks the stack and the controller
-  but does not read the program's ELF for Rev (it does for Vanadis).
+* `maxHeapSize` set to something other than the default in a Rev system of your own: `bambu_check`
+  takes `rev_max_heap`, and `rev_system.py` does not set `maxHeapSize`.
 * The host path with a base other than 0x40000000: `relocateFrom` follows `baseAddr`, but a kernel
   built at another `--base-address` was run only on Rev, not through bambu's testbench image.
 * Heaps above 8 GiB, and a core whose own memory is above 2 GiB: the runs were to 0x1FFFFFFFF with

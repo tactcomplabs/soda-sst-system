@@ -14,6 +14,9 @@
 # backend_size           the backend's mem_size ("2GiB" or bytes); its range starts at ctrl_start
 # rev_mem_size           the RevCPU's memSize, if the core is a Rev: the kernel's memory must not be
 #                        in the top of it, where Rev keeps its stack
+# rev_exe, rev_max_heap  the Rev program (its ELF) and the RevCPU's maxHeapSize (default memSize / 4): the
+#                        kernel's memory must not overlap the program's own memory (error), and inside
+#                        Rev's heap segment above it is a warning
 #
 # heap_target            where the kernel's memory is moved to at run time (relocation, see
 #                        relocation_params and docs/Addressing.md); the check is then on the moved range
@@ -91,7 +94,7 @@ def relocation_params(model_dir, heap_target):
     return {"relocateFrom": h[0], "relocateSize": h[1] - h[0], "relocateTo": heap_target}
 
 
-def problems(heap_range, ctrl_start, ctrl_end, backend_size, rev_mem_size=None):
+def problems(heap_range, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, rev_exe=None, rev_max_heap=None):
     """(errors, warnings) for a kernel memory [base, end) in this memory system."""
     base, end = heap_range
     mem = "the kernel's memory 0x%X-0x%X" % (base, end - 1)
@@ -108,18 +111,39 @@ def problems(heap_range, ctrl_start, ctrl_end, backend_size, rev_mem_size=None):
             errors.append("%s overlaps Rev's stack (0x%X-0x%X, the top of memSize 0x%X)"
                           % (mem, stack, rev_mem_size - 1, rev_mem_size))
         else:
-            warnings.append("%s is inside Rev's memSize (0x%X): safe only if the program's heap and "
-                            "stack never reach it; the kernel's address is best at or above memSize"
-                            % (mem, rev_mem_size))
+            program = None
+            if rev_exe:
+                try:
+                    program = load_segments(rev_exe)
+                except (OSError, ValueError) as e:
+                    print("bambu_check: cannot read the program's segments: %s" % e, file=sys.stderr)
+            if program:
+                for lo, hi in program:
+                    if base < hi and lo < end:
+                        errors.append("%s overlaps the program's own memory, 0x%X-0x%X (its code, data and bss)"
+                                      % (mem, lo, hi - 1))
+                static_end = program[-1][1]
+                heap_end = static_end + (rev_max_heap if rev_max_heap is not None else rev_mem_size // 4)
+                if base < heap_end and end > static_end and not errors:
+                    warnings.append("%s is inside Rev's heap segment, 0x%X-0x%X (maxHeapSize above the program's "
+                                    "static data): the program's malloc or brk could be given it" %
+                                    (mem, static_end, heap_end - 1))
+            if not errors and not any("heap segment" in w for w in warnings):
+                warnings.append("%s is inside Rev's memSize (0x%X): safe only if the program's heap and "
+                                "stack never reach it; the kernel's address is best at or above memSize"
+                                % (mem, rev_mem_size))
     return errors, warnings
 
 
-def check(model_dir, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, heap_target=None, host=False):
+def check(model_dir, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, heap_target=None, host=False,
+          rev_exe=None, rev_max_heap=None):
     """Check the kernel's memory against the system; exit with the reasons if it cannot work."""
-    check_instances(model_dir, [heap_target], ctrl_start, ctrl_end, backend_size, rev_mem_size, host)
+    check_instances(model_dir, [heap_target], ctrl_start, ctrl_end, backend_size, rev_mem_size, host,
+                    rev_exe, rev_max_heap)
 
 
-def check_instances(model_dir, targets, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, host=False):
+def check_instances(model_dir, targets, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, host=False,
+                    rev_exe=None, rev_max_heap=None):
     """Check several instances of the kernel in one system: each against the system, and no two
     overlapping. targets are where each instance's memory goes (None: where it was built).
     host: the memory is all of bambu's image (BambuKernelHost), the heap and the argument data
@@ -137,7 +161,7 @@ def check_instances(model_dir, targets, ctrl_start, ctrl_end, backend_size, rev_
     errors, warnings, spans = [], [], []
     for i, t in enumerate(targets):
         label = "instance %d: " % i if len(targets) > 1 else ""
-        e, w = problems(moved(window, t), ctrl_start, ctrl_end, backend_size, rev_mem_size)
+        e, w = problems(moved(window, t), ctrl_start, ctrl_end, backend_size, rev_mem_size, rev_exe, rev_max_heap)
         if t is not None and (t - h[0]) % 64:
             e.append("the relocation offset 0x%X is not a multiple of the cache line size (64)"
                      % ((t - h[0]) % (1 << 64)))

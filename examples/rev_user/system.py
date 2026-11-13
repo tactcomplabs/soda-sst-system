@@ -33,7 +33,7 @@ MEM_SIZE = 1 << 30        # Rev's memSize
 MEM_END = 0x7FFFFFFF      # the memory controller's range is 0 to this
 BACKEND_SIZE = "2GiB"
 # the kernel's own memory must be inside the memory and above Rev's memSize (docs/Addressing.md)
-bambu_check.check(args.model_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=MEM_SIZE)
+bambu_check.check(args.model_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=MEM_SIZE, rev_exe=args.exe)
 
 # the core: memHierarchy for its memory, and a stack that ends below the kernel's own memory
 cpu = sst.Component("cpu", "revcpu.RevCPU")
