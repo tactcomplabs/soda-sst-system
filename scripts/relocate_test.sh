@@ -49,8 +49,8 @@ if command -v riscv64-elf-gcc > /dev/null && [ -f "$HERE/build/elements/libsodak
   vanadis() { (cd "$WORK/relocate" && rm -f stdout-* stderr-* &&
                sst "$HERE/configs/system.py" -- --device gemm --model-dir "$WORK/model" "$@" 2>&1 |
                  grep -E "bambu_check: (the program|link)|FATAL" | cut -c1-230; cat stdout-* 2>/dev/null | grep -E "per run|wrong|PASSED|FAILED") || true; }
-  make -C "$HERE/sw" -B gemm > /dev/null
-  make -C "$HERE/sw" -B gemm KHEAP=0x50000000 OUT=gemm_k50 > /dev/null
+  make -C "$HERE/sw" -B gemm RUNS=3 > /dev/null
+  make -C "$HERE/sw" -B gemm RUNS=3 KHEAP=0x50000000 OUT=gemm_k50 > /dev/null
   echo "== Vanadis, unrelocated"; vanadis --exe "$HERE/sw/gemm"
   echo "== Vanadis, linked at 0x50000000 and relocated there (the same cycles)"; vanadis --exe "$HERE/sw/gemm_k50" --heap-target 0x50000000
   echo "== Vanadis, relocated but not linked there: the static check"; vanadis --exe "$HERE/sw/gemm" --heap-target 0x50000000

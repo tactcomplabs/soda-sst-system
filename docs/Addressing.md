@@ -251,7 +251,10 @@ then give 34,555 reads and 4,536 writes, slightly different cycles (about 454,34
 0x50000000, 433,500 and 432,900 when the second is put right after the first, at the end of
 bambu's image, 0x40062d00, where it also passes: `image_end` is exact). Tried on a scratch copy of
 verilator-sst; the change is not in its repository, and every model has to be rebuilt after it.
-Until then a single instance per process is the supported case, and `scripts/relocate_test.sh`
+Two instances were also run for trmm and symm (which carry constant tables), bicg (two results) and
+syrk, models rebuilt with the fix: each instance gives the request counts of a single run (e.g. trmm
+29,667 reads and 16,844 writes) and passes. Until the fix is in the verilator-sst you use, a single
+instance per process is the supported case, and `scripts/relocate_test.sh`
 fails on the counts, not only on PASSED.
 
 Limits: a kernel that returns a heap pointer to the program would hand it a kernel-space address
@@ -285,10 +288,11 @@ relocated memory has to be mapped in the process, and the program has to say so 
   2 GiB of the previous sections are a Rev arrangement.
 
 Checked on gemm (`scripts/relocate_test.sh`): the program linked at 0x50000000 with the kernel
-relocated there gives the cycles of the unrelocated run (455,300 for one run, 0 of 500 wrong), and so
-does one at 0x68000000 (with the program headers moved to 0x78061000); at 0x70000000 the check stops it,
-and relocated but not linked there, the static check stops it. The runs here are one run of the
-kernel; the multi-run cycles (455,444 / 425,641 / 425,663) were not redone.
+relocated there gives the cycles of the unrelocated run (456,090 / 425,640 / 425,660 for three runs,
+0 of 1500 wrong), and so does one at 0x68000000 (with the program headers moved to 0x78061000); at
+0x70000000 the check stops it, and relocated but not linked there, the static check stops it. (The
+unrelocated first run was 455,444 before `gemm.c` took the range from the linker symbols; the
+change to the program's code moved it by 650 cycles, see DESIGN.md.)
 
 ## What this means for the choice of core
 

@@ -64,7 +64,7 @@ BambuKernelHost: PASSED: 123482 kernel cycles, 34555 reads, 4536 writes ..., 0 o
 == --mem-latency 50ns --runs 3
 BambuKernelHost: kernel cycles per run: 286132 273417 272327
 == core + kernel (Vanadis)
-gemm on the kernel, kernel cycles per run: 455444 425641 425663
+gemm on the kernel, kernel cycles per run: 456090 425640 425660
 PASSED
 == Rev core + kernel
 gemm on the kernel, kernel cycles per run: 353329 349399 348011

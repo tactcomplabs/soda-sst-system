@@ -206,8 +206,11 @@ cannot pass. Kernel cycles per run, gemm:
 | Ideal memory (`--ideal-latency 0`) | 123,482 123,416 123,426 |
 | Standalone host, L1, 50 ns | 286,132 273,417 272,327 273,318 |
 | Rev core | 353,329 349,399 348,011 349,432 |
-| Vanadis core | 455,444 425,641 425,663 |
+| Vanadis core | 456,090 425,640 425,660 |
 
+* The Vanadis first run was 455,444 (then 425,641 and 425,663) before `sw/gemm.c` took the kernel's memory
+  range from the linker symbols `__kheap_start`/`__kheap_end` instead of constants: the program's code
+  changed and the first run moved by 650 cycles (0.14%); relocating the kernel's memory does not change it.
 * The first run is the slowest wherever there is a cache (1% to 7% here: the working set is about
   10 KiB and the L1 holds it, so only the first touches miss).
 * Even with ideal memory the runs differ slightly, and later runs make slightly fewer requests
