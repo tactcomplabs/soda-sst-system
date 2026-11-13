@@ -306,6 +306,32 @@ relocated memory has to be mapped in the process, and the program has to say so 
   not fit: about 0x6FEFEFF0. Targets above 2 GiB (0x80000000) do not exist on Vanadis; the heaps above
   2 GiB of the previous sections are a Rev arrangement.
 
+**Why the limit exists.** It is fixed in the Vanadis OS model's source (SST 16.0 elements,
+`vanadis/os/`), not set by a parameter and not by the core or by this repository's configuration:
+
+* `VirtMemMap`'s allocator of a process's virtual addresses is created as `FreeList(0x1000,
+  0x80000000)` (`include/virtMemMap.cc`): the process has 0x1000 to 0x7FFFFFFF, whatever the
+  program is linked for.
+* `vnodeos.cc` sets the stack top to 0x7FFFFFF0, with a comment that this is the MIPS default from
+  the SYS-V manual, "used for RISCV as well": the layout is that of a 32-bit MIPS user space.
+* The OS maps its devices above it, `/dev/rdmaNic` at 0x80000000 and `/dev/balar` at 0x80100000.
+* The brk heap (`initBrk`) is a fixed 256 MiB region right after the program's highest segment.
+* The only layout setting is the node OS's `program_header_address` (default 0x60000000), which
+  `system.py` sets for you when the kernel's memory is linked high.
+
+What is not the limit: the load/store queue's `address_mask` (the default is 64 bits), the physical
+memory (4 GiB here, `physMemSize`) and the memory controller's range, which are this repository's own
+settings and can be raised. Going higher would mean editing and rebuilding Vanadis (the free list, the
+stack top and the devices), which is why the heaps above 2 GiB are shown on Rev.
+
+If you hit it: linking the kernel's memory too high ends the run before the first instruction with
+`Error: phdr, unable to allocate a block for addr=0x60000000 size=4096` and `Assertion failed: (0),
+function addRegion, file virtMemMap.cc` (the heap region ran into the program headers);
+`bambu_check` reports it before the simulation starts (`system.py` runs it). A program with its kernel
+memory at 0x80000000 or above does not even link here: `relocation truncated to fit:
+R_RISCV_HI20` (with `-mcmodel=medany`, `R_RISCV_PCREL_HI20`), since the program, at 0x10000, cannot
+address a symbol that far up.
+
 Checked on gemm (`scripts/relocate_test.sh`): the program linked at 0x50000000 with the kernel
 relocated there gives the cycles of the unrelocated run (456,090 / 425,640 / 425,660 for three runs,
 0 of 1500 wrong), and so does one at 0x68000000 (with the program headers moved to 0x78061000); at
