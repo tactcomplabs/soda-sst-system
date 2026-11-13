@@ -14,12 +14,12 @@ enum { NI = 20, NJ = 25, NK = 30 };
 
 static float A[NI * NK], B[NK * NJ], C[NI * NJ], R[NI * NJ], alpha, beta;
 static struct kstatus status __attribute__((aligned(16)));
+extern char __kheap_start[], __kheap_end[]; // the kernel's own memory, reserved by link.ld
 
 int main(void) {
-  // the kernel's own heap is in the address space but no page of it has been touched yet
-  volatile char *heap = (volatile char *)0x40000000;
-  for (u64 off = 0; off < 0x61000; off += 4096)
-    heap[off] = 0;
+  // the kernel's own heap is in the address space (link.ld) but no page of it has been touched yet
+  for (volatile char *p = __kheap_start; p < __kheap_end; p += 4096)
+    *p = 0;
 
   alpha = 2.0f;
   beta = 3.0f;

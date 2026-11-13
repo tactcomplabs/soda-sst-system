@@ -259,10 +259,41 @@ Limits: a kernel that returns a heap pointer to the program would hand it a kern
 the window (they cannot today either, the heap is there); Rev takes one coprocessor per core, so two
 instances are a host or Vanadis arrangement, and need the verilator-sst fix above.
 
+### Relocating on Vanadis
+
+Behind Vanadis's data TLB the kernel's requests are the program's virtual addresses, so the
+relocated memory has to be mapped in the process, and the program has to say so when it is linked:
+
+* `sw/link.ld` places the kernel's memory (`.kheap`, NOLOAD) at `KHEAP` (default 0x40000000) for
+  `KHEAP_SIZE` bytes (default 0x61000) and defines `__kheap_start` and `__kheap_end`, which the
+  program touches page by page (the OS maps a page on first touch). `make -C sw KHEAP=0x50000000
+  [KHEAP_SIZE=...] [OUT=gemm_k50]` links it at another address. A kernel with constants (trmm, symm)
+  ends above 0x61000 and needs `KHEAP_SIZE`.
+* `configs/system.py --heap-target 0x50000000` sets `relocateFrom`/`Size`/`To` of the RoCC kernel,
+  and `validStart`/`validEnd` to the core's 32-bit address range.
+* `bambu_check.check_program` reads the program's ELF segments and stops the run, naming the
+  address and the `make` line, if they do not map the kernel's (relocated) memory. Without it the
+  run completes and is wrong: with the program linked at 0x50000000 and the kernel not relocated
+  (its accesses at 0x40000000 unmapped), 486 of 500 results were wrong and nothing said why.
+* **Vanadis's address space is 0x1000 to 0x7FFFFFFF** (2 GiB). The loader puts a 256 MiB brk heap
+  right after the program's highest segment, then the program headers at `program_header_address`
+  (default 0x60000000) and the stack above them. With the kernel's memory above about 0x4FF9F000 the
+  heap region would run into the headers (the loader stops with `unable to allocate a block for
+  addr=0x60000000`), so `system.py` moves `program_header_address` above the heap
+  (`bambu_check.vanadis_phdr_address`) and stops with the highest usable address if even that does
+  not fit: about 0x6FEFEFF0. Targets above 2 GiB (0x80000000) do not exist on Vanadis; the heaps above
+  2 GiB of the previous sections are a Rev arrangement.
+
+Checked on gemm (`scripts/relocate_test.sh`): the program linked at 0x50000000 with the kernel
+relocated there gives the cycles of the unrelocated run (455,300 for one run, 0 of 500 wrong), and so
+does one at 0x68000000 (with the program headers moved to 0x78061000); at 0x70000000 the check stops it,
+and relocated but not linked there, the static check stops it. The runs here are one run of the
+kernel; the multi-run cycles (455,444 / 425,641 / 425,663) were not redone.
+
 ## What this means for the choice of core
 
 * **Vanadis (done).** Virtual addresses through the core's TLB; the heap range has to be mapped.
-  No other address problem was met.
+  Relocation works there with the program linked at the new address (see "Relocating on Vanadis").
 * **Rev (done).** Rev has a segment-checked virtual address space with pages mapped on first
   touch, and passes its virtual addresses straight to memHierarchy. The kernel, with a memory port
   of its own on the core's cache, uses the program's pointers as they are, and its heap at
@@ -296,15 +327,3 @@ instances are a host or Vanadis arrangement, and need the verilator-sst fix abov
   holds absolute addresses such as 0x40060c00 and would have to be regenerated from that build.
   With relocation it is not needed: trmm's tables move with the window (checked on Rev).
 * Whether `readSize=1` is right for every kernel, not just gemm.
-
-## ToDo
-
-* **Relocation on Vanadis.** `relocateFrom`/`relocateSize`/`relocateTo` are parameters of
-  `BambuKernelRoCC` too, but were not run there. Behind Vanadis's data TLB the kernel's addresses are
-  the program's virtual addresses, and the kernel's memory must be mapped in the process: the
-  linker script (`sw/link.ld`) reserves 0x40000000 to 0x40061000 and the program touches each page
-  (the OS maps on first touch). A relocated heap would need the same at its new address: a
-  linker-script region or an `mmap` at `relocateTo`, and the page touching, in the program, and
-  `validStart`/`validEnd` in `configs/system.py` (which does not set them). The static
-  `bambu_check` does not apply there (the page table decides what is served, not the controller's
-  range).

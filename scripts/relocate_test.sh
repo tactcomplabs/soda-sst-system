@@ -8,6 +8,9 @@
 #   3. Rev core, backend of 1 GiB: the kernel's own address (0x40000000) is not backed, so the
 #      unrelocated run is stopped by bambu_check, and the run relocated to 0x20000000 passes
 #   4. two instances of the model at 0x40000000 and 0x50000000 on one L1 and memory (host path)
+#   5. Vanadis: the program linked with the kernel's memory at 0x50000000 (sw/link.ld) and the kernel
+#      relocated there gives the unrelocated cycles; relocated but not linked there, the static check
+#      stops the run
 #
 #   scripts/relocate_test.sh [work_dir]      (default build/gemm)
 #
@@ -38,6 +41,22 @@ if [ -f "$HERE/sw/rev/gemm.exe" ] && [ -f "$HERE/build/elements/libsodarev.dylib
   echo "== Rev, 1 GiB backend, relocated to 0x20000000"; rev --backend-size 1GiB --heap-target 0x20000000
 else
   echo "== Rev: skipped (no sw/rev/gemm.exe or no libsodarev; run scripts/gemm_mini.sh)"
+fi
+
+# 5. Vanadis: the program linked with the kernel's memory at the new address (sw/link.ld) and the kernel
+# relocated there; without the link the static check stops the run
+if command -v riscv64-elf-gcc > /dev/null && [ -f "$HERE/build/elements/libsodakernel.dylib" ]; then
+  vanadis() { (cd "$WORK/relocate" && rm -f stdout-* stderr-* &&
+               sst "$HERE/configs/system.py" -- --device gemm --model-dir "$WORK/model" "$@" 2>&1 |
+                 grep -E "bambu_check: (the program|link)|FATAL" | cut -c1-230; cat stdout-* 2>/dev/null | grep -E "per run|wrong|PASSED|FAILED") || true; }
+  make -C "$HERE/sw" -B gemm > /dev/null
+  make -C "$HERE/sw" -B gemm KHEAP=0x50000000 OUT=gemm_k50 > /dev/null
+  echo "== Vanadis, unrelocated"; vanadis --exe "$HERE/sw/gemm"
+  echo "== Vanadis, linked at 0x50000000 and relocated there (the same cycles)"; vanadis --exe "$HERE/sw/gemm_k50" --heap-target 0x50000000
+  echo "== Vanadis, relocated but not linked there: the static check"; vanadis --exe "$HERE/sw/gemm" --heap-target 0x50000000
+  rm -f "$HERE/sw/gemm_k50"
+else
+  echo "== Vanadis: skipped (no riscv64-elf-gcc or no SST elements)"
 fi
 
 # 3. Two instances of one model only work if the model's VPI accesses go to the right instance (a

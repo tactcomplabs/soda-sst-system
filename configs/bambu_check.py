@@ -158,3 +158,80 @@ def check_instances(model_dir, targets, ctrl_start, ctrl_end, backend_size, rev_
                  "bambu_check: the kernel was synthesised for the address 0x%X (bambu --base-address); "
                  "change the memory system, relocate it (heap_target) or rebuild the kernel "
                  "(docs/Addressing.md)" % h[0])
+
+
+def load_segments(exe):
+    """[(first, end)] of the memory a static ELF64 executable maps (its PT_LOAD segments, memsz > 0),
+    merged where they touch."""
+    import struct
+    with open(exe, "rb") as f:
+        head = f.read(64)
+        if head[:4] != b"\x7fELF" or head[4] != 2:
+            raise ValueError("%s is not an ELF64 file" % exe)
+        endian = "<" if head[5] == 1 else ">"
+        phoff, = struct.unpack_from(endian + "Q", head, 32)
+        phentsize, phnum = struct.unpack_from(endian + "HH", head, 54)
+        segs = []
+        for i in range(phnum):
+            f.seek(phoff + i * phentsize)
+            p_type, _flags, _off, vaddr, _paddr, _filesz, memsz, _align = struct.unpack(endian + "IIQQQQQQ", f.read(56))
+            if p_type == 1 and memsz:
+                segs.append((vaddr, vaddr + memsz))
+    merged = []
+    for lo, hi in sorted(segs):
+        if merged and lo <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], hi))
+        else:
+            merged.append((lo, hi))
+    return merged
+
+
+def check_program(model_dir, exe, heap_target=None):
+    """For a core whose memory is mapped by the program (Vanadis): the program must map the kernel's
+    own memory (where it is, or at heap_target) in its ELF segments, or the kernel's first access is to
+    an unmapped page. Exit with the address and the link flag if it does not (sw/link.ld)."""
+    h = heap(model_dir)
+    if h is None:
+        return
+    base, end = moved(h, heap_target)
+    try:
+        segs = load_segments(exe)
+    except (OSError, ValueError) as e:
+        print("bambu_check: cannot read the program's segments: %s" % e, file=sys.stderr)
+        return
+    if not any(lo <= base and end <= hi for lo, hi in segs):
+        sys.exit("bambu_check: the program %s does not map the kernel's memory 0x%X-0x%X (it maps %s).\n"
+                 "bambu_check: link it with the kernel's memory there: make -C sw KHEAP=0x%X KHEAP_SIZE=0x%X "
+                 "(sw/link.ld); a kernel with constants (trmm, symm) needs more than the default 0x61000"
+                 % (os.path.basename(exe), base, end - 1,
+                    ", ".join("0x%X-0x%X" % (lo, hi - 1) for lo, hi in segs) or "nothing", base, end - base))
+
+
+# Vanadis's virtual address space (vanadis/os/vnodeos.cc, virtMemMap.cc): addresses 0x1000 to
+# 0x7FFFFFFF, the program's segments from where it is linked, its brk heap (a 256 MiB region) right
+# after the highest segment, then the program headers at program_header_address (default 0x60000000)
+# and the stack above them up to 0x7FFFFFF0.
+VANADIS_PHDR = 0x60000000
+VANADIS_BRK_HEAP = 0x10000000
+VANADIS_STACK_TOP = 0x7FFFFFF0
+VANADIS_MIN_STACK = 1 << 20
+
+
+def vanadis_phdr_address(exe):
+    """The program_header_address a Vanadis node OS needs for this executable: the default if the brk
+    heap that follows the highest segment ends below it, otherwise just above that heap. Exit if there
+    is no room left for the stack: the program (the kernel's memory, relocated) is too high for
+    Vanadis's 2 GiB address space."""
+    try:
+        end = load_segments(exe)[-1][1]
+    except (OSError, ValueError, IndexError):
+        return VANADIS_PHDR
+    end = (end + 0xFFF) & ~0xFFF
+    phdr = max(VANADIS_PHDR, end + VANADIS_BRK_HEAP)
+    if phdr + 0x1000 + VANADIS_MIN_STACK > VANADIS_STACK_TOP:
+        sys.exit("bambu_check: the program's highest segment ends at 0x%X; Vanadis puts a 256 MiB heap after it and "
+                 "the program headers and the stack above that (up to 0x%X), which does not fit: link the "
+                 "kernel's memory lower (make -C sw KHEAP=..., at most about 0x%X)"
+                 % (end, VANADIS_STACK_TOP, VANADIS_STACK_TOP - VANADIS_MIN_STACK - 0x1000 - VANADIS_BRK_HEAP))
+    return phdr
+

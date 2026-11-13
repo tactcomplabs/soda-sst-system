@@ -25,6 +25,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--exe", required=True, help="RISC-V (riscv64) static executable to run")
 parser.add_argument("--device", help="kernel device name (gemm): attaches the kernel as a RoCC accelerator")
 parser.add_argument("--model-dir", help="build_kernel.sh work directory of the kernel")
+parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
+                    help="move the kernel's own memory (default 0x40000000) to this address at run time; link the program with make -C sw KHEAP=<address> (docs/Addressing.md)")
 parser.add_argument("--cpu-clock", default="2.3GHz")
 parser.add_argument("--kernel-clock", default="1GHz")
 parser.add_argument("--stop-at", default="0 ns", help="stop the simulation at this time (0 ns: when the program exits)")
@@ -34,12 +36,16 @@ parser.add_argument("--stats-file", default="", help="write the kernel statistic
 args = parser.parse_args(sys.argv[1:])
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_check  # noqa: E402
 import bambu_stats  # noqa: E402
 
 if args.stats_file:
     bambu_stats.output(args.stats_file)
 
 if args.device:
+    # the program must map the kernel's memory, where it is or where relocation puts it (sw/link.ld)
+    if args.model_dir:
+        bambu_check.check_program(args.model_dir, args.exe, args.heap_target)
     libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
     md = os.path.abspath(args.model_dir)
     libs += [os.path.join(md, "build"), os.path.join(md, "build", "verilator-sst-element")]
@@ -57,6 +63,11 @@ osParams = {
     "dbgLevel": args.verbose, "dbgMask": 8, "cores": 1, "hardwareThreadCount": 1,
     "page_size": 4096, "physMemSize": phys_mem, "useMMU": True,
 }
+# the loader puts the program headers (and the stack above them) above the 256 MiB heap that follows
+# the program's highest segment; a program with the kernel's memory linked high needs them moved
+phdr = bambu_check.vanadis_phdr_address(args.exe)
+if phdr != bambu_check.VANADIS_PHDR:
+    osParams["program_header_address"] = phdr
 process = {
     "env_count": 1, "env0": "OMP_NUM_THREADS=1",
     "exe": os.path.abspath(args.exe), "arg0": os.path.basename(args.exe), "argc": 1,
@@ -162,6 +173,9 @@ if args.device:
     if args.stats_file:
         bambu_stats.enable(rocc)
     rocc.addParams({"clockFreq": args.kernel_clock, "maxCycles": args.max_cycles, "max_instructions": 8})
+    # the kernel's requests are virtual addresses, 32 bits as the core's load/store queue masks them
+    rocc.addParams({"validStart": 0, "validEnd": 0xFFFFFFFF})
+    rocc.addParams(bambu_check.relocation_params(args.model_dir, args.heap_target))
     model = rocc.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
     model.addParams({"clockPort": "clock", "clockFreq": args.kernel_clock, "useVPI": 1})
     rocc_if = rocc.setSubComponent("memory_interface", "memHierarchy.standardInterface")
