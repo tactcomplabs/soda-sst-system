@@ -20,7 +20,8 @@ top = os.environ.get("TOP_FNAME", "forward_kernel")
 bambu_dir, out = sys.argv[1], sys.argv[2]
 
 with open(os.path.join(bambu_dir, top + ".v")) as f:
-    start = {m.group(1): int(m.group(2)) for m in re.finditer(r"MEM_var_(\d+)_0\s*=\s*(\d+)", f.read())}
+    # the value is a plain decimal, or sized (64'd...) as bambu writes it since its Verilog writer was fixed
+    start = {m.group(1): int(m.group(2)) for m in re.finditer(r"MEM_var_(\d+)_0\s*=\s*(?:\d+'d)?(\d+)", f.read())}
 
 objects = []
 for dat in sorted(glob.glob(os.path.join(bambu_dir, "HLS_output", "simulation", "mem_*.dat"))):

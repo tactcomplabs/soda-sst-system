@@ -186,11 +186,13 @@ object's address as an unsized decimal, in the declaration (`parameter MEM_var_1
 at the instantiation that overrides it (`.MEM_var_12_0(2147483648)`). An unsized decimal is a signed
 32-bit value, and a parameter without a range takes the type of its override, so 2147483648 is
 negative and is sign-extended to 64 bits where the address is used. Giving both a width
-(`64'd2147483648`) fixes it: `scripts/build_kernel.sh` now does that to the Verilog before the model
-is built (the same cycles for gemm and trmm built at 0x40000000, which are unaffected). The cause is in
-bambu's Verilog writer, `write_module_parametrization_decl` and `write_module_parametrization` in
-`src/design_flows/backend/ToHDL/writer/verilog_writer.cpp`; a sized literal there would fix it for
-everyone, and is not done.
+(`64'd2147483648`) fixes it. The cause was in bambu's Verilog writer
+(`write_module_parametrization_decl` and `write_module_parametrization` in
+`src/design_flows/backend/ToHDL/writer/verilog_writer.cpp`), which now writes the sized form (the
+`spike/devpanda-macos-testbench` branch of the bambu fork; a bambu built before that still writes the
+unsized one). `scripts/build_kernel.sh` also sizes whatever is still unsized in the Verilog before the
+model is built, so Verilog from an older bambu works too, and leaves already sized values alone. The
+same cycles for gemm and trmm built at 0x40000000, which are unaffected.
 
 So there are two ways above 2 GiB, and both pass: a kernel built at a high base (the build script
 as it is now), or the stock kernel relocated there, which needs no rebuild and is the simpler. The
