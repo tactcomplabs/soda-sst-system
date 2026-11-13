@@ -35,6 +35,8 @@ parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cy
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
                     help="move the kernel's own memory (default 0x40000000) to this address at run time")
 parser.add_argument("--valid-range", default="", help="FIRST,LAST: the addresses the kernel may access, in place of the memory's own range (to try the run-time check)")
+parser.add_argument("--mem-end", type=lambda s: int(s, 0), default=0x7FFFFFFF,
+                    help="the memory controller's last address (raise it, and --backend-size, for a kernel memory above 2 GiB)")
 parser.add_argument("--backend-size", default="2GiB", help="the memory backend's mem_size")
 parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 args = parser.parse_args(sys.argv[1:])
@@ -52,7 +54,7 @@ import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
 # The kernel's heap (0x40000000 and up, 388 KiB, unless it was synthesised with another
 # --base-address) must be above Rev's memSize and inside both MEM_END and the backend's mem_size
 # below; docs/Addressing.md, "Where the heap can go".
-MEM_END = 0x7FFFFFFF
+MEM_END = args.mem_end
 mem_size = 1 << 30   # Rev's memory model; its stack ends just below 0x40000000
 BACKEND_SIZE = args.backend_size
 bambu_check.check(args.model_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=mem_size, heap_target=args.heap_target)

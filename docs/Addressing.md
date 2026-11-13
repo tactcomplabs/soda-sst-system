@@ -162,7 +162,9 @@ normal cycle counts:
 | 0x40000000 | Rev `memSize` 2 GiB (the stack moves to 0x7FFFFC00; the heap is now inside Rev's range) | passes (the program never reaches it) |
 | 0x3FFFF000 | stock (overlaps the top of Rev's stack at 0x3FFFFC00) | corrupt cycle counts, then fatal |
 | 0x80000000 | stock (above the controller's range) | fatal |
-| 0x80000000 | controller range to 0xFFFFFFFF, backend 4 GiB | fatal (not understood, see below) |
+| 0x80000000 | controller range to 0xFFFFFFFF, backend 4 GiB, kernel built with `--base-address` by bambu as it is | fatal: the kernel's address is 0xFFFFFFFF80000000 (see "Heaps above 2 GiB") |
+| 0x80000000, 0x100000000 | range to 0x1FFFFFFFF, backend 8 GiB, kernel built at that base and `build_kernel.sh` as it is now | passes (353,329 / 349,399 / 348,011 cycles) |
+| 0x80000000, 0x100000000, 0x1FFF00000 | the same system, the stock model (built at 0x40000000) relocated there | passes (the same cycles) |
 | 0x40000000 | backend `mem_size` 1 GiB | fatal |
 | 0x50000000 | backend `mem_size` 1 GiB or 1280 MiB | fatal |
 | 0x40000000 | backend `mem_size` 256 MiB | fatal (the stack, at 0x3FFFFB00, is above it) |
@@ -175,9 +177,25 @@ controller. To move the heap, change `B` and the memory settings together:
 * above it: raise `addr_range_end` and the backend's `mem_size` past `B + 0x61000`;
 * with a larger Rev `memSize`: keep `B >= memSize`, or know that the program will not reach it.
 
-The 0x80000000 case with a controller and backend that cover it still failed. Not understood: it
-may be an address-width limit somewhere in the memory path (the range, the cache or the interface),
-or in how the kernel's model forms the address. Heaps above 2 GiB are not known to work.
+### Heaps above 2 GiB
+
+A kernel built with `--base-address` of 2 GiB or more (0x80000000) failed even with the memory to
+hold it: its first request was at 0xFFFFFFFF80000000 (and for 0x100000000, at 0xFFFFFFFF00000000).
+The run-time check showed the address; the cause is in the Verilog bambu writes. It gives each
+object's address as an unsized decimal, in the declaration (`parameter MEM_var_12_0=2147483648`) and
+at the instantiation that overrides it (`.MEM_var_12_0(2147483648)`). An unsized decimal is a signed
+32-bit value, and a parameter without a range takes the type of its override, so 2147483648 is
+negative and is sign-extended to 64 bits where the address is used. Giving both a width
+(`64'd2147483648`) fixes it: `scripts/build_kernel.sh` now does that to the Verilog before the model
+is built (the same cycles for gemm and trmm built at 0x40000000, which are unaffected). The cause is in
+bambu's Verilog writer, `write_module_parametrization_decl` and `write_module_parametrization` in
+`src/design_flows/backend/ToHDL/writer/verilog_writer.cpp`; a sized literal there would fix it for
+everyone, and is not done.
+
+So there are two ways above 2 GiB, and both pass: a kernel built at a high base (the build script
+as it is now), or the stock kernel relocated there, which needs no rebuild and is the simpler. The
+memory system must reach it: `rev_system.py --mem-end 0x1FFFFFFFF --backend-size 8GiB` for
+anything up to 8 GiB. Rev's `memSize` is unchanged (1 GiB); the heap is above it.
 
 ## Relocating the kernel's memory
 
@@ -270,8 +288,8 @@ instances are a host or Vanadis arrangement, and need the verilator-sst fix abov
   on the host path), and two different kernels (not two instances of one) in one system.
 * The host path with a base other than 0x40000000: `relocateFrom` follows `baseAddr`, but a kernel
   built at another `--base-address` was run only on Rev, not through bambu's testbench image.
-* Heaps above 2 GiB: tried once and failed (0x80000000, with the controller range and the backend
-  raised to cover it); the cause is not known.
+* Heaps above 8 GiB, and a core whose own memory is above 2 GiB: the runs were to 0x1FFFFFFFF with
+  a 1 GiB Rev `memSize`.
 * A kernel rebuilt at another `--base-address` with constant tables (trmm, symm): the `globalsFile`
   holds absolute addresses such as 0x40060c00 and would have to be regenerated from that build.
   With relocation it is not needed: trmm's tables move with the window (checked on Rev).

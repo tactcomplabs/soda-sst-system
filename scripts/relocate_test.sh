@@ -2,6 +2,7 @@
 # The relocation of a kernel's memory, on gemm (after scripts/gemm_mini.sh has built build/gemm):
 #
 #   1. Rev core: the stock model relocated to 0x50000000 gives the cycles of the unrelocated run
+#   1b. the same relocated above 2 GiB and above 4 GiB
 #   2. Rev core, a served range that leaves out the program's arrays: the kernel's run-time check
 #      stops the run, naming the address and the arguments
 #   3. Rev core, backend of 1 GiB: the kernel's own address (0x40000000) is not backed, so the
@@ -29,6 +30,9 @@ rev() { sst "$HERE/configs/rev_system.py" -- --exe "$HERE/sw/rev/gemm.exe" --dev
 if [ -f "$HERE/sw/rev/gemm.exe" ] && [ -f "$HERE/build/elements/libsodarev.dylib" ]; then
   echo "== Rev, gemm unrelocated"; rev
   echo "== Rev, gemm relocated to 0x50000000 (same cycles)"; rev --heap-target 0x50000000
+  echo "== Rev, relocated above 2 GiB and above 4 GiB (memory to 0x1FFFFFFFF)"
+  rev --mem-end 0x1FFFFFFFF --backend-size 8GiB --heap-target 0x80000000
+  rev --mem-end 0x1FFFFFFFF --backend-size 8GiB --heap-target 0x100000000
   echo "== Rev, a served range that excludes the program's arrays: the run-time check"; rev --valid-range 0x40000000,0x7FFFFFFF
   echo "== Rev, 1 GiB backend: the kernel's own address is not backed"; rev --backend-size 1GiB
   echo "== Rev, 1 GiB backend, relocated to 0x20000000"; rev --backend-size 1GiB --heap-target 0x20000000
