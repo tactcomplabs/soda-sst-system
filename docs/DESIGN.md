@@ -309,7 +309,7 @@ are enabled per component (`component.enableStatistics`).
 3. The same kernel behind the cache hierarchy. Done for one L1 (286,132 cycles with 50 ns DRAM,
    against 2,006,472 on flat memory). Open: compare against bambu's own cycle count (below).
 4. A Vanadis core runs a driver program that sets up the data, starts the kernel and verifies it.
-   Done: `scripts/gemm_mini.sh`, 455,382 kernel cycles and 0 of 500 results wrong; the host's
+   Done: `scripts/gemm_mini.sh`, 456,090 kernel cycles in the first of three runs and 0 of 1500 results wrong; the host's
    reset, argument and start roles are the program's, through RoCC instructions.
    Also done on a Rev core: `scripts/gemm_mini.sh`, 353,329 kernel cycles in the first of three runs.
 5. More kernels (the other 12 PolyBench ones: done, see above), then multiple cores and kernels
@@ -317,6 +317,11 @@ are enabled per component (`component.enableStatistics`).
 6. Using a kernel from your own program (`docs/Integrating.md`), the coprocessor instructions as a
    Rev extension (`docs/Extension.md`), statistics, the core working while the kernel runs, and
    Rev's `RevMemCoProc` base class with an example (`examples/rev_memcoproc`): done.
+7. Where the kernel's memory is, and moving it (`docs/Addressing.md`): the memory the system must
+   provide for it, static and run-time checks, relocation of the kernel's addresses at run time on the
+   host, Rev and Vanadis, heaps above 2 GiB (a sign-extension in bambu's Verilog, fixed), and several
+   instances of one kernel in one system (a fix in verilator-sst's VPI access): done. Open: two
+   different kernels in one system, and the questions in Addressing.md's "Not checked".
 
 ## Open questions
 
