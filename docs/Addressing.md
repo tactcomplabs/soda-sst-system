@@ -74,8 +74,12 @@ does too (`baseAddr`); `BambuKernelRoCC` turns that off.
   8 bytes, on every load, as bambu's testbench does, though the kernel needs 4 for a float. A load
   of the last float of a buffer then touches up to 4 bytes beyond it, harmless on flat memory but
   possibly an unmapped page under an MMU. With `readSize=1` the engine uses the size the kernel
-  reports (8, 32 or 64 bits) and gemm passes. That should probably be the default for core
-  integration.
+  reports (8, 32 or 64 bits) and gemm passes. Run on all 13 PolyBench kernels, on the host and on a Rev
+  core (`configs/kernel.py --read-size 1`, `rev_system.py --read-size 1`, three runs each): every
+  run passes with 0 wrong, the host's request counts are identical to those with the default, its
+  cycles differ by at most 600 (0.3%) in the last run and, on Rev, the first run is 0.0% to 0.6% lower (gemm
+  353,329 to 351,404; threemm 521,020 to 518,203) and a few of the later runs a little higher (bicg
+  83,226 to 83,284). That should probably be the default for core integration; it is not yet.
 * **Alignment (checked).** Addresses may be unaligned. The engine splits requests at cache line
   boundaries, which also keeps them within a page.
 * **Virtual or physical.** The kernel sends whatever address it was given. Behind Vanadis's data
@@ -350,4 +354,5 @@ change to the program's code moved it by 650 cycles, see DESIGN.md.)
 * A kernel rebuilt at another `--base-address` with constant tables (trmm, symm): the `globalsFile`
   holds absolute addresses such as 0x40060c00 and would have to be regenerated from that build.
   With relocation it is not needed: trmm's tables move with the window (checked on Rev).
-* Whether `readSize=1` is right for every kernel, not just gemm.
+* `readSize=1` under a real MMU: all 13 kernels pass with it, but no run had a buffer at the end of
+  a mapped page, where the default's 8-byte read of a 4-byte value would cross into an unmapped one.
