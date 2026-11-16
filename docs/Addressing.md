@@ -52,7 +52,7 @@ intermediate buffer; `libbambu` supplies it):
 * **The base can be changed at synthesis (checked).** `bambu --base-address=<addr>` moves all four
   objects together, keeping their layout: with `--base-address=1342177280` the `MEM_var_*`
   parameters of gemm are 0x50000000, 0x50000400, 0x50000800 and 0x50060800, and the kernel runs on
-  a Rev core with the same results and the same cycles (353,329 / 349,399 / 348,011) as at
+  a Rev core with the same results and the same cycles (351,404 / 347,470 / 346,083) as at
   0x40000000. **Give the address in decimal**: `--base-address=0x50000000` is read as 0, which puts
   the objects at 0, 1024, 2048 and 395264 and turns bambu's null-pointer checks off. Where the
   heap may go in a system is the next section. bambu's own flow (the testbench the host path uses)
@@ -79,7 +79,9 @@ does too (`baseAddr`); `BambuKernelRoCC` turns that off.
   run passes with 0 wrong, the host's request counts are identical to those with the default, its
   cycles differ by at most 600 (0.3%) in the last run and, on Rev, the first run is 0.0% to 0.6% lower (gemm
   353,329 to 351,404; threemm 521,020 to 518,203) and a few of the later runs a little higher (bicg
-  83,226 to 83,284). That should probably be the default for core integration; it is not yet.
+  83,226 to 83,284). It is the default on the core paths (`bambu_rev.add_kernel`, `rev_system.py`, `system.py`); the host
+  (`kernel.py`, `BambuKernelHost`) keeps 0, the width bambu's own testbench reads. The numbers of the Rev
+  and Vanadis runs in these docs are with it.
 * **Alignment (checked).** Addresses may be unaligned. The engine splits requests at cache line
   boundaries, which also keeps them within a page.
 * **Virtual or physical.** The kernel sends whatever address it was given. Behind Vanadis's data
@@ -182,7 +184,7 @@ normal cycle counts:
 | 0x3FFFF000 | stock (overlaps the top of Rev's stack at 0x3FFFFC00) | corrupt cycle counts, then fatal |
 | 0x80000000 | stock (above the controller's range) | fatal |
 | 0x80000000 | controller range to 0xFFFFFFFF, backend 4 GiB, kernel built with `--base-address` by bambu as it is | fatal: the kernel's address is 0xFFFFFFFF80000000 (see "Heaps above 2 GiB") |
-| 0x80000000, 0x100000000 | range to 0x1FFFFFFFF, backend 8 GiB, kernel built at that base and `build_kernel.sh` as it is now | passes (353,329 / 349,399 / 348,011 cycles) |
+| 0x80000000, 0x100000000 | range to 0x1FFFFFFFF, backend 8 GiB, kernel built at that base and `build_kernel.sh` as it is now | passes (351,404 / 347,470 / 346,083 cycles) |
 | 0x80000000, 0x100000000, 0x1FFF00000 | the same system, the stock model (built at 0x40000000) relocated there | passes (the same cycles) |
 | 0x40000000 | backend `mem_size` 1 GiB | fatal |
 | 0x50000000 | backend `mem_size` 1 GiB or 1280 MiB | fatal |
@@ -254,7 +256,7 @@ on the way out. Responses carry no address the kernel uses.
   `bambu_check.check_instances` checks the targets (each against the system, none overlapping).
 
 Checked on gemm (`scripts/relocate_test.sh`): on a Rev core the model moved to 0x50000000 gives the
-cycles of the unmoved run (353,329 / 349,399 / 348,011), and so does trmm with its constant tables.
+cycles of the unmoved run (351,404 / 347,470 / 346,083), and so does trmm with its constant tables.
 With the backend at 1 GiB, where 0x40000000 is not backed, the unmoved kernel is stopped by
 `bambu_check` and the one moved to 0x20000000 passes; on the host path a memory that starts at
 0x50000000 (nothing at 0x40000000) runs the kernel moved there, so no request keeps the old address.
@@ -333,11 +335,11 @@ R_RISCV_HI20` (with `-mcmodel=medany`, `R_RISCV_PCREL_HI20`), since the program,
 address a symbol that far up.
 
 Checked on gemm (`scripts/relocate_test.sh`): the program linked at 0x50000000 with the kernel
-relocated there gives the cycles of the unrelocated run (456,090 / 425,640 / 425,660 for three runs,
+relocated there gives the cycles of the unrelocated run (455,281 / 425,574 / 425,582 for three runs,
 0 of 1500 wrong), and so does one at 0x68000000 (with the program headers moved to 0x78061000); at
 0x70000000 the check stops it, and relocated but not linked there, the static check stops it. (The
-unrelocated first run was 455,444 before `gemm.c` took the range from the linker symbols; the
-change to the program's code moved it by 650 cycles, see DESIGN.md.)
+unrelocated first run was 455,444 before `gemm.c` took the range from the linker symbols, then 456,090,
+and moved again when the kernel's reads became the size it asks for; see DESIGN.md.)
 
 ## What this means for the choice of core
 

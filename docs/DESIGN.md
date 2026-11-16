@@ -109,7 +109,8 @@ What had to be got right:
 ## The Rev core (milestone 4, second core)
 
 gemm also runs as a Rev coprocessor (`BambuKernelRevCoProc`, `configs/rev_system.py`,
-`sw/rev/gemm.c`): 353,329 kernel cycles in the first of three runs and 0 of 500 results wrong, with
+`sw/rev/gemm.c`): 351,404 kernel cycles in the first of three runs and 0 of 500 results wrong (353,329 with the
+reads as wide as the channel, the default then), with
 alpha and beta swapped 495 of 500. The engine is the same one; what changes is the shape around it:
 
 ```text
@@ -130,7 +131,8 @@ kernel (RevCoProc) ──────────── std interface ─┘
   (reading them later gave stale values: all six SETARGs saw the loop's last one) and stall the
   hart (`ExternalStallHart`, applied in `ClockTick`; applied in `IssueInst` the core would decode
   the same instruction again after the release) until it had written the answer. The cycle counts
-  of that version and this one are identical (gemm 353,329 349,399 348,011).
+  of that version and this one are identical (gemm 353,329 349,399 348,011, with the reads as wide as the
+  channel, which was the default then).
 * The answer is taken at execute, so `STATUS` counts a START that has not begun yet (it waits for
   the fence) as running. A device that cannot answer at once would need more from the core.
 * Rev needs the `coproc-ext` branch (it adds Xcoproc, and contains `coproc-init`, which forwards
@@ -205,12 +207,15 @@ cannot pass. Kernel cycles per run, gemm:
 |---|---|
 | Ideal memory (`--ideal-latency 0`) | 123,482 123,416 123,426 |
 | Standalone host, L1, 50 ns | 286,132 273,417 272,327 273,318 |
-| Rev core | 353,329 349,399 348,011 349,432 |
-| Vanadis core | 456,090 425,640 425,660 |
+| Rev core | 351,404 347,470 346,083 347,504 |
+| Vanadis core | 455,281 425,574 425,582 |
 
-* The Vanadis first run was 455,444 (then 425,641 and 425,663) before `sw/gemm.c` took the kernel's memory
-  range from the linker symbols `__kheap_start`/`__kheap_end` instead of constants: the program's code
-  changed and the first run moved by 650 cycles (0.14%); relocating the kernel's memory does not change it.
+* The Rev and Vanadis runs read the size the kernel asks for (`readSize` 1, the default on the core paths;
+  the host's default is still the channel's 8 bytes, as in bambu's testbench). With the width of the
+  channel they were 353,329 349,399 348,011 349,432 on Rev and 456,090 425,640 425,660 on Vanadis. The
+  Vanadis first run was 455,444 before `sw/gemm.c` took the kernel's memory range from the linker symbols
+  `__kheap_start`/`__kheap_end` instead of constants: the program's code changed and the first run moved by
+  650 cycles (0.14%). Relocating the kernel's memory changes none of them.
 * The first run is the slowest wherever there is a cache (1% to 7% here: the working set is about
   10 KiB and the L1 holds it, so only the first touches miss).
 * Even with ideal memory the runs differ slightly, and later runs make slightly fewer requests
@@ -236,16 +241,16 @@ it works, which fails).
 
 | Work | work alone | kernel alone | sum | overlapped |
 |---|---|---|---|---|
-| alu, shorter than the kernel | 240,217 | 703,206 | 943,423 | 699,800 |
-| mem, shorter than the kernel | 286,975 | 706,539 | 993,514 | 717,437 |
-| alu, longer than the kernel | 720,217 | 703,206 | 1,423,423 | 720,494 |
-| mem, longer than the kernel | 946,515 | 706,545 | 1,653,060 | 947,893 |
+| alu, shorter than the kernel | 240,217 | 699,402 | 939,619 | 695,948 |
+| mem, shorter than the kernel | 286,975 | 702,675 | 989,650 | 714,408 |
+| alu, longer than the kernel | 720,217 | 699,402 | 1,419,619 | 720,494 |
+| mem, longer than the kernel | 946,515 | 702,675 | 1,649,190 | 947,684 |
 
 * The work is hidden by the kernel when it is shorter (the kernel was still running when it ended),
   and the kernel is hidden by the work when it is longer; the overlapped time is the longer of the
-  two to within a few cycles. The alu work does not slow the kernel at all (699,800 against 703,206
+  two to within a few cycles. The alu work does not slow the kernel at all (695,948 against 699,402
   alone: the fence at the start of the kernel run is only paid once the work has begun).
-* Sharing the L1 costs about 1.5% when the kernel is the longer (717,437 against 706,539): the
+* Sharing the L1 costs about 1.7% when the kernel is the longer (714,408 against 702,675): the
   work's lines and the kernel's compete for a 16 KiB cache.
 
 ## The other PolyBench kernels
@@ -257,19 +262,19 @@ host + L1: 50 ns memory, one run):
 
 | Kernel | bambu | ideal | host + L1 | Rev core, kernel cycles per run (3 runs) |
 |---|---|---|---|---|
-| atax | 26,929 | 26,927 | 70,627 | 81,487 81,358 81,284 |
-| bicg | 27,166 | 27,164 | 71,012 | 82,939 83,226 84,719 |
-| gemm | 123,484 | 123,482 | 286,132 | 353,329 349,399 348,011 349,432 (hand-written driver, sw/rev/gemm.c) |
-| gemver | 73,612 | 73,610 | 201,499 | 249,904 251,352 249,541 |
-| gesummv | 10,758 | 10,756 | 29,942 | 28,347 28,327 28,307 |
-| mvt | 27,813 | 27,811 | 73,603 | 84,975 85,505 86,241 |
-| twomm | 134,668 | 134,666 | 304,290 | 376,369 376,718 377,662 |
-| threemm | 188,661 | 188,659 | 418,263 | 521,020 520,825 520,797 |
-| syrk | 191,833 | 191,831 | 408,897 | 527,428 527,900 528,413 |
-| syr2k | 367,049 | 367,047 | 753,887 | 975,159 974,916 974,119 |
-| trmm | 149,762 | 149,760 | 339,310 | 427,821 428,192 429,410 |
-| symm | 161,286 | 161,284 | 368,238 | 464,430 463,299 464,113 |
-| doitgen | 99,092 | 99,090 | 232,566 | 289,701 289,777 289,851 |
+| atax | 26,929 | 26,927 | 70,627 | 81,481 81,351 81,277 |
+| bicg | 27,166 | 27,164 | 71,012 | 83,002 83,284 84,769 |
+| gemm | 123,484 | 123,482 | 286,132 | 351,404 347,470 346,083 347,504 (hand-written driver, sw/rev/gemm.c) |
+| gemver | 73,612 | 73,610 | 201,499 | 249,621 250,918 248,974 |
+| gesummv | 10,758 | 10,756 | 29,942 | 28,341 28,320 28,299 |
+| mvt | 27,813 | 27,811 | 73,603 | 84,893 85,421 86,302 |
+| twomm | 134,668 | 134,666 | 304,290 | 374,591 374,868 375,732 |
+| threemm | 188,661 | 188,659 | 418,263 | 518,203 517,935 517,907 |
+| syrk | 191,833 | 191,831 | 408,897 | 526,234 526,709 527,222 |
+| syr2k | 367,049 | 367,047 | 753,887 | 972,849 972,612 971,817 |
+| trmm | 149,762 | 149,760 | 339,310 | 426,056 426,448 427,586 |
+| symm | 161,286 | 161,284 | 368,238 | 462,732 461,602 462,417 |
+| doitgen | 99,092 | 99,090 | 232,566 | 288,130 288,206 288,280 |
 
 * **Ideal memory reproduces bambu's cycle count for every kernel, 2 cycles below it** (the
   reset/start handshake), so the engine's timing is right across 13 different kernels, not just gemm.
@@ -309,9 +314,9 @@ are enabled per component (`component.enableStatistics`).
 3. The same kernel behind the cache hierarchy. Done for one L1 (286,132 cycles with 50 ns DRAM,
    against 2,006,472 on flat memory). Open: compare against bambu's own cycle count (below).
 4. A Vanadis core runs a driver program that sets up the data, starts the kernel and verifies it.
-   Done: `scripts/gemm_mini.sh`, 456,090 kernel cycles in the first of three runs and 0 of 1500 results wrong; the host's
+   Done: `scripts/gemm_mini.sh`, 455,281 kernel cycles in the first of three runs and 0 of 1500 results wrong; the host's
    reset, argument and start roles are the program's, through RoCC instructions.
-   Also done on a Rev core: `scripts/gemm_mini.sh`, 353,329 kernel cycles in the first of three runs.
+   Also done on a Rev core: `scripts/gemm_mini.sh`, 351,404 kernel cycles in the first of three runs.
 5. More kernels (the other 12 PolyBench ones: done, see above), then multiple cores and kernels
    sharing memory (open).
 6. Using a kernel from your own program (`docs/Integrating.md`), the coprocessor instructions as a
@@ -332,7 +337,7 @@ are enabled per component (`component.enableStatistics`).
   123,482 + 36,111 x L for an extra memory latency of L cycles (L = 0, 1, 2, 5, 20 all fit).
   Differences between the setups are therefore memory-system latency: the average extra latency
   per setup is (cycles - 123,482) / 36,111, about 4.5 cycles for the standalone host on an L1,
-  6.4 for Rev, 9.2 for Vanadis and 52 for flat memory at 50 ns. That they differ follows from the
+  6.3 for Rev, 9.2 for Vanadis and 52 for flat memory at 50 ns. That they differ follows from the
   configs (links between the kernel and the L1, clocks of the caches, the TLB wrapper on the
   Vanadis path); it was not measured hop by hop.
 * *Resolved:* the kernel's arguments and their order. bambu orders the parameters by first use;

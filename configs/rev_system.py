@@ -34,7 +34,7 @@ parser.add_argument("--verbose", type=int, default=0, help="verbosity of the cop
 parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
                     help="move the kernel's own memory (default 0x40000000) to this address at run time")
-parser.add_argument("--read-size", type=int, default=0, help="1: the kernel reads the size it asks for, not the channel width (8 bytes)")
+parser.add_argument("--read-size", type=int, default=1, help="1 (default): the kernel reads the size it asks for; 0: the channel width (8 bytes), as bambu's testbench does")
 parser.add_argument("--valid-range", default="", help="FIRST,LAST: the addresses the kernel may access, in place of the memory's own range (to try the run-time check)")
 parser.add_argument("--mem-end", type=lambda s: int(s, 0), default=0x7FFFFFFF,
                     help="the memory controller's last address (raise it, and --backend-size, for a kernel memory above 2 GiB)")

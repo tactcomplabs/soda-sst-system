@@ -27,6 +27,7 @@ parser.add_argument("--device", help="kernel device name (gemm): attaches the ke
 parser.add_argument("--model-dir", help="build_kernel.sh work directory of the kernel")
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
                     help="move the kernel's own memory (default 0x40000000) to this address at run time; link the program with make -C sw KHEAP=<address> (docs/Addressing.md)")
+parser.add_argument("--read-size", type=int, default=1, help="1 (default): the kernel reads the size it asks for; 0: the channel width (8 bytes), as bambu's testbench does")
 parser.add_argument("--cpu-clock", default="2.3GHz")
 parser.add_argument("--kernel-clock", default="1GHz")
 parser.add_argument("--stop-at", default="0 ns", help="stop the simulation at this time (0 ns: when the program exits)")
@@ -172,7 +173,8 @@ if args.device:
     rocc = cpu.setSubComponent("rocc", "sodakernel.BambuKernelRoCC", 0)
     if args.stats_file:
         bambu_stats.enable(rocc)
-    rocc.addParams({"clockFreq": args.kernel_clock, "maxCycles": args.max_cycles, "max_instructions": 8})
+    rocc.addParams({"clockFreq": args.kernel_clock, "maxCycles": args.max_cycles, "max_instructions": 8,
+                    "readSize": args.read_size})
     # the kernel's requests are virtual addresses, 32 bits as the core's load/store queue masks them
     rocc.addParams({"validStart": 0, "validEnd": 0xFFFFFFFF})
     rocc.addParams(bambu_check.relocation_params(args.model_dir, args.heap_target))

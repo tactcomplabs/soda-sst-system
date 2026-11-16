@@ -40,7 +40,7 @@ import bambu_stats  # noqa: E402
 
 
 def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, verbose=0,
-               max_cycles=200000000, queue_size=4, read_size=0, stats=False, heap_target=None, valid_range=None):
+               max_cycles=200000000, queue_size=4, read_size=1, stats=False, heap_target=None, valid_range=None):
     """Make the bambu kernel `device` a coprocessor of the RevCPU component `cpu`.
 
     device        the kernel's name, as given to scripts/build_kernel.sh (gemm, atax, ...)
@@ -50,8 +50,9 @@ def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, v
                   scripts/package_kernel.sh writes it when the kernel needs one
     max_cycles    stop the simulation if a run takes longer
     queue_size    requests a memory channel may have in flight (bambu's QUEUE_SIZE for the kernel)
-    read_size     0: reads are as wide as the channel (as in bambu's testbench); 1: the size the
-                  kernel gives, which keeps a read of the last element from touching the next page
+    read_size     1 (default): reads are the size the kernel asks for, which keeps a read of the last
+                  element of a buffer from touching the next page; 0: as wide as the channel (8 bytes), as
+                  in bambu's testbench
 
     heap_target   move the kernel's own memory (bambu's heap, 0x40000000 by default) to this address
                   at run time, without rebuilding the kernel: its requests in that range are
