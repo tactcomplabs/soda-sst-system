@@ -335,8 +335,9 @@ are enabled per component (`component.enableStatistics`).
 7. Where the kernel's memory is, and moving it (`docs/Addressing.md`): the memory the system must
    provide for it, static and run-time checks, relocation of the kernel's addresses at run time on the
    host, Rev and Vanadis, heaps above 2 GiB (a sign-extension in bambu's Verilog, fixed), and several
-   instances of one kernel in one system (a fix in verilator-sst's VPI access): done. Open: two
-   different kernels in one system, and the questions in Addressing.md's "Not checked".
+   instances of one kernel in one system (a fix in verilator-sst's VPI access), and two different kernels at
+   once on a Vanadis core (`scripts/polybench_vanadis_pair.sh`): done. Open: two different kernels on the
+   host path or a Rev core, and the questions in Addressing.md's "Not checked".
 
 ## Open questions
 

@@ -365,6 +365,16 @@ instances at once, custom-0 and custom-1, on different data, the second moved to
 runs 454,071 and 455,680 cycles against 455,281 alone; 0 of 1500 results wrong each). `scripts/relocate_test.sh`
 runs it, and the case with the same memory for both.
 
+**Two different kernels** run at the same time on one Vanadis core the same way
+(`scripts/polybench_vanadis_pair.sh <A> <B>`, `sw/driver2.c`): A on custom-0 with its memory where it was built, B on
+custom-1 moved to 0x50000000 (`B_TARGET`), the data of each from bambu's testbench (`gen_driver.py` with a name
+prefix, `kernel_data_a.h` and `kernel_data_b.h`), each with its own arena and constants. Six pairs were run and
+every result of both kernels is right: atax + gesummv, trmm + atax and symm + trmm (constants in one and
+in both), bicg + mvt (two results), threemm + syr2k, gemver + doitgen and gemm + twomm. The kernels
+slow each other little: atax alone 128,005 / 83,341 / 83,312 cycles, with gesummv 126,709 / 84,625 / 84,684;
+gesummv alone 36,253 / 31,735 / 31,351, with atax 36,396 / 31,971 / 31,496. Two kernels built for the same
+address (both 0x40000000) with the same target are stopped by `bambu_check.check_disjoint`.
+
 All 13 PolyBench kernels run on Vanadis with a generic driver (`sw/driver.c`, `scripts/polybench_vanadis.sh`,
 DESIGN.md has the cycles), and trmm, symm, bicg and syrk relocated to 0x50000000 (the program linked
 there with `KHEAP` and the size from `scripts/kheap_size.py`) give exactly the cycles of the unrelocated run.
@@ -399,9 +409,9 @@ own kernel memory (`kernel_data.h`, from `gen_driver.py`).
 
 * The argument pointers before the run: `bambu_check` sees only the kernel's own memory; a bad pointer
   is found by the run-time check when the kernel reaches it.
-* Two different kernels (not two instances of one) in one system: a Vanadis core has the units for it
-  (`--kernel` with another device), but no program drives two of them, and Rev takes one coprocessor per
-  core. Two instances of a model: on the host path and on Vanadis (gemm2).
+* Two different kernels in one system on the host path or on a Rev core: `kernel_pair.py` takes one
+  device, and Rev takes one coprocessor per core. On Vanadis they run (above); more than two kernels
+  (the core has four units) were not run.
 * `maxHeapSize` set to something other than the default in a Rev system of your own: `bambu_check`
   takes `rev_max_heap`, and `rev_system.py` does not set `maxHeapSize`.
 * The flow with a base of 4 GiB or more: bambu's own testbench fails there (above), so the kernel was not

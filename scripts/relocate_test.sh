@@ -64,6 +64,10 @@ if command -v riscv64-elf-gcc > /dev/null && [ -f "$HERE/build/elements/libsodak
   echo "== Vanadis, two gemm kernels on custom-0 and custom-1, the second moved to 0x50000000 (gemm2.c, KHEAP1)"
   make -C "$HERE/sw" -B gemm2 RUNS=3 > /dev/null
   vanadis --exe "$HERE/sw/gemm2" --kernel gemm:"$WORK/model":0x50000000
+  if [ -f "$HERE/build/atax/model/build/libverilatorsstataxDirect.dylib" ] && [ -f "$HERE/build/gesummv/model/build/libverilatorsstgesummvDirect.dylib" ]; then
+    echo "== Vanadis, two different kernels (atax, gesummv) at once, the second at 0x50000000 (driver2.c)"
+    RUNS=3 "$HERE/scripts/polybench_vanadis_pair.sh" atax gesummv 2>&1 | grep -E "kernel [AB]|wrong|PASSED|FAILED|FATAL|bambu_check" || true
+  fi
   echo "== Vanadis, two kernels given the same memory: the static check"
   vanadis --exe "$HERE/sw/gemm2" --kernel gemm:"$WORK/model"
   rm -f "$HERE/sw/gemm_k50"
