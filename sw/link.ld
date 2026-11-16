@@ -17,4 +17,11 @@ SECTIONS
   __kheap_start = .;
   .kheap (NOLOAD) : { . += DEFINED(KHEAP_SIZE) ? KHEAP_SIZE : 0x61000; }
   __kheap_end = .;
+
+  /* the memory of a second kernel (the next RoCC unit, configs/system.py --kernel): none unless
+     KHEAP1_SIZE is given; KHEAP1 is where (default 0x50000000). */
+  . = DEFINED(KHEAP1) ? KHEAP1 : 0x50000000;
+  __kheap1_start = .;
+  .kheap1 (NOLOAD) : { . += DEFINED(KHEAP1_SIZE) ? KHEAP1_SIZE : 0; }
+  __kheap1_end = .;
 }

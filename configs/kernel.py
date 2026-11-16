@@ -48,7 +48,13 @@ os.environ["SST_LIB_PATH"] = ":".join(libs)
 
 run = os.path.abspath(args.run_dir)
 
-MEM_START, MEM_END, BACKEND_SIZE = 0x40000000, 0x7FFFFFFF, "1GiB"
+# the memory is the 1 GiB window that holds bambu's image: from where the kernel was built (--base-address,
+# 0x40000000 by default; BAMBU_BASE_ADDRESS in the flow), rounded down to 1 GiB
+heap = bambu_check.heap(args.model_dir)
+KERNEL_BASE = heap[0] if heap else 0x40000000
+MEM_START = KERNEL_BASE & ~0x3FFFFFFF
+MEM_END = MEM_START + (1 << 30) - 1
+BACKEND_SIZE = "1GiB"
 bambu_check.check(args.model_dir, MEM_START, MEM_END, BACKEND_SIZE, heap_target=args.heap_target, host=True)
 
 host = sst.Component("kernel0", "sodakernel.BambuKernelHost")
@@ -63,6 +69,7 @@ host.addParams({
     "maxCycles": args.max_cycles,
     "runs": args.runs,
     "idealLatency": args.ideal_latency,
+    "baseAddr": KERNEL_BASE,
 })
 host.addParams(dict(zip(("validStart", "validEnd"), bambu_check.valid_range(MEM_START, MEM_END, BACKEND_SIZE))))
 if args.heap_target is not None:

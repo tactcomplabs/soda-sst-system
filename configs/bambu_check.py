@@ -259,3 +259,23 @@ def vanadis_phdr_address(exe):
                  % (end, VANADIS_STACK_TOP, VANADIS_STACK_TOP - VANADIS_MIN_STACK - 0x1000 - VANADIS_BRK_HEAP))
     return phdr
 
+
+def check_disjoint(kernels):
+    """Several kernels in one system (one per RoCC unit of a Vanadis core): [(model_dir, heap_target)]. The
+    memory of no two may overlap, each as it will be (moved to its heap_target). Kernels built for the same
+    address (the default 0x40000000) need different targets."""
+    spans = []
+    for i, (model_dir, target) in enumerate(kernels):
+        h = heap(model_dir)
+        if h is not None:
+            spans.append((i, moved(h, target)))
+    errors = []
+    for a in range(len(spans)):
+        for b in range(a + 1, len(spans)):
+            (i, (lo1, hi1)), (j, (lo2, hi2)) = spans[a], spans[b]
+            if lo1 < hi2 and lo2 < hi1:
+                errors.append("kernels %d and %d overlap: 0x%X-0x%X and 0x%X-0x%X (give them different heap targets)"
+                              % (i, j, lo1, hi1 - 1, lo2, hi2 - 1))
+    if errors:
+        sys.exit("bambu_check: " + "\nbambu_check: ".join(errors))
+

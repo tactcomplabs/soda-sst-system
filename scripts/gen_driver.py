@@ -103,6 +103,14 @@ def main():
             rows.append(f"  {{{o}UL,{n}UL,{pos}UL}}")
             pos += n
         f.write("static const unsigned long checked_runs[NRUNS_CHECKED][3] = {\n" + ",\n".join(rows) + "\n};\n")
+        # the kernel's constants, for a core whose program writes them itself (Vanadis: the kernel's addresses are
+        # virtual, so the init phase cannot put them in memory the way it does for a Rev core): offsets from the
+        # lowest address of the kernel's own memory, which is where the program's __kheap_start is
+        kbase = min(a for a, _ in init)
+        f.write(f"#define NGLOBALS {len(glob)}\n")
+        f.write("static const unsigned long globals_runs[%d][3] = {%s}; /* offset in the kernel's memory, length, position in globals_bytes */\n"
+                % (max(len(glob), 1), ",".join(f"{{{a - kbase}UL,{len(d)}UL,{sum(len(x) for _, x in glob[:i])}UL}}" for i, (a, d) in enumerate(glob)) or "{0,0,0}"))
+        f.write(arr("globals_bytes", b"".join(d for _, d in glob)))
         f.write(arr("arena_init", bytes(arena)))
         f.write(arr("expected_bytes", expected_bytes))
     print(f"{out}: {nargs} arguments, arena {size} bytes, {len(runs)} checked runs, {len(expected_bytes)} checked bytes"

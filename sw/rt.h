@@ -39,11 +39,15 @@ static inline void exit_(int code) {
 
 // Every kernel instruction uses rd = x0: Vanadis cannot return a RoCC result in a register that
 // has been renamed (see ../src/BambuKernelRoCC.h).
-#define ROCC(f7, rs1, rs2)                                                                         \
-  __asm__ volatile(".insn r 0x0b, 0, %2, x0, %0, %1"                                               \
+// The unit is the opcode: custom-0 (0x0b) is the first kernel (--device), custom-1 (0x2b) the second
+// (--kernel), then custom-2 (0x5b) and custom-3 (0x7b).
+#define ROCC_UNIT(opcode, f7, rs1, rs2)                                                            \
+  __asm__ volatile(".insn r %3, 0, %2, x0, %0, %1"                                                 \
                    :                                                                               \
-                   : "r"((u64)(rs1)), "r"((u64)(rs2)), "i"(f7)                                     \
+                   : "r"((u64)(rs1)), "r"((u64)(rs2)), "i"(f7), "i"(opcode)                        \
                    : "memory")
+#define ROCC(f7, rs1, rs2) ROCC_UNIT(0x0b, f7, rs1, rs2)
+#define ROCC1(f7, rs1, rs2) ROCC_UNIT(0x2b, f7, rs1, rs2)
 
 enum { K_SETARG = 0, K_START = 1, K_SETSTATUS = 2 };
 

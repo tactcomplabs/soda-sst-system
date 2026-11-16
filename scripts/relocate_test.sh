@@ -8,13 +8,14 @@
 #   3. Rev core, backend of 1 GiB: the kernel's own address (0x40000000) is not backed, so the
 #      unrelocated run is stopped by bambu_check, and the run relocated to 0x20000000 passes
 #   4. two instances of the model at 0x40000000 and 0x50000000 on one L1 and memory (host path)
-#   5. Vanadis: the program linked with the kernel's memory at 0x50000000 (sw/link.ld) and the kernel
+#   5. Rev with a larger memSize and the kernel's memory up to 64 GiB
+#   6. Vanadis: the program linked with the kernel's memory at 0x50000000 (sw/link.ld) and the kernel
 #      relocated there gives the unrelocated cycles; relocated but not linked there, the static check
 #      stops the run
 #
 #   scripts/relocate_test.sh [work_dir]      (default build/gemm)
 #
-# Needs the Rev toolchain and coproc-ext Rev for 1 to 3 (they are skipped without); 4 needs only the
+# Needs the Rev toolchain and coproc-ext Rev for 1 to 3 and 5 (they are skipped without), riscv64-elf-gcc for 6; 4 needs only the
 # kernel's model and bambu's output.
 
 set -e -o pipefail
@@ -36,6 +37,12 @@ if [ -f "$HERE/sw/rev/gemm.exe" ] && [ -f "$HERE/build/elements/libsodarev.dylib
   echo "== Rev, relocated above 2 GiB and above 4 GiB (memory to 0x1FFFFFFFF)"
   rev --mem-end 0x1FFFFFFFF --backend-size 8GiB --heap-target 0x80000000
   rev --mem-end 0x1FFFFFFFF --backend-size 8GiB --heap-target 0x100000000
+  echo "== Rev with memSize 4 GiB (its stack at 0xFFFFFC00), the kernel's memory at 4 GiB"
+  rev --mem-size 0x100000000 --mem-end 0x1FFFFFFFF --backend-size 8GiB --heap-target 0x100000000
+  echo "== Rev, the kernel's memory at 12 GiB (above 8 GiB), memory to 16 GiB"
+  rev --mem-end 0x3FFFFFFFF --backend-size 16GiB --heap-target 0x300000000
+  echo "== Rev with memSize 64 GiB, the kernel's memory at 64 GiB, memory to 128 GiB"
+  rev --mem-size 0x1000000000 --mem-end 0x1FFFFFFFFF --backend-size 128GiB --heap-target 0x1000000000
   echo "== Rev, a served range that excludes the program's arrays: the run-time check"; rev --valid-range 0x40000000,0x7FFFFFFF
   echo "== Rev, 1 GiB backend: the kernel's own address is not backed"; rev --backend-size 1GiB
   echo "== Rev, 1 GiB backend, relocated to 0x20000000"; rev --backend-size 1GiB --heap-target 0x20000000
@@ -48,12 +55,17 @@ fi
 if command -v riscv64-elf-gcc > /dev/null && [ -f "$HERE/build/elements/libsodakernel.dylib" ]; then
   vanadis() { (cd "$WORK/relocate" && rm -f stdout-* stderr-* &&
                sst "$HERE/configs/system.py" -- --device gemm --model-dir "$WORK/model" "$@" 2>&1 |
-                 grep -E "bambu_check: (the program|link)|FATAL" | cut -c1-230; cat stdout-* 2>/dev/null | grep -E "per run|wrong|PASSED|FAILED") || true; }
+                 grep -E "bambu_check: |FATAL" | cut -c1-230; cat stdout-* 2>/dev/null | grep -E "per run|wrong|PASSED|FAILED") || true; }
   make -C "$HERE/sw" -B gemm RUNS=3 > /dev/null
   make -C "$HERE/sw" -B gemm RUNS=3 KHEAP=0x50000000 OUT=gemm_k50 > /dev/null
   echo "== Vanadis, unrelocated"; vanadis --exe "$HERE/sw/gemm"
   echo "== Vanadis, linked at 0x50000000 and relocated there (the same cycles)"; vanadis --exe "$HERE/sw/gemm_k50" --heap-target 0x50000000
   echo "== Vanadis, relocated but not linked there: the static check"; vanadis --exe "$HERE/sw/gemm" --heap-target 0x50000000
+  echo "== Vanadis, two gemm kernels on custom-0 and custom-1, the second moved to 0x50000000 (gemm2.c, KHEAP1)"
+  make -C "$HERE/sw" -B gemm2 RUNS=3 > /dev/null
+  vanadis --exe "$HERE/sw/gemm2" --kernel gemm:"$WORK/model":0x50000000
+  echo "== Vanadis, two kernels given the same memory: the static check"
+  vanadis --exe "$HERE/sw/gemm2" --kernel gemm:"$WORK/model"
   rm -f "$HERE/sw/gemm_k50"
 else
   echo "== Vanadis: skipped (no riscv64-elf-gcc or no SST elements)"

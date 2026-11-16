@@ -218,7 +218,19 @@ same cycles for gemm and trmm built at 0x40000000, which are unaffected.
 So there are two ways above 2 GiB, and both pass: a kernel built at a high base (the build script
 as it is now), or the stock kernel relocated there, which needs no rebuild and is the simpler. The
 memory system must reach it: `rev_system.py --mem-end 0x1FFFFFFFF --backend-size 8GiB` for
-anything up to 8 GiB. Rev's `memSize` is unchanged (1 GiB); the heap is above it.
+anything up to 8 GiB. Rev's `memSize` is 1 GiB unless `rev_system.py --mem-size` says otherwise; the heap is
+above it. Larger systems were run too (gemm, 351,404 / 347,470 / 346,083 each time): `memSize` 4 GiB with the
+kernel's memory at 4 GiB (Rev's stack then at 0xFFFFFC00); `memSize` 1 GiB with the kernel's memory at
+12 GiB and a 16 GiB backend; `memSize` and the kernel's memory at 64 GiB with a 128 GiB backend
+(`scripts/relocate_test.sh`).
+
+**The flow at another base.** `BAMBU_BASE_ADDRESS` (decimal or 0x..., in soda-benchmarks'
+`c_to_verilog_devpanda_tb.sh`, which converts it: bambu reads 0x... as 0) makes the whole flow, bambu's
+own simulation included, use another base, and `kernel.py` takes the base and its 1 GiB memory window from
+`kernel_memory.json`. gemm through `scripts/polybench_host.sh` at 0x80000000 and at 0x50000000 passes with
+the testbench's 123,484 cycles, the ideal memory's 123,482 and the L1's 272,327 (third run), the same as at
+the default. At 0x100000000 (4 GiB) bambu's own testbench reports a failure after 123,484 cycles, so the flow
+stops there: the kernel built at that base runs on Rev (above), so the limit is in bambu's simulation.
 
 ## Relocating the kernel's memory
 
@@ -341,6 +353,25 @@ relocated there gives the cycles of the unrelocated run (455,281 / 425,574 / 425
 unrelocated first run was 455,444 before `gemm.c` took the range from the linker symbols, then 456,090,
 and moved again when the kernel's reads became the size it asks for; see DESIGN.md.)
 
+### Several kernels on a Vanadis core, and the generic driver
+
+A Vanadis core has four RoCC units, one per custom opcode (custom-0 to custom-3), unlike Rev's single
+coprocessor. `configs/system.py` attaches `--device`/`--model-dir` to custom-0 and each `--kernel
+DEVICE:MODEL_DIR[:HEAP_TARGET]` to the next unit (up to four), each with its own memory interface on the
+core's bus; `bambu_check.check_disjoint` stops a configuration whose kernels' memory overlaps (two kernels
+built for 0x40000000 need different targets), and `check_program` checks that the program maps each.
+`sw/link.ld` has a second reserved region for it (`KHEAP1`, `KHEAP1_SIZE`) and `sw/gemm2.c` runs two gemm
+instances at once, custom-0 and custom-1, on different data, the second moved to 0x50000000: both pass (first
+runs 454,071 and 455,680 cycles against 455,281 alone; 0 of 1500 results wrong each). `scripts/relocate_test.sh`
+runs it, and the case with the same memory for both.
+
+All 13 PolyBench kernels run on Vanadis with a generic driver (`sw/driver.c`, `scripts/polybench_vanadis.sh`,
+DESIGN.md has the cycles), and trmm, symm, bicg and syrk relocated to 0x50000000 (the program linked
+there with `KHEAP` and the size from `scripts/kheap_size.py`) give exactly the cycles of the unrelocated run.
+Constants (trmm, symm) cannot go through `globalsFile` on Vanadis: it writes physical memory at the
+kernel's addresses, which here are virtual (6,888 of 19,212 bytes wrong), so the program writes them into its
+own kernel memory (`kernel_data.h`, from `gen_driver.py`).
+
 ## What this means for the choice of core
 
 * **Vanadis (done).** Virtual addresses through the core's TLB; the heap range has to be mapped.
@@ -368,19 +399,18 @@ and moved again when the kernel's reads became the size it asks for; see DESIGN.
 
 * The argument pointers before the run: `bambu_check` sees only the kernel's own memory; a bad pointer
   is found by the run-time check when the kernel reaches it.
-* Two instances of a kernel in a Rev or Vanadis system (each core takes one coprocessor or one RoCC
-  kernel; the two-instance runs are on the host path), and two different kernels (not two instances
-  of one) in one system anywhere.
-* Relocation on Vanadis beyond gemm: kernels with constants (trmm, symm) need `KHEAP_SIZE` and a
-  program, which does not exist for them on Vanadis. The Vanadis runs used one run and three runs of gemm.
+* Two different kernels (not two instances of one) in one system: a Vanadis core has the units for it
+  (`--kernel` with another device), but no program drives two of them, and Rev takes one coprocessor per
+  core. Two instances of a model: on the host path and on Vanadis (gemm2).
 * `maxHeapSize` set to something other than the default in a Rev system of your own: `bambu_check`
   takes `rev_max_heap`, and `rev_system.py` does not set `maxHeapSize`.
-* The host path with a base other than 0x40000000: `relocateFrom` follows `baseAddr`, but a kernel
-  built at another `--base-address` was run only on Rev, not through bambu's testbench image.
-* Heaps above 8 GiB, and a core whose own memory is above 2 GiB: the runs were to 0x1FFFFFFFF with
-  a 1 GiB Rev `memSize`.
-* A kernel rebuilt at another `--base-address` with constant tables (trmm, symm): the `globalsFile`
-  holds absolute addresses such as 0x40060c00 and would have to be regenerated from that build.
-  With relocation it is not needed: trmm's tables move with the window (checked on Rev).
+* The flow with a base of 4 GiB or more: bambu's own testbench fails there (above), so the kernel was not
+  run through bambu's image at that base; Rev runs of a kernel built there pass.
+* Memory above 128 GiB, and the kernel's memory above 2 GiB on Vanadis, which does not exist there (its
+  address space is 2 GiB).
+* A kernel rebuilt at another `--base-address` with constant tables (trmm, symm) on a Rev core: the
+  `globalsFile` holds absolute addresses such as 0x40060c00 and would have to be regenerated from that
+  build. With relocation it is not needed: trmm's tables move with the window (checked on Rev and on the
+  host path).
 * `readSize=1` under a real MMU: all 13 kernels pass with it, but no run had a buffer at the end of
   a mapped page, where the default's 8-byte read of a 4-byte value would cross into an unmapped one.

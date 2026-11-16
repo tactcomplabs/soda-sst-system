@@ -256,28 +256,38 @@ it works, which fails).
 ## The other PolyBench kernels
 
 All 13 PolyBench kernels of `sb_cli` (MINI, float32) run through `scripts/polybench_host.sh <kernel>`
-(PyTorch to Verilog to the stand-alone host) and on a Rev core through `scripts/polybench_rev.sh
-<kernel>`, and every one passes. Kernel cycles (bambu: its own testbench; ideal: `--ideal-latency 0`;
-host + L1: 50 ns memory, one run):
+(PyTorch to Verilog to the stand-alone host), on a Rev core through `scripts/polybench_rev.sh
+<kernel>` and on a Vanadis core through `scripts/polybench_vanadis.sh <kernel>`, and every one passes.
+Kernel cycles (bambu: its own testbench; ideal: `--ideal-latency 0`; host + L1: 50 ns memory, one run;
+Rev and Vanadis: three runs, `readSize` 1):
 
-| Kernel | bambu | ideal | host + L1 | Rev core, kernel cycles per run (3 runs) |
-|---|---|---|---|---|
-| atax | 26,929 | 26,927 | 70,627 | 81,481 81,351 81,277 |
-| bicg | 27,166 | 27,164 | 71,012 | 83,002 83,284 84,769 |
-| gemm | 123,484 | 123,482 | 286,132 | 351,404 347,470 346,083 347,504 (hand-written driver, sw/rev/gemm.c) |
-| gemver | 73,612 | 73,610 | 201,499 | 249,621 250,918 248,974 |
-| gesummv | 10,758 | 10,756 | 29,942 | 28,341 28,320 28,299 |
-| mvt | 27,813 | 27,811 | 73,603 | 84,893 85,421 86,302 |
-| twomm | 134,668 | 134,666 | 304,290 | 374,591 374,868 375,732 |
-| threemm | 188,661 | 188,659 | 418,263 | 518,203 517,935 517,907 |
-| syrk | 191,833 | 191,831 | 408,897 | 526,234 526,709 527,222 |
-| syr2k | 367,049 | 367,047 | 753,887 | 972,849 972,612 971,817 |
-| trmm | 149,762 | 149,760 | 339,310 | 426,056 426,448 427,586 |
-| symm | 161,286 | 161,284 | 368,238 | 462,732 461,602 462,417 |
-| doitgen | 99,092 | 99,090 | 232,566 | 288,130 288,206 288,280 |
+| Kernel | bambu | ideal | host + L1 | Rev core, kernel cycles per run | Vanadis core, kernel cycles per run |
+|---|---|---|---|---|---|
+| atax | 26,929 | 26,927 | 70,627 | 81,481 81,351 81,277 | 128,005 83,341 83,312 |
+| bicg | 27,166 | 27,164 | 71,012 | 83,002 83,284 84,769 | 127,756 124,133 123,875 |
+| gemm | 123,484 | 123,482 | 286,132 | 351,404 347,470 346,083 347,504 (hand-written driver, sw/rev/gemm.c) | 455,281 425,574 425,582 (hand-written, sw/gemm.c) |
+| gemver | 73,612 | 73,610 | 201,499 | 249,621 250,918 248,974 | 362,853 279,390 280,203 |
+| gesummv | 10,758 | 10,756 | 29,942 | 28,341 28,320 28,299 | 36,253 31,735 31,351 |
+| mvt | 27,813 | 27,811 | 73,603 | 84,893 85,421 86,302 | 131,757 126,550 126,619 |
+| twomm | 134,668 | 134,666 | 304,290 | 374,591 374,868 375,732 | 480,997 462,872 452,333 |
+| threemm | 188,661 | 188,659 | 418,263 | 518,203 517,935 517,907 | 648,759 628,205 627,739 |
+| syrk | 191,833 | 191,831 | 408,897 | 526,234 526,709 527,222 | 662,540 598,003 597,603 |
+| syr2k | 367,049 | 367,047 | 753,887 | 972,849 972,612 971,817 | 1,165,811 1,102,530 1,102,203 |
+| trmm | 149,762 | 149,760 | 339,310 | 426,056 426,448 427,586 | 540,218 523,138 512,166 |
+| symm | 161,286 | 161,284 | 368,238 | 462,732 461,602 462,417 | 594,759 549,146 549,888 |
+| doitgen | 99,092 | 99,090 | 232,566 | 288,130 288,206 288,280 | 364,315 362,170 362,215 |
 
 * **Ideal memory reproduces bambu's cycle count for every kernel, 2 cycles below it** (the
   reset/start handshake), so the engine's timing is right across 13 different kernels, not just gemm.
+* **The Vanadis core runs them with the same generic program** (`sw/driver.c`, on the RoCC instructions of
+  `sw/rt.h`; `scripts/polybench_vanadis.sh`): the program reserves the kernel's memory
+  (`KHEAP_SIZE` from `kernel_memory.json`, `scripts/kheap_size.py`) and touches each page. The first run
+  is much slower than the others (atax 128,005 against 83,341): the OS maps a page on its first touch
+  (about 9 us each) and the TLB is cold, which the Rev core, with no MMU, does not have.
+* **Constants on Vanadis are written by the program.** For trmm and symm `globalsFile` does not work:
+  the init phase writes the memory behind the cache untimed, at the kernel's addresses, which are virtual
+  on Vanadis and map to other physical pages (6,888 of 19,212 bytes wrong). `gen_driver.py` therefore also
+  puts the constants in `kernel_data.h` and `sw/driver.c` writes them into the kernel's memory itself.
 * **No program per kernel.** `scripts/gen_driver.py` turns bambu's testbench image (the arguments'
   memory and the bytes bambu's native run left) into `kernel_data.h`; `sw/rev/driver.c` copies the
   initial memory into an array, passes the kernel pointers into it (keeping the alignment bambu's
