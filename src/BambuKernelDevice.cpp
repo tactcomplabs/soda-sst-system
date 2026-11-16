@@ -19,6 +19,15 @@ BambuKernelDevice::BambuKernelDevice(SST::Output &out, const SST::Params &params
   cfg.baseAddr = params.find<uint64_t>("baseAddr", defaultBaseAddr);
   cfg.maxCycles = params.find<uint64_t>("maxCycles", 200000000);
   cfg.idealLatency = params.find<int>("idealLatency", -1);
+  cfg.relocSize = params.find<uint64_t>("relocateSize", 0);
+  cfg.relocFrom = params.find<uint64_t>("relocateFrom", cfg.baseAddr);
+  cfg.relocTo = params.find<uint64_t>("relocateTo", cfg.relocFrom);
+  relocateTo = params.contains("relocateTo");
+  if (params.contains("validStart") || params.contains("validEnd")) {
+    cfg.validRange = true;
+    cfg.validStart = params.find<uint64_t>("validStart", 0);
+    cfg.validEnd = params.find<uint64_t>("validEnd", ~uint64_t(0));
+  }
 
   eng = std::make_unique<BambuKernelEngine>(out, model, memory, cfg);
   eng->setStats(BambuKernelEngine::makeStats(stat));
@@ -46,12 +55,8 @@ void BambuKernelDevice::init(unsigned int phase) {
   // the constants go straight into the memory behind the cache, as the standalone host loads its
   // image: the core cannot write to the kernel's own region
   if (phase == 0)
-    for (const auto &r : globals) {
-      if (eng->ideal())
-        eng->loadIdeal(r.addr, r.bytes);
-      else
-        memory->sendUntimedData(new StdMem::Write(r.addr, r.bytes.size(), r.bytes));
-    }
+    for (const auto &r : globals)
+      eng->preload(r.addr, r.bytes);
 }
 
 void BambuKernelDevice::setup() {

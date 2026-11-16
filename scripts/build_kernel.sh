@@ -25,6 +25,16 @@ TOP="${TOP_FNAME:-forward_kernel}"
 mkdir -p "$OUT/verilog"
 cat "$BAMBU_DIR/panda_libtech.v" "$BAMBU_DIR/$TOP.v" > "$OUT/verilog/kernel_top.sv"
 
+# bambu before the fix in its Verilog writer (spike/devpanda-macos-testbench) wrote the address of each
+# object it allocates outside the top module as an unsized decimal: `parameter MEM_var_12_0=2147483648`
+# and, where the module is instantiated, `.MEM_var_12_0(2147483648)`. An unsized decimal is a signed
+# 32-bit value, and a parameter without a range takes the type of its override, so an address of 2 GiB
+# or more is sign-extended when it is used: 0x80000000 becomes 0xFFFFFFFF80000000. A sized literal keeps
+# it as it is (docs/Addressing.md, heaps above 2 GiB). Verilog from a fixed bambu is left as it is.
+sed -E "s/(MEM_var_[0-9]+_0)=([0-9]+)([,; ]|$)/\1=64'd\2\3/g; s/(\.MEM_var_[0-9]+_0)\(([0-9]+)\)/\1(64'd\2)/g" \
+  "$OUT/verilog/kernel_top.sv" > "$OUT/verilog/kernel_top.sv.tmp"
+mv "$OUT/verilog/kernel_top.sv.tmp" "$OUT/verilog/kernel_top.sv"
+
 cmake -S "$VERILATOR_SST_SRC" -B "$OUT/build" \
   -DENABLE_CUSTOM_MODULE=ON -DDISABLE_TESTING=ON \
   -DVERILOG_SOURCE_DIR="$OUT/verilog" \
@@ -36,4 +46,6 @@ cmake -S "$VERILATOR_SST_SRC" -B "$OUT/build" \
   -DCLOCK_PORT_NAME=clock \
   > "$OUT/cmake-config.log" 2>&1
 cmake --build "$OUT/build" -j "$(sysctl -n hw.ncpu 2>/dev/null || nproc)" > "$OUT/build.log" 2>&1
+# the kernel's own memory (where it allocates its heap), for the checks in configs/bambu_check.py
+"$(dirname "$0")/kernel_memory.py" "$BAMBU_DIR" "$OUT/kernel_memory.json"
 echo "built: $(find "$OUT/build" -name "libverilatorsst${NAME}Direct*" | head -1)"

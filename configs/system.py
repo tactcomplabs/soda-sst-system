@@ -25,6 +25,11 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--exe", required=True, help="RISC-V (riscv64) static executable to run")
 parser.add_argument("--device", help="kernel device name (gemm): attaches the kernel as a RoCC accelerator")
 parser.add_argument("--model-dir", help="build_kernel.sh work directory of the kernel")
+parser.add_argument("--kernel", action="append", default=[],
+                    help="another kernel, DEVICE:MODEL_DIR[:HEAP_TARGET], on the next RoCC unit (custom-1, then custom-2, custom-3; up to 3)")
+parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
+                    help="move the kernel's own memory (default 0x40000000) to this address at run time; link the program with make -C sw KHEAP=<address> (docs/Addressing.md)")
+parser.add_argument("--read-size", type=int, default=1, help="1 (default): the kernel reads the size it asks for; 0: the channel width (8 bytes), as bambu's testbench does")
 parser.add_argument("--cpu-clock", default="2.3GHz")
 parser.add_argument("--kernel-clock", default="1GHz")
 parser.add_argument("--stop-at", default="0 ns", help="stop the simulation at this time (0 ns: when the program exits)")
@@ -34,15 +39,32 @@ parser.add_argument("--stats-file", default="", help="write the kernel statistic
 args = parser.parse_args(sys.argv[1:])
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_check  # noqa: E402
 import bambu_stats  # noqa: E402
 
 if args.stats_file:
     bambu_stats.output(args.stats_file)
 
+# the kernels: --device is the first (custom-0), each --kernel the next (custom-1, ...)
+kernels = []
 if args.device:
-    libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
-    md = os.path.abspath(args.model_dir)
-    libs += [os.path.join(md, "build"), os.path.join(md, "build", "verilator-sst-element")]
+    kernels.append({"device": args.device, "model_dir": args.model_dir, "heap_target": args.heap_target})
+for spec in args.kernel:
+    f = spec.split(":")
+    kernels.append({"device": f[0], "model_dir": f[1], "heap_target": int(f[2], 0) if len(f) > 2 and f[2] else None})
+if len(kernels) > 4:
+    sys.exit("a Vanadis core has four RoCC units (custom-0 to custom-3): at most four kernels")
+for k in kernels:
+    if not k["model_dir"]:
+        sys.exit("--model-dir is needed with --device (and DEVICE:MODEL_DIR with --kernel)")
+    # the program must map the kernel's memory, where it is or where relocation puts it (sw/link.ld)
+    bambu_check.check_program(k["model_dir"], args.exe, k["heap_target"])
+bambu_check.check_disjoint([(k["model_dir"], k["heap_target"]) for k in kernels])
+libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
+for k in kernels:
+    md = os.path.abspath(k["model_dir"])
+    libs += [p for p in (os.path.join(md, "build"), os.path.join(md, "build", "verilator-sst-element")) if p not in libs]
+if kernels:
     os.environ["SST_LIB_PATH"] = ":".join(libs)
 
 cpu_clock = args.cpu_clock
@@ -57,6 +79,11 @@ osParams = {
     "dbgLevel": args.verbose, "dbgMask": 8, "cores": 1, "hardwareThreadCount": 1,
     "page_size": 4096, "physMemSize": phys_mem, "useMMU": True,
 }
+# the loader puts the program headers (and the stack above them) above the 256 MiB heap that follows
+# the program's highest segment; a program with the kernel's memory linked high needs them moved
+phdr = bambu_check.vanadis_phdr_address(args.exe)
+if phdr != bambu_check.VANADIS_PHDR:
+    osParams["program_header_address"] = phdr
 process = {
     "env_count": 1, "env0": "OMP_NUM_THREADS=1",
     "exe": os.path.abspath(args.exe), "arg0": os.path.basename(args.exe), "argc": 1,
@@ -156,15 +183,21 @@ l2_high = l2_c.setSubComponent("highlink", "memHierarchy.MemLink")
 l2_low = l2_c.setSubComponent("lowlink", "memHierarchy.MemNIC")
 l2_low.addParams({"group": 1, "network_bw": "25GB/s"})
 
-# the kernel
-if args.device:
-    rocc = cpu.setSubComponent("rocc", "sodakernel.BambuKernelRoCC", 0)
+# the kernels, one RoCC unit each
+rocc_ifs = []
+for n, k in enumerate(kernels):
+    rocc = cpu.setSubComponent("rocc", "sodakernel.BambuKernelRoCC", n)
     if args.stats_file:
         bambu_stats.enable(rocc)
-    rocc.addParams({"clockFreq": args.kernel_clock, "maxCycles": args.max_cycles, "max_instructions": 8})
-    model = rocc.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
+    rocc.addParams({"clockFreq": args.kernel_clock, "maxCycles": args.max_cycles, "max_instructions": 8,
+                    "readSize": args.read_size})
+    # the kernel's requests are virtual addresses, 32 bits as the core's load/store queue masks them
+    rocc.addParams({"validStart": 0, "validEnd": 0xFFFFFFFF})
+    rocc.addParams(bambu_check.relocation_params(k["model_dir"], k["heap_target"]))
+    d = k["device"]
+    model = rocc.setSubComponent("model", f"verilatorsst{d}Direct.VerilatorSST{d}Direct")
     model.addParams({"clockPort": "clock", "clockFreq": args.kernel_clock, "useVPI": 1})
-    rocc_if = rocc.setSubComponent("memory_interface", "memHierarchy.standardInterface")
+    rocc_ifs.append(rocc.setSubComponent("memory_interface", "memHierarchy.standardInterface"))
 
 def link(name, a, b, lat="1ns"):
     l = sst.Link(name)
@@ -172,8 +205,8 @@ def link(name, a, b, lat="1ns"):
     l.setNoCut()
 
 link("cpu_dbus", (dcache_if, "lowlink"), (proc_bus, "highlink0"))
-if args.device:
-    link("rocc_dbus", (rocc_if, "lowlink"), (proc_bus, "highlink1"))
+for n, rocc_if in enumerate(rocc_ifs):
+    link("rocc%d_dbus" % n if n else "rocc_dbus", (rocc_if, "lowlink"), (proc_bus, "highlink%d" % (n + 1)))
 link("bus_dtlb", (proc_bus, "lowlink0"), (dtlb_w, "highlink"))
 link("dtlb_l1d", (dtlb_w, "lowlink"), (l1d_high, "port"))
 link("cpu_itlb", (icache_if, "lowlink"), (itlb_w, "highlink"))

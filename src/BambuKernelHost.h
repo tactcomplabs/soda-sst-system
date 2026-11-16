@@ -49,6 +49,11 @@ public:
     {"readSize",     "Read size: 0 always the channel width (as the testbench), 1 the size the kernel gives", "0"},
     {"baseAddr",     "Requests below this address are ignored, as in bambu's testbench", "0x40000000"},
     {"maxCycles",    "Give up after this many kernel cycles",                       "200000000"},
+    {"relocateFrom", "Start of the window of the kernel's own addresses that is moved (relocation), default baseAddr", "baseAddr"},
+    {"relocateSize", "Size of that window; 0 is no relocation. The host defaults it to all of bambu's image when relocateTo is given", "0"},
+    {"relocateTo",   "Where the window lands in the system; its offset from relocateFrom must be a multiple of the cache line size", "relocateFrom"},
+    {"validStart",   "If set (with or without validEnd): the first address the memory serves; a request outside [validStart, validEnd] stops the simulation with the address and the kernel's arguments", "unset"},
+    {"validEnd",     "The last address the memory serves (inclusive)", "unset"},
     {"runs",         "Run the kernel this many times back to back (the first run has cold caches); the memory is checked after the last", "1"},
     {"idealLatency", "If >= 0, serve memory from the host itself (no memory system), answering this many cycles after the earliest possible; 0 matches bambu's testbench timing", "-1"},
   )

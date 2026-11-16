@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the data of the generic driver program (sw/driver.c, sw/rev/driver.c) for a bambu kernel.
 
-    scripts/gen_driver.py <bambu_dir> <out.h> [<globals.mem>]
+    scripts/gen_driver.py <bambu_dir> <out.h> [<globals.mem> | -] [<prefix>]
 
 <bambu_dir> is the bambu output directory (tb_init.mem, tb_expected.mem). The header holds
 
@@ -19,7 +19,9 @@ The kernel's own memory (below the first argument: bambu's heap and the kernel's
 the constant tables of trmm and symm) starts zero except for those globals. The core cannot write
 there, so the nonzero regions go to <globals.mem>, in the format of tb_init.mem, for the
 coprocessor to load before the run (its globalsFile parameter, --globals of configs/rev_system.py);
-without that argument a kernel that has such data is refused.
+without that argument a kernel that has such data is refused. The constants are also in the header (`NGLOBALS`,
+`globals_runs`, `globals_bytes`) for a program that writes them itself (sw/driver.c), and `-` writes no
+file. A prefix is put on every name in the header, for two kernels' data in one program (sw/driver2.c).
 """
 import sys
 
@@ -41,7 +43,9 @@ def load(path):
 
 def main():
     bambu_dir, out = sys.argv[1], sys.argv[2]
-    globals_out = sys.argv[3] if len(sys.argv) > 3 else None
+    # a file name, or "-": no file, the constants go only into the header (the program writes them: Vanadis)
+    globals_out = None if len(sys.argv) <= 3 else ("" if sys.argv[3] == "-" else sys.argv[3])
+    prefix = sys.argv[4] if len(sys.argv) > 4 else ""
     params, init = load(f"{bambu_dir}/tb_init.mem")
     _, exp = load(f"{bambu_dir}/tb_expected.mem")
     if not params:
@@ -51,7 +55,7 @@ def main():
     base = min(params.values())
 
     glob = [(a, d) for a, d in init if a < base and any(d)]
-    if glob and not globals_out:
+    if glob and globals_out is None:
         sys.exit(f"initial data below the first argument (0x{glob[0][0]:x}): the kernel has globals "
                  "with contents; give a third argument to write them to a file")
     if globals_out:
@@ -103,8 +107,22 @@ def main():
             rows.append(f"  {{{o}UL,{n}UL,{pos}UL}}")
             pos += n
         f.write("static const unsigned long checked_runs[NRUNS_CHECKED][3] = {\n" + ",\n".join(rows) + "\n};\n")
+        # the kernel's constants, for a core whose program writes them itself (Vanadis: the kernel's addresses are
+        # virtual, so the init phase cannot put them in memory the way it does for a Rev core): offsets from the
+        # lowest address of the kernel's own memory, which is where the program's __kheap_start is
+        kbase = min(a for a, _ in init)
+        f.write(f"#define NGLOBALS {len(glob)}\n")
+        f.write("static const unsigned long globals_runs[%d][3] = {%s}; /* offset in the kernel's memory, length, position in globals_bytes */\n"
+                % (max(len(glob), 1), ",".join(f"{{{a - kbase}UL,{len(d)}UL,{sum(len(x) for _, x in glob[:i])}UL}}" for i, (a, d) in enumerate(glob)) or "{0,0,0}"))
+        f.write(arr("globals_bytes", b"".join(d for _, d in glob)))
         f.write(arr("arena_init", bytes(arena)))
         f.write(arr("expected_bytes", expected_bytes))
+    if prefix:   # two kernels' data in one program (sw/driver2.c): every name gets the prefix
+        import re
+        text = open(out).read()
+        text = re.sub(r"\b(KARGS|ARENA_SIZE|ARENA_SKEW|NRUNS_CHECKED|NGLOBALS|arg_off|checked_runs|globals_runs|globals_bytes|arena_init|expected_bytes)\b",
+                      prefix + r"\1", text)
+        open(out, "w").write(text)
     print(f"{out}: {nargs} arguments, arena {size} bytes, {len(runs)} checked runs, {len(expected_bytes)} checked bytes"
           + (f"; {len(glob)} global regions ({sum(len(d) for _, d in glob)} bytes) in {globals_out}" if globals_out else ""))
 

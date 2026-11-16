@@ -5,6 +5,7 @@
 #include "BambuKernelEngine.h"
 
 #include <algorithm>
+#include <cstdio>
 
 namespace SST::SodaSystem {
 
@@ -70,13 +71,47 @@ void BambuKernelEngine::start(const std::vector<uint64_t> &a) {
   reads = writes = ignored = stalls = 0; // counted per run
 }
 
-void BambuKernelEngine::loadIdeal(uint64_t addr, const std::vector<uint8_t> &bytes) {
-  for (size_t i = 0; i < bytes.size(); i++)
-    idealMem[addr + i] = bytes[i];
+void BambuKernelEngine::setLineSize(uint64_t n) {
+  lineSize = n ? n : 64;
+  if (cfg.relocSize && (cfg.relocTo - cfg.relocFrom) % lineSize)
+    out.fatal(CALL_INFO, -1, "relocateTo - relocateFrom (0x%" PRIx64 ") is not a multiple of the cache line size, %" PRIu64 "\n",
+              cfg.relocTo - cfg.relocFrom, lineSize);
+}
+
+void BambuKernelEngine::preload(uint64_t addr, const std::vector<uint8_t> &bytes) {
+  addr = translate(addr);
+  if (ideal()) {
+    for (size_t i = 0; i < bytes.size(); i++)
+      idealMem[addr + i] = bytes[i];
+  } else {
+    memory->sendUntimedData(new StdMem::Write(addr, bytes.size(), bytes));
+  }
+}
+
+void BambuKernelEngine::checkRange(uint64_t kernelAddr, uint64_t addr, unsigned size, bool write) const {
+  if (!cfg.validRange || (addr >= cfg.validStart && size && addr + size - 1 <= cfg.validEnd))
+    return;
+  std::string argList;
+  for (size_t i = 0; i < args.size(); i++) {
+    char b[48];
+    snprintf(b, sizeof b, "%sP%zu=0x%" PRIx64, i ? ", " : "", i, args[i]);
+    argList += b;
+  }
+  char moved[96] = "";
+  if (addr != kernelAddr)
+    snprintf(moved, sizeof moved, " (the kernel's own address 0x%" PRIx64 ", relocated)", kernelAddr);
+  out.fatal(CALL_INFO, -1,
+            "the kernel %s %u bytes at 0x%" PRIx64 "%s, outside the memory that is served, 0x%" PRIx64
+            "-0x%" PRIx64 ". Its arguments: %s. A pointer that is not in that memory, or a kernel memory (its heap) the "
+            "system does not provide: docs/Addressing.md\n",
+            write ? "wrote" : "read", size, addr, moved, cfg.validStart, cfg.validEnd, argList.c_str());
 }
 
 void BambuKernelEngine::issue(uint64_t addr, unsigned size, bool write, const std::vector<uint8_t> &data,
                               const std::shared_ptr<Entry> &entry) {
+  const uint64_t kernelAddr = addr;
+  addr = translate(addr);
+  checkRange(kernelAddr, addr, size, write);
   if (ideal()) {
     if (write) {
       for (unsigned i = 0; i < size; i++)
@@ -114,6 +149,7 @@ void BambuKernelEngine::issue(uint64_t addr, unsigned size, bool write, const st
 void BambuKernelEngine::read(uint64_t addr, unsigned size,
                              std::function<void(const std::vector<uint8_t> &)> done) {
   if (ideal()) {
+    addr = translate(addr);
     std::vector<uint8_t> d(size, 0);
     for (unsigned i = 0; i < size; i++) {
       auto it = idealMem.find(addr + i);

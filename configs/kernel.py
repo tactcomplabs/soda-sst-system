@@ -28,11 +28,14 @@ parser.add_argument("--ideal-latency", type=int, default=-1,
                     help="serve memory from the host (ideal memory, no memory system); 0 is the timing of bambu's own testbench")
 parser.add_argument("--runs", type=int, default=1, help="run the kernel this many times back to back")
 parser.add_argument("--max-cycles", type=int, default=200000000)
+parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
+                    help="move all of bambu's memory image (the heap and the argument data, from 0x40000000) to this address")
 parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 parser.add_argument("--verbose", type=int, default=0)
 args = parser.parse_args(sys.argv[1:])
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_check  # noqa: E402
 import bambu_stats  # noqa: E402
 
 if args.stats_file:
@@ -44,6 +47,15 @@ libs.append(os.path.join(os.path.abspath(args.model_dir), "build", "verilator-ss
 os.environ["SST_LIB_PATH"] = ":".join(libs)
 
 run = os.path.abspath(args.run_dir)
+
+# the memory is the 1 GiB window that holds bambu's image: from where the kernel was built (--base-address,
+# 0x40000000 by default; BAMBU_BASE_ADDRESS in the flow), rounded down to 1 GiB
+heap = bambu_check.heap(args.model_dir)
+KERNEL_BASE = heap[0] if heap else 0x40000000
+MEM_START = KERNEL_BASE & ~0x3FFFFFFF
+MEM_END = MEM_START + (1 << 30) - 1
+BACKEND_SIZE = "1GiB"
+bambu_check.check(args.model_dir, MEM_START, MEM_END, BACKEND_SIZE, heap_target=args.heap_target, host=True)
 
 host = sst.Component("kernel0", "sodakernel.BambuKernelHost")
 if args.stats_file:
@@ -57,7 +69,11 @@ host.addParams({
     "maxCycles": args.max_cycles,
     "runs": args.runs,
     "idealLatency": args.ideal_latency,
+    "baseAddr": KERNEL_BASE,
 })
+host.addParams(dict(zip(("validStart", "validEnd"), bambu_check.valid_range(MEM_START, MEM_END, BACKEND_SIZE))))
+if args.heap_target is not None:
+    host.addParams({"relocateTo": args.heap_target})   # the window is all of the image, from 0x40000000
 model = host.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
 model.addParams({"clockPort": "clock", "clockFreq": args.clock, "useVPI": 1})
 host_mem = host.setSubComponent("memory", "memHierarchy.standardInterface")
@@ -65,12 +81,12 @@ host_mem = host.setSubComponent("memory", "memHierarchy.standardInterface")
 mem = sst.Component("memory0", "memHierarchy.MemController")
 mem.addParams({
     "clock": "1GHz",
-    "addr_range_start": 0x40000000,
-    "addr_range_end": 0x7FFFFFFF,
+    "addr_range_start": MEM_START,
+    "addr_range_end": MEM_END,
     "backing": "malloc",
 })
 backend = mem.setSubComponent("backend", "memHierarchy.simpleMem")
-backend.addParams({"access_time": args.mem_latency, "mem_size": "1GiB"})
+backend.addParams({"access_time": args.mem_latency, "mem_size": BACKEND_SIZE})
 
 if args.no_cache:
     sst.Link("host_mem").connect((host_mem, "lowlink", "1ns"), (mem, "highlink", "1ns"))

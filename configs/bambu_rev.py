@@ -22,8 +22,10 @@ What the system around it must provide:
     to the coprocessor); the core's `machine` must include Xcoproc (RV64GC_Xcoproc),
     enableCoProc and enableMemH set on the RevCPU;
   * a memory controller whose range covers the kernel's own memory, which bambu places at 0x40000000
-    and up (about 390 KiB), with zeroed backing ("backing_init_zero": True); keep Rev's memSize at
-    1 GiB or less so the program's stack stays below it;
+    and up (about 390 KiB; another address if the kernel was synthesised with bambu's --base-address),
+    with zeroed backing ("backing_init_zero": True); the memory backend's mem_size must reach the
+    end of that memory, and Rev's memSize must not (the heap above it, so the program's stack stays
+    clear; docs/Addressing.md, "Where the heap can go");
   * the kernel's model library, built by scripts/build_kernel.sh (scripts/package_kernel.sh makes
     both that and the program's header).
 """
@@ -33,11 +35,12 @@ import sys
 import sst
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_check  # noqa: E402  (relocation parameters)
 import bambu_stats  # noqa: E402
 
 
 def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, verbose=0,
-               max_cycles=200000000, queue_size=4, read_size=0, stats=False):
+               max_cycles=200000000, queue_size=4, read_size=1, stats=False, heap_target=None, valid_range=None):
     """Make the bambu kernel `device` a coprocessor of the RevCPU component `cpu`.
 
     device        the kernel's name, as given to scripts/build_kernel.sh (gemm, atax, ...)
@@ -47,8 +50,18 @@ def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, v
                   scripts/package_kernel.sh writes it when the kernel needs one
     max_cycles    stop the simulation if a run takes longer
     queue_size    requests a memory channel may have in flight (bambu's QUEUE_SIZE for the kernel)
-    read_size     0: reads are as wide as the channel (as in bambu's testbench); 1: the size the
-                  kernel gives, which keeps a read of the last element from touching the next page
+    read_size     1 (default): reads are the size the kernel asks for, which keeps a read of the last
+                  element of a buffer from touching the next page; 0: as wide as the channel (8 bytes), as
+                  in bambu's testbench
+
+    heap_target   move the kernel's own memory (bambu's heap, 0x40000000 by default) to this address
+                  at run time, without rebuilding the kernel: its requests in that range are
+                  rewritten (docs/Addressing.md, "Relocating"). A multiple of 64 from the original base.
+                  Needs <model_dir>/kernel_memory.json, which build_kernel.sh writes
+
+    valid_range   (first, last) address the memory serves, from bambu_check.valid_range: a request of the
+                  kernel outside it (a bad argument pointer) stops the run with the address and the
+                  kernel's arguments
 
     Returns the kernel's memory interface subcomponent: connect its "lowlink" to the memory system.
     """
@@ -65,6 +78,9 @@ def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, v
         bambu_stats.enable(cp)
     cp.addParams({"verbose": verbose, "clockFreq": kernel_clock, "maxCycles": max_cycles,
                   "queueSize": queue_size, "readSize": read_size})
+    cp.addParams(bambu_check.relocation_params(md, heap_target))
+    if valid_range:
+        cp.addParams({"validStart": valid_range[0], "validEnd": valid_range[1]})
     if globals_file:
         cp.addParams({"globalsFile": os.path.abspath(globals_file)})
     model = cp.setSubComponent("model", f"verilatorsst{device}Direct.VerilatorSST{device}Direct")

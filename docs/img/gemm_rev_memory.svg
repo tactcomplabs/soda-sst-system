@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="610" viewBox="0 0 680 610" font-family="Helvetica, Arial, sans-serif" font-size="14">
+<title>Memory layout of the gemm example on a Rev core</title>
+<desc>Address map from 0 to 0x7FFFFFFF: the program and its arrays near the bottom, Rev stack ending at 0x3FFFFC00, the kernel heap from 0x40000000, unused memory above.</desc>
+<rect width="680" height="610" fill="#FFFFFF"/>
+<rect x="210" y="40" width="230" height="56" rx="4" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="325" y="68.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#444441">unused</text>
+<rect x="210" y="96" width="230" height="24" rx="4" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="325" y="108.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#085041">SAMM_pool_free_pos, 8 B</text>
+<rect x="210" y="120" width="230" height="56" rx="4" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="325" y="139.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#085041">SAMM_pool</text>
+<text x="325" y="157.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56">384 KiB, malloc&#39;s arena</text>
+<rect x="210" y="176" width="230" height="24" rx="4" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="325" y="188.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#085041">base, 16 B</text>
+<rect x="210" y="200" width="230" height="24" rx="4" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="325" y="212.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#085041">freep, 8 B</text>
+<rect x="210" y="224" width="230" height="10" rx="4" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<rect x="210" y="234" width="230" height="50" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="325" y="250.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#3C3489">Rev stack, grows down</text>
+<text x="325" y="268.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">top at 0x3FFFFC00</text>
+<rect x="210" y="284" width="230" height="50" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8" stroke-dasharray="4 3"/>
+<text x="325" y="300.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#3C3489">Rev heap segment</text>
+<text x="325" y="318.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">up to 256 MiB, unused here</text>
+<rect x="210" y="374" width="230" height="22" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="325" y="385.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#3C3489">A, 600 floats</text>
+<rect x="210" y="396" width="230" height="22" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="325" y="407.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#3C3489">B, 750 floats</text>
+<rect x="210" y="418" width="230" height="22" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="325" y="429.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#3C3489">R, 500 floats (result)</text>
+<rect x="210" y="440" width="230" height="22" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="325" y="451.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#3C3489">C, 500 floats</text>
+<rect x="210" y="462" width="230" height="22" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="325" y="473.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#3C3489">.data, alpha, beta</text>
+<rect x="210" y="484" width="230" height="22" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="325" y="495.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#3C3489">code, rodata</text>
+<rect x="210" y="506" width="230" height="20" rx="4" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="198" y="40" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x7FFFFFFF</text>
+<text x="198" y="96" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x40061000</text>
+<text x="198" y="120" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x40060800</text>
+<text x="198" y="176" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x40000800</text>
+<text x="198" y="200" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x40000400</text>
+<text x="198" y="224" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x40000000</text>
+<text x="198" y="396" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x14598</text>
+<text x="198" y="418" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x139E0</text>
+<text x="198" y="440" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x13210</text>
+<text x="198" y="462" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x12A40</text>
+<text x="198" y="484" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x12000</text>
+<text x="198" y="506" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x10120</text>
+<text x="198" y="526" text-anchor="end" dominant-baseline="central" font-size="12" fill="#5F5E5A">0x0</text>
+<line x1="440" y1="224" x2="456" y2="224" stroke="#888780" stroke-width="0.8" stroke-dasharray="3 3"/>
+<text x="462" y="224" dominant-baseline="central" font-size="12" fill="#444441">Rev memSize, 1 GiB</text>
+<line x1="450" y1="96" x2="450" y2="224" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="462" y="136" dominant-baseline="central" font-size="12" fill="#444441">Kernel's own memory</text>
+<text x="462" y="154" dominant-baseline="central" font-size="12" fill="#444441">388 KiB, default base</text>
+<line x1="450" y1="374" x2="450" y2="462" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="462" y="396" dominant-baseline="central" font-size="12" fill="#444441">P0..P5 point here:</text>
+<text x="462" y="414" dominant-baseline="central" font-size="12" fill="#444441">A, B, alpha, beta,</text>
+<text x="462" y="432" dominant-baseline="central" font-size="12" fill="#444441">C, R</text>
+<text x="462" y="68" dominant-baseline="central" font-size="12" fill="#444441">Controller range ends,</text>
+<text x="462" y="86" dominant-baseline="central" font-size="12" fill="#444441">backend is 2 GiB</text>
+<rect x="210" y="556" width="14" height="14" rx="3" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="232" y="563" dominant-baseline="central" font-size="12" fill="#444441">Rev&#39;s address space</text>
+<rect x="372" y="556" width="14" height="14" rx="3" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="394" y="563" dominant-baseline="central" font-size="12" fill="#444441">kernel&#39;s memory</text>
+<rect x="522" y="556" width="14" height="14" rx="3" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="544" y="563" dominant-baseline="central" font-size="12" fill="#444441">unused</text>
+<text x="210" y="590" dominant-baseline="central" font-size="12" fill="#444441">Not to scale; gaps are not shown at their real size</text>
+</svg>

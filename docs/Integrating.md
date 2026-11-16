@@ -55,8 +55,10 @@ memory.
   one-element arrays. Element type is what the header says (float32 or float64).
 * From `*_start` until `bk_wait` returns, do not write the kernel's inputs and do not read or write
   its results. Reading the inputs is fine.
-* The kernel's own memory (bambu's malloc pool and tables) is at 0x40000000 and up, about 390 KiB:
-  keep your data out of it. Rev's stack ends just below, for `memSize` up to 1 GiB.
+* The kernel's own memory (bambu's malloc pool and tables) is at 0x40000000 and up by default,
+  about 390 KiB: keep your data out of it. Rev's stack ends just below, for `memSize` up to 1 GiB.
+  The address is fixed when the kernel is synthesised (`bambu --base-address=<decimal>`), and the
+  memory system must be built for it: see "Where the heap can go" in Addressing.md.
 * One kernel run at a time; `*_start` while it runs stops the simulation. Running it again after
   `bk_wait` is fine (the arguments stay set).
 * Kernels differ in size (MINI dataset here): the generated header has the element counts, and a
@@ -80,6 +82,10 @@ sst.Link("core_bus").connect((core_if, "lowlink", "1ns"), (bus, "highlink0", "1n
 sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))
 sst.Link("bus_l1").connect((bus, "lowlink0", "1ns"), (l1, "highlink", "1ns"))
 ...
+import bambu_check                                           # once the memory is configured
+bambu_check.check("build/gemm/model", ctrl_start=0, ctrl_end=0x7FFFFFFF, backend_size="2GiB",
+                  rev_mem_size=1 << 30)                       # stops with the reasons if the kernel's memory
+                                                              # does not fit (docs/Addressing.md)
 ```
 
 `examples/rev_user/system.py` is the whole thing. What the system must provide:
@@ -131,7 +137,11 @@ bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) doe
 |---|---|
 | `failed to decode instruction` at the first `bk_` call | `machine` without `_Xcoproc`, or a Rev without the extension |
 | `cannot find a destination for address ...` at start | Rev without the `coproc-ext` branch (the kernel's memory interface never took part in the init phases), or the kernel's interface is not connected |
-| `response to a request that was not sent` | the memory controller's range does not cover the kernel's own memory at 0x40000000 and up (checked: a range ending at 0x3FFFFFFF gives this), or a pointer outside the memory range |
+| the kernel's memory is where the system has none, or two kernels collide | `heap_target` of `bambu_rev.add_kernel` (or `--heap-target`) moves the kernel's memory without rebuilding it (docs/Addressing.md, "Relocating the kernel's memory") |
+| `bambu_check: ...` and the run stops before it starts | the kernel's memory (recorded when the model was built) does not fit the memory system you configured: the message has the addresses and what to change |
+| `the kernel read/wrote N bytes at 0x..., outside the memory that is served` | the kernel's run-time check: it names the address and its arguments `P0=...`; one of them (or its heap) is not in the memory you configured |
+| `response to a request that was not sent` | an address the memory does not serve: the controller's range, or the backend's `mem_size`, does not cover the kernel's own memory (at 0x40000000 and up by default; checked: a range ending at 0x3FFFFFFF, and a 1 GiB backend, both give this), or a pointer outside the memory range. Addressing.md has the rules |
+| wrong cycle counts, then `response to a request that was not sent` | the kernel's memory overlaps Rev's stack: its base is below `memSize` (see Addressing.md) |
 | `kernel did not finish in N cycles` | a run longer than `max_cycles` (default 200 million kernel cycles): raise it if the kernel is just large, otherwise suspect the arguments |
 | results wrong or stale | read before `bk_wait`; inputs written while it ran; a kernel built for other dimensions; two ports on different caches |
 | `Out of memory / Unable to expand system break` | newlib `printf` or `malloc` in the program: use `rev_write` and static arrays |
@@ -139,8 +149,11 @@ bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) doe
 
 ## Not covered
 
-Your own coprocessor, which is not a bambu kernel (see `examples/rev_memcoproc`). Several kernels in one system (each bambu kernel with `malloc` expects its heap at 0x40000000, so two
-would collide), kernels with weights large enough to need loading at scale, other cores than Rev
-(a Vanadis RoCC accelerator exists, `BambuKernelRoCC`, without this kit), and your own PyTorch kernels
+Your own coprocessor, which is not a bambu kernel (see `examples/rev_memcoproc`). Two different
+kernels in one system on a Rev core (each bambu kernel with `malloc` expects its heap at 0x40000000; the
+kernel's memory can be moved, `heap_target` and docs/Addressing.md, but Rev takes one coprocessor per core;
+a Vanadis core runs two, `scripts/polybench_vanadis_pair.sh`),
+kernels with weights large enough to need loading at scale, other cores than Rev
+(a Vanadis RoCC accelerator exists, `BambuKernelRoCC`, with a generic driver, `scripts/polybench_vanadis.sh`, but without this kit), and your own PyTorch kernels
 (the scripts build the PolyBench ones; `sb_cli` is the way to scaffold others, and then
 `package_kernel.sh` applies to its experiment).

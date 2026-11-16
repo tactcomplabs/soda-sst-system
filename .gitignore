@@ -6,4 +6,5 @@ __pycache__/
 stdout-*
 stderr-*
 sw/gemm
+sw/gemm_k*
 sw/rev/*.exe

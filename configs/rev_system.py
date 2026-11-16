@@ -32,6 +32,15 @@ parser.add_argument("--mem-latency", default="50ns", help="DRAM access time")
 parser.add_argument("--globals", default="", help="the kernel's constants, in bambu's testbench image format (gen_driver.py writes it)")
 parser.add_argument("--verbose", type=int, default=0, help="verbosity of the coprocessor")
 parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
+parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
+                    help="move the kernel's own memory (default 0x40000000) to this address at run time")
+parser.add_argument("--read-size", type=int, default=1, help="1 (default): the kernel reads the size it asks for; 0: the channel width (8 bytes), as bambu's testbench does")
+parser.add_argument("--valid-range", default="", help="FIRST,LAST: the addresses the kernel may access, in place of the memory's own range (to try the run-time check)")
+parser.add_argument("--mem-end", type=lambda s: int(s, 0), default=0x7FFFFFFF,
+                    help="the memory controller's last address (raise it, and --backend-size, for a kernel memory above 2 GiB)")
+parser.add_argument("--mem-size", type=lambda s: int(s, 0), default=1 << 30,
+                    help="Rev's own memSize (the stack ends at its top); the kernel's memory must be above it or clear of the stack")
+parser.add_argument("--backend-size", default="2GiB", help="the memory backend's mem_size")
 parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 args = parser.parse_args(sys.argv[1:])
 
@@ -42,10 +51,17 @@ if args.stats_file:
     bambu_stats.output(args.stats_file)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_check  # noqa: E402  (the kernel's memory against the system's, before the run)
 import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
 
-MEM_END = 0x7FFFFFFF
-mem_size = 1 << 30   # Rev's memory model; its stack ends just below 0x40000000
+# The kernel's heap (0x40000000 and up, 388 KiB, unless it was synthesised with another
+# --base-address) must be above Rev's memSize and inside both MEM_END and the backend's mem_size
+# below; docs/Addressing.md, "Where the heap can go".
+MEM_END = args.mem_end
+mem_size = args.mem_size   # Rev's memory model; its stack ends just below it (0x40000000 for 1 GiB)
+BACKEND_SIZE = args.backend_size
+bambu_check.check(args.model_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=mem_size, heap_target=args.heap_target,
+                    rev_exe=args.exe)
 
 cpu = sst.Component("cpu", "revcpu.RevCPU")
 cpu.addParams({
@@ -66,7 +82,10 @@ cpu_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 
 cp_if = bambu_rev.add_kernel(cpu, args.device, args.model_dir, kernel_clock=args.kernel_clock,
                              globals_file=args.globals or None, verbose=args.verbose,
-                             max_cycles=args.max_cycles, stats=bool(args.stats_file))
+                             max_cycles=args.max_cycles, stats=bool(args.stats_file), read_size=args.read_size,
+                             heap_target=args.heap_target,
+                             valid_range=(tuple(int(x, 0) for x in args.valid_range.split(",")) if args.valid_range
+                                          else bambu_check.valid_range(0, MEM_END, BACKEND_SIZE)))
 
 bus = sst.Component("bus", "memHierarchy.Bus")
 bus.addParams({"bus_frequency": args.cpu_clock})
@@ -87,7 +106,7 @@ mem = sst.Component("memory", "memHierarchy.MemController")
 mem.addParams({"clock": args.cpu_clock, "addr_range_start": 0, "addr_range_end": MEM_END,
                "backing": "malloc", "backing_init_zero": True})
 be = mem.setSubComponent("backend", "memHierarchy.simpleMem")
-be.addParams({"access_time": args.mem_latency, "mem_size": "2GiB"})
+be.addParams({"access_time": args.mem_latency, "mem_size": BACKEND_SIZE})
 
 sst.Link("cpu_bus").connect((cpu_if, "lowlink", "1ns"), (bus, "highlink0", "1ns"))
 sst.Link("cp_bus").connect((cp_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))
