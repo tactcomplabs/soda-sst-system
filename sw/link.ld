@@ -8,6 +8,10 @@ SECTIONS
   .data   : { *(.data*) *(.sdata*) }
   .bss    : { *(.bss*) *(.sbss*) *(COMMON) }
 
+  /* -DARENA_AT_END (sw/driver.c): the program's data ends exactly at a page boundary, with an unmapped
+     page after it, to see what a kernel read of the last bytes does (docs/Addressing.md, readSize). */
+  .arena_end (NOLOAD) : ALIGN(4096) { *(.arena_end) . = ALIGN(4096); }
+
   /* bambu's kernels keep their malloc heap at 0x40000000 (POOL_SIZE 384 KiB plus its bookkeeping);
      reserve it so the pages exist in the program's address space. A kernel moved by relocation
      (relocateTo, configs/system.py --heap-target) needs this at its new address: link with

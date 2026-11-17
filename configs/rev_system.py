@@ -40,6 +40,8 @@ parser.add_argument("--mem-end", type=lambda s: int(s, 0), default=0x7FFFFFFF,
                     help="the memory controller's last address (raise it, and --backend-size, for a kernel memory above 2 GiB)")
 parser.add_argument("--mem-size", type=lambda s: int(s, 0), default=1 << 30,
                     help="Rev's own memSize (the stack ends at its top); the kernel's memory must be above it or clear of the stack")
+parser.add_argument("--max-heap", type=lambda s: int(s, 0), default=None,
+                    help="Rev's maxHeapSize, the heap segment above the program's static data (default memSize / 4)")
 parser.add_argument("--backend-size", default="2GiB", help="the memory backend's mem_size")
 parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 args = parser.parse_args(sys.argv[1:])
@@ -61,7 +63,7 @@ MEM_END = args.mem_end
 mem_size = args.mem_size   # Rev's memory model; its stack ends just below it (0x40000000 for 1 GiB)
 BACKEND_SIZE = args.backend_size
 bambu_check.check(args.model_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=mem_size, heap_target=args.heap_target,
-                    rev_exe=args.exe)
+                    rev_exe=args.exe, rev_max_heap=args.max_heap)
 
 cpu = sst.Component("cpu", "revcpu.RevCPU")
 cpu.addParams({
@@ -76,6 +78,8 @@ cpu.addParams({
     "enableMemH": 1,
     "splash": 0,
 })
+if args.max_heap is not None:
+    cpu.addParam("maxHeapSize", args.max_heap)
 ctrl = cpu.setSubComponent("memory", "revcpu.RevBasicMemCtrl")
 ctrl.addParams({"clock": args.cpu_clock, "max_loads": 64, "max_stores": 64, "ops_per_cycle": 2})
 cpu_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")

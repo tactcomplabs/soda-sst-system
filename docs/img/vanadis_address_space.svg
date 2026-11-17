@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="600" viewBox="0 0 760 600" font-family="Helvetica, Arial, sans-serif" font-size="14">
+<title>Address space of a Vanadis program with kernels</title>
+<desc>A Vanadis process has addresses 0x1000 to 0x7FFFFFFF. The program is at 0x10000; each kernel&#x27;s memory is a reserved region linked at its target (0x40000000, 0x50000000, 0x51000000, 0x52000000 by default); the brk heap lies 256 MiB above the highest segment, the program header address defaults to 0x60000000 and the stack ends at 0x7FFFFFF0. Not to scale.</desc>
+<rect width="760" height="600" fill="#FFFFFF"/>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#444441" stroke-width="1.5"/></marker></defs>
+<text x="380" y="18" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#888780">one Vanadis process, 0x1000 to 0x7FFFFFFF (not to scale)</text>
+<rect x="215" y="36" width="330" height="36" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="380.0" y="45.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#3C3489">stack</text>
+<text x="380.0" y="63.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">ends at 0x7FFFFFF0</text>
+<text x="205" y="42" text-anchor="end" dominant-baseline="central" font-size="11" fill="#444441">0x7FFFFFFF</text>
+<rect x="215" y="72" width="330" height="24" rx="4" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="380.0" y="84.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#444441">unused</text>
+<rect x="215" y="96" width="330" height="40" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8" stroke-dasharray="4 3"/>
+<text x="380.0" y="107.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#3C3489">program header address</text>
+<text x="380.0" y="125.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">default 0x60000000, moved above the brk heap if needed</text>
+<text x="205" y="102" text-anchor="end" dominant-baseline="central" font-size="11" fill="#444441">0x60000000</text>
+<rect x="215" y="136" width="330" height="24" rx="4" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="380.0" y="148.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#444441">unused</text>
+<rect x="215" y="160" width="330" height="36" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8" stroke-dasharray="4 3"/>
+<text x="380.0" y="169.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#3C3489">brk heap</text>
+<text x="380.0" y="187.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">256 MiB above the highest segment</text>
+<rect x="215" y="196" width="330" height="24" rx="4" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="380.0" y="208.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#444441">unused</text>
+<rect x="215" y="220" width="330" height="34" rx="4" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="380.0" y="228.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#085041">kernel 3 memory (unit 3, custom-3)</text>
+<text x="380.0" y="246.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56">KHEAP3 = 0x52000000</text>
+<text x="205" y="226" text-anchor="end" dominant-baseline="central" font-size="11" fill="#444441">0x52000000</text>
+<rect x="215" y="254" width="330" height="34" rx="4" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="380.0" y="262.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#085041">kernel 2 memory (unit 2, custom-2)</text>
+<text x="380.0" y="280.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56">KHEAP2 = 0x51000000</text>
+<text x="205" y="260" text-anchor="end" dominant-baseline="central" font-size="11" fill="#444441">0x51000000</text>
+<rect x="215" y="288" width="330" height="34" rx="4" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="380.0" y="296.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#085041">kernel 1 memory (unit 1, custom-1)</text>
+<text x="380.0" y="314.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56">KHEAP1 = 0x50000000</text>
+<text x="205" y="294" text-anchor="end" dominant-baseline="central" font-size="11" fill="#444441">0x50000000</text>
+<rect x="215" y="322" width="330" height="24" rx="4" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="380.0" y="334.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#444441">unused</text>
+<rect x="215" y="346" width="330" height="44" rx="4" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="380.0" y="359.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#085041">kernel 0 memory (unit 0, custom-0)</text>
+<text x="380.0" y="377.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56">KHEAP = 0x40000000, KHEAP_SIZE bytes</text>
+<text x="205" y="352" text-anchor="end" dominant-baseline="central" font-size="11" fill="#444441">0x40000000</text>
+<rect x="215" y="390" width="330" height="24" rx="4" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="380.0" y="402.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#444441">unused</text>
+<rect x="215" y="414" width="330" height="50" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="380.0" y="430.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#3C3489">the program&#x27;s arrays and the status record</text>
+<text x="380.0" y="448.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">in .bss, mapped when the core first touches them</text>
+<rect x="215" y="464" width="330" height="40" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="380.0" y="475.0" text-anchor="middle" dominant-baseline="central" font-weight="500" fill="#3C3489">program: text, data</text>
+<text x="380.0" y="493.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">linked at 0x10000 (sw/link.ld)</text>
+<text x="205" y="470" text-anchor="end" dominant-baseline="central" font-size="11" fill="#444441">0x10000</text>
+<text x="205" y="515" text-anchor="end" dominant-baseline="central" font-size="11" fill="#444441">0x1000</text>
+<text x="559" y="352" text-anchor="start" dominant-baseline="central" font-size="11" fill="#444441">unit n relocates its kernel</text>
+<text x="559" y="368" text-anchor="start" dominant-baseline="central" font-size="11" fill="#444441">to the target the program</text>
+<text x="559" y="384" text-anchor="start" dominant-baseline="central" font-size="11" fill="#444441">was linked with (--heap-target,</text>
+<text x="559" y="400" text-anchor="start" dominant-baseline="central" font-size="11" fill="#444441">--kernel DEVICE:MODEL:TARGET)</text>
+<text x="567" y="262" text-anchor="start" dominant-baseline="central" font-size="11" fill="#444441">disjoint, checked by</text>
+<text x="567" y="278" text-anchor="start" dominant-baseline="central" font-size="11" fill="#444441">check_disjoint</text>
+<line x1="555" y1="237" x2="555" y2="322" stroke="#888780" stroke-width="1.2"/>
+<text x="380" y="545" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#444441">Everything above 0x7FFFFFFF does not exist for a Vanadis process: a kernel memory there is refused</text>
+<text x="380" y="563" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#444441">(check_program, vanadis_phdr_address). Kernel addresses are virtual and go through the core&#x27;s data TLB;</text>
+<text x="380" y="581" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#444441">the program writes the kernel&#x27;s constants into its own kernel memory and touches every page first.</text>
+</svg>

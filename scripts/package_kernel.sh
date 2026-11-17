@@ -43,6 +43,35 @@ else
   rm -f "$PKG/${KERNEL}_globals.mem"
 fi
 
+# the same for a Vanadis core: its own bambu_kernel.h and a <kernel>_kernel.h that maps the kernel's memory
+VPKG="$PKG/vanadis"; mkdir -p "$VPKG"
+python3 "$HERE/scripts/gen_kernel_api.py" "$EXP" "$TD" "$VPKG/${KERNEL}_kernel.h" "$RUN" > /dev/null
+cp "$HERE/sw/vanadis/bambu_kernel.h" "$VPKG/"
+KHEAP_SIZE="$(python3 "$HERE/scripts/kheap_size.py" "$WORK/model")"
+cat > "$VPKG/USE.txt" <<TXT
+Kernel $KERNEL on a Vanadis core (RoCC accelerator; the same program source as for a Rev core)
+
+In the program (freestanding RISC-V, no libc):
+
+    #include "${KERNEL}_kernel.h"
+    ... ${KERNEL}_run(...) or ${KERNEL}_start(...) then bk_wait() ...
+
+    riscv64-elf-gcc -march=rv64imafd -mabi=lp64d -O2 -mno-relax -nostdlib -static -ffreestanding \\
+      -I$VPKG -I$HERE/sw -T $HERE/sw/link.ld -Wl,--no-warn-rwx-segments \\
+      -Wl,--defsym=KHEAP_SIZE=$KHEAP_SIZE -o prog.exe $HERE/sw/crt0.S prog.c
+
+(-Wl,--defsym=KHEAP=<address> if the kernel's memory is elsewhere than 0x40000000; with the same
+address as --heap-target below.)
+
+In the SST configuration: configs/system.py (a Vanadis core, the kernel as its RoCC unit 0), or your own
+that calls the same:
+
+    sst $HERE/configs/system.py -- --exe prog.exe --device $KERNEL --model-dir $WORK/model
+
+and put the elements on SST_LIB_PATH:   $HERE/build/elements
+The first call is slower (pages are mapped on first touch); bk_touch(ptr, bytes) maps a buffer beforehand.
+TXT
+
 cat > "$PKG/USE.txt" <<TXT
 Kernel $KERNEL
 

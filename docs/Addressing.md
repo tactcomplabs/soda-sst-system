@@ -168,7 +168,8 @@ core with no memory system and `memSize` 1 GiB):
   wrong data (see the 0x3FFFF000 case below).
 * **The static check reads the program** (`rev_exe` of `bambu_check`): a kernel memory that overlaps
   the program's own code, data or bss is an error, and one inside the heap segment above it (up to
-  `maxHeapSize`) a warning, checked with `rev_system.py --heap-target 0x12000` (error) and `0x08000000`
+  `maxHeapSize`, which is an address, not a size above the static data: `rev_system.py --max-heap` sets it and the check
+  follows) a warning, checked with `rev_system.py --heap-target 0x12000` (error) and `0x08000000`
   (warning).
 
 Checked with gemm on `configs/rev_system.py` (memory controller range 0 to 0x7FFFFFFF, backend
@@ -234,6 +235,8 @@ stops there: the kernel built at that base runs on Rev (above), so the limit is 
 
 ## Relocating the kernel's memory
 
+![Relocation: the engine translates the window's addresses, the arguments pass unchanged](img/relocation.svg)
+
 The kernel can be moved without being rebuilt: its component translates the address of every
 request in a window, and only the address. Three parameters of `BambuKernelHost`, `BambuKernelRoCC`
 and the Rev coprocessor (default: off):
@@ -296,6 +299,8 @@ the window (they cannot today either, the heap is there); Rev takes one coproces
 instances are a host or Vanadis arrangement, and need the verilator-sst fix above.
 
 ### Relocating on Vanadis
+
+![The address space of a Vanadis program with up to four kernel memories](img/vanadis_address_space.svg)
 
 Behind Vanadis's data TLB the kernel's requests are the program's virtual addresses, so the
 relocated memory has to be mapped in the process, and the program has to say so when it is linked:
@@ -401,9 +406,9 @@ own kernel memory (`kernel_data.h`, from `gen_driver.py`).
   of its own on the core's cache, uses the program's pointers as they are, and its heap at
   0x40000000 needed nothing from the program: it is just memory above the program's stack (Rev's
   stack ends at `memSize - 1024`, 0x3FFFFC00 for 1 GiB). A *program* that wanted to claim that
-  range would have to `mmap` it, which only succeeds inside Rev's free heap segment (`maxHeapSize`
-  above the static data, a quarter of `memSize` by default), so it would need a larger
-  `maxHeapSize` or a kernel synthesised with a lower `--base-address`. The memory the heap lives
+  range would have to `mmap` it, which only succeeds inside Rev's free heap segment (`maxHeapSize`,
+  an address, a quarter of `memSize` by default, from the end of the static data), so it would need a larger
+  `maxHeapSize` (`rev_system.py --max-heap`) or a kernel synthesised with a lower `--base-address`. The memory the heap lives
   in must be there: see the previous section. (An earlier version of
   this note blamed `memSize` and called Rev's memory flat; both were wrong.) The kernel's port
   bypasses Rev's segment checks, so an exact read size matters even more there.
@@ -421,8 +426,11 @@ own kernel memory (`kernel_data.h`, from `gen_driver.py`).
   is found by the run-time check when the kernel reaches it.
 * Two different kernels in one system on a Rev core: Rev takes one coprocessor per core. On the host path
   and on Vanadis they run (above), up to four on Vanadis; more than two on the host path were not run.
-* `maxHeapSize` set to something other than the default in a Rev system of your own: `bambu_check`
-  takes `rev_max_heap`, and `rev_system.py` does not set `maxHeapSize`.
+* `maxHeapSize` in a Rev system of your own: `rev_system.py --max-heap` sets it and passes it to `bambu_check`
+  (`rev_max_heap`); a system that sets it itself must pass the same value. (Until this was done the check read it as a
+  size above the static data, wrongly: Rev compares it as an address, shown with `rev_plain.py --max-heap`: the `mmap`
+  stops at 0x4000000 and at 0x20000000 for those values.) Checked: gemm with `--heap-target 0x08000000` warns inside the heap
+  segment at `--max-heap 0x10000000` and 0x20000000, and only about memSize at 0x1000000; all pass.
 * The flow with a base of 4 GiB or more: bambu's own testbench fails there (above), so the kernel was not
   run through bambu's image at that base; Rev runs of a kernel built there pass.
 * Memory above 128 GiB, and the kernel's memory above 2 GiB on Vanadis, which does not exist there (its
@@ -431,5 +439,9 @@ own kernel memory (`kernel_data.h`, from `gen_driver.py`).
   `globalsFile` holds absolute addresses such as 0x40060c00 and would have to be regenerated from that
   build. With relocation it is not needed: trmm's tables move with the window (checked on Rev and on the
   host path).
-* `readSize=1` under a real MMU: all 13 kernels pass with it, but no run had a buffer at the end of
-  a mapped page, where the default's 8-byte read of a 4-byte value would cross into an unmapped one.
+* `readSize=1` under a real MMU, with a read at the end of a mapped page: `scripts/pageend_test.sh <kernel>...` ends the
+  generic driver's data exactly at a page boundary (`sw/driver.c -DARENA_AT_END`; the core itself faults on the page after
+  it, `-DPROBE_AFTER_ARENA`) and runs `--read-size 1` and `--read-size 0`. all 13 PolyBench kernels (gemm, atax, bicg, mvt, gesummv, trmm, symm, syrk, syr2k, gemver, doitgen, twomm,
+  threemm) pass both ways. What this does not show: that a kernel read touched the last 8 bytes (the kernels' last argument is mostly a
+  result), so an 8-byte read that crosses the boundary has not been seen to fail or succeed; `readSize=1` (the default)
+  asks for no more than the kernel uses.
