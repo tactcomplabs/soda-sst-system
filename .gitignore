@@ -8,3 +8,4 @@ stderr-*
 sw/gemm
 sw/gemm_k*
 sw/rev/*.exe
+sw/gemm2

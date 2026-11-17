@@ -152,7 +152,7 @@ bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) doe
 Your own coprocessor, which is not a bambu kernel (see `examples/rev_memcoproc`). Two different
 kernels in one system on a Rev core (each bambu kernel with `malloc` expects its heap at 0x40000000; the
 kernel's memory can be moved, `heap_target` and docs/Addressing.md, but Rev takes one coprocessor per core;
-a Vanadis core runs two, `scripts/polybench_vanadis_pair.sh`),
+a Vanadis core runs up to four, `scripts/polybench_vanadis_multi.sh`),
 kernels with weights large enough to need loading at scale, other cores than Rev
 (a Vanadis RoCC accelerator exists, `BambuKernelRoCC`, with a generic driver, `scripts/polybench_vanadis.sh`, but without this kit), and your own PyTorch kernels
 (the scripts build the PolyBench ones; `sb_cli` is the way to scaffold others, and then

@@ -366,14 +366,24 @@ runs 454,071 and 455,680 cycles against 455,281 alone; 0 of 1500 results wrong e
 runs it, and the case with the same memory for both.
 
 **Two different kernels** run at the same time on one Vanadis core the same way
-(`scripts/polybench_vanadis_pair.sh <A> <B>`, `sw/driver2.c`): A on custom-0 with its memory where it was built, B on
-custom-1 moved to 0x50000000 (`B_TARGET`), the data of each from bambu's testbench (`gen_driver.py` with a name
-prefix, `kernel_data_a.h` and `kernel_data_b.h`), each with its own arena and constants. Six pairs were run and
+(`scripts/polybench_vanadis_multi.sh <A> <B> [<C> [<D>]]`, `sw/drivern.c`; `polybench_vanadis_pair.sh` is the
+same with two): A on custom-0 with its memory where it was built, the others on custom-1 to custom-3 moved to
+0x50000000, 0x51000000 and 0x52000000 (`T1` to `T3`; each `KHEAP1` to `KHEAP3` in `sw/link.ld`), the data of each
+from bambu's testbench (`gen_driver.py` with a name prefix, `kernel_data_a.h` to `kernel_data_d.h`), each with its
+own arena and constants. Seven pairs, a triple and a quadruple were run, and
 every result of both kernels is right: atax + gesummv, trmm + atax and symm + trmm (constants in one and
 in both), bicg + mvt (two results), threemm + syr2k, gemver + doitgen and gemm + twomm. The kernels
 slow each other little: atax alone 128,005 / 83,341 / 83,312 cycles, with gesummv 126,709 / 84,625 / 84,684;
-gesummv alone 36,253 / 31,735 / 31,351, with atax 36,396 / 31,971 / 31,496. Two kernels built for the same
-address (both 0x40000000) with the same target are stopped by `bambu_check.check_disjoint`.
+gesummv alone 36,253 / 31,735 / 31,351, with atax 36,396 / 31,971 / 31,496. Three kernels (trmm + atax + bicg, 540,298
+/ 525,056 / 515,286; 128,033 / 85,324 / 85,295; 128,004 / 125,052 / 124,545 cycles) and all four units (gemm +
+symm + mvt + syrk, 458,189 / 428,606 / 429,166; 598,061 / 552,653 / 553,153; 132,856 / 128,395 / 128,702; 666,090
+/ 602,153 / 601,786) pass too, every result right. Two kernels built for the same address (both 0x40000000)
+with the same target are stopped by `bambu_check.check_disjoint`.
+
+On the host path two different kernels run the same way (`kernel_pair.py --device1 --run-dir1 --model-dir1`):
+atax + gesummv, trmm + atax and bicg + mvt pass, and each kernel's request counts are exactly those of its single
+run (atax 8,276 reads and 3,511 writes alone and with gesummv; trmm 29,667 and 16,844), so the models are
+independent; their cycles shift with the sharing of the L1 (atax 70,627 alone, 105,608 with gesummv).
 
 All 13 PolyBench kernels run on Vanadis with a generic driver (`sw/driver.c`, `scripts/polybench_vanadis.sh`,
 DESIGN.md has the cycles), and trmm, symm, bicg and syrk relocated to 0x50000000 (the program linked
@@ -409,9 +419,8 @@ own kernel memory (`kernel_data.h`, from `gen_driver.py`).
 
 * The argument pointers before the run: `bambu_check` sees only the kernel's own memory; a bad pointer
   is found by the run-time check when the kernel reaches it.
-* Two different kernels in one system on the host path or on a Rev core: `kernel_pair.py` takes one
-  device, and Rev takes one coprocessor per core. On Vanadis they run (above); more than two kernels
-  (the core has four units) were not run.
+* Two different kernels in one system on a Rev core: Rev takes one coprocessor per core. On the host path
+  and on Vanadis they run (above), up to four on Vanadis; more than two on the host path were not run.
 * `maxHeapSize` set to something other than the default in a Rev system of your own: `bambu_check`
   takes `rev_max_heap`, and `rev_system.py` does not set `maxHeapSize`.
 * The flow with a base of 4 GiB or more: bambu's own testbench fails there (above), so the kernel was not

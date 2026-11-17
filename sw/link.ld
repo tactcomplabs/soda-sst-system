@@ -24,4 +24,14 @@ SECTIONS
   __kheap1_start = .;
   .kheap1 (NOLOAD) : { . += DEFINED(KHEAP1_SIZE) ? KHEAP1_SIZE : 0; }
   __kheap1_end = .;
+
+  /* the third and fourth kernels (units 2 and 3): none unless KHEAP2_SIZE / KHEAP3_SIZE are given */
+  . = DEFINED(KHEAP2) ? KHEAP2 : 0x51000000;
+  __kheap2_start = .;
+  .kheap2 (NOLOAD) : { . += DEFINED(KHEAP2_SIZE) ? KHEAP2_SIZE : 0; }
+  __kheap2_end = .;
+  . = DEFINED(KHEAP3) ? KHEAP3 : 0x52000000;
+  __kheap3_start = .;
+  .kheap3 (NOLOAD) : { . += DEFINED(KHEAP3_SIZE) ? KHEAP3_SIZE : 0; }
+  __kheap3_end = .;
 }
