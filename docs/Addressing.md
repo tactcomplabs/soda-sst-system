@@ -235,6 +235,8 @@ stops there: the kernel built at that base runs on Rev (above), so the limit is 
 
 ## Relocating the kernel's memory
 
+![Relocation: the engine translates the window's addresses, the arguments pass unchanged](img/relocation.svg)
+
 The kernel can be moved without being rebuilt: its component translates the address of every
 request in a window, and only the address. Three parameters of `BambuKernelHost`, `BambuKernelRoCC`
 and the Rev coprocessor (default: off):
@@ -297,6 +299,8 @@ the window (they cannot today either, the heap is there); Rev takes one coproces
 instances are a host or Vanadis arrangement, and need the verilator-sst fix above.
 
 ### Relocating on Vanadis
+
+![The address space of a Vanadis program with up to four kernel memories](img/vanadis_address_space.svg)
 
 Behind Vanadis's data TLB the kernel's requests are the program's virtual addresses, so the
 relocated memory has to be mapped in the process, and the program has to say so when it is linked:

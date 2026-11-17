@@ -18,6 +18,8 @@ This repository replaces the testbench with a system. A core (or a stand-in for 
 buffers, starts the kernel, waits for it and checks the result, while the kernel's hardware sits
 on the memory system like any other device.
 
+![From a kernel to a system: the build flow, the engine and its four owners](docs/img/flow_and_hosts.svg)
+
 ## Layout
 
 | Path | Holds |
