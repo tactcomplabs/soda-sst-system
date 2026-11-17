@@ -437,7 +437,7 @@ own kernel memory (`kernel_data.h`, from `gen_driver.py`).
   host path).
 * `readSize=1` under a real MMU, with a read at the end of a mapped page: `scripts/pageend_test.sh <kernel>...` ends the
   generic driver's data exactly at a page boundary (`sw/driver.c -DARENA_AT_END`; the core itself faults on the page after
-  it, `-DPROBE_AFTER_ARENA`) and runs `--read-size 1` and `--read-size 0`. atax, bicg, mvt, gesummv and gemm pass both
-  ways. What this does not show: that a kernel read touched the last 8 bytes (the kernels' last argument is mostly a
+  it, `-DPROBE_AFTER_ARENA`) and runs `--read-size 1` and `--read-size 0`. all 13 PolyBench kernels (gemm, atax, bicg, mvt, gesummv, trmm, symm, syrk, syr2k, gemver, doitgen, twomm,
+  threemm) pass both ways. What this does not show: that a kernel read touched the last 8 bytes (the kernels' last argument is mostly a
   result), so an 8-byte read that crosses the boundary has not been seen to fail or succeed; `readSize=1` (the default)
   asks for no more than the kernel uses.

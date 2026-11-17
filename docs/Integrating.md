@@ -156,7 +156,8 @@ builds `examples/rev_user/gemm_chain.c` and `bicg_pair.c` for both (Vanadis: fre
 the configuration is `configs/system.py`). What differs: the kernel's own memory is reserved by the linker script
 and mapped by the generated `<kernel>_start()` (it also writes the constants trmm and symm have), the first call is
 slower (the OS maps a page on its first touch), and `USE.txt` in that directory has the compile and `sst` lines.
-The unit (`BK_UNIT` 0 to 3) selects which of up to four kernels the program calls.
+trmm and symm, which have constant tables, run through it from `examples/rev_user/trmm_symm.c` (checked against the
+core's own computation; without the constants written trmm fails, with them it passes). The unit (`BK_UNIT` 0 to 3) selects which of up to four kernels the program calls.
 
 ## Not covered
 

@@ -33,10 +33,10 @@ example() {   # example <kernel> <program>
       grep -E "call|bicg|PASSED|FAILED|FATAL|Simulation is complete")
 }
 
-vanadis_example() {   # vanadis_example <kernel> <program>: the same program source on a Vanadis core
-  local kernel="$1" prog="$2" work="$HERE/build/$1"
+vanadis_example() {   # vanadis_example <kernel> <program> [defines]: the same program source on a Vanadis core
+  local kernel="$1" prog="$2" defs="${3:-}" work="$HERE/build/$1"
   local cc="${CC:-riscv64-elf-gcc}"
-  "$cc" -march=rv64imafd -mabi=lp64d -O1 -mno-relax -nostdlib -static -ffreestanding -I"$work/package/vanadis" \
+  "$cc" -march=rv64imafd -mabi=lp64d -O1 -mno-relax -nostdlib -static -ffreestanding $defs -I"$work/package/vanadis" \
     -I"$HERE/sw" -T "$HERE/sw/link.ld" -Wl,--no-warn-rwx-segments \
     -Wl,--defsym=KHEAP_SIZE="$("$HERE/scripts/kheap_size.py" "$work/model")" \
     -o "$work/$prog.vanadis.exe" "$HERE/sw/crt0.S" "$HERE/examples/rev_user/$prog.c"
@@ -54,4 +54,10 @@ example bicg bicg_pair
 if command -v "${CC:-riscv64-elf-gcc}" > /dev/null; then
   vanadis_example gemm gemm_chain
   vanadis_example bicg bicg_pair
+  # trmm and symm carry constant tables in the kernel's memory, which the generated header writes there
+  for k in trmm symm; do
+    [ -f "$HERE/build/$k/model/build/libverilatorsst${k}Direct.dylib" ] || "$HERE/scripts/polybench_host.sh" "$k"
+    "$HERE/scripts/package_kernel.sh" "$k" > /dev/null
+    vanadis_example "$k" trmm_symm "-DUSE_$(echo "$k" | tr a-z A-Z)"
+  done
 fi
