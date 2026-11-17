@@ -20,24 +20,29 @@ on the memory system like any other device.
 
 ![From a kernel to a system: the build flow, the engine and its four owners](docs/img/flow_and_hosts.svg)
 
+## Where to start
+
+| I want to… | Go to |
+|---|---|
+| see the whole flow work once (gemm, about 3 minutes) | [Use](#use) below: `scripts/gemm_mini.sh` |
+| run another PolyBench kernel, with or without a core | [Use](#use) below; [scripts/](scripts/README.md) |
+| know which SST system does what (stand-alone host, Vanadis core, Rev core), with pictures | [configs/](configs/README.md) |
+| call a kernel from my own C program, on Rev or Vanadis | [docs/Integrating.md](docs/Integrating.md); `examples/rev_user/` |
+| write my own coprocessor on Rev's `RevMemCoProc` | [examples/rev_memcoproc](examples/rev_memcoproc/README.md) |
+| move the kernel's memory, or understand its address checks | [docs/Addressing.md](docs/Addressing.md) |
+| write programs for the cores | [sw/](sw/README.md) |
+| understand how it is built and what the results are | [docs/DESIGN.md](docs/DESIGN.md) |
+
 ## Layout
 
 | Path | Holds |
 |---|---|
-| `src/` | the SST element library `sodakernel`: `BambuKernelEngine` (a bambu kernel over its native memory ports, as StandardMem requests), `BambuKernelDevice` (what the owners below share: parameters, clock, engine, statistics, constants), `BambuKernelHost` (the kernel as a stand-alone component with a testbench's roles) and `BambuKernelRoCC` (as a RoCC accelerator of a Vanadis core). `src/rev/`: library `sodarev` (needs Rev): `BambuKernelRevCoProc` (the kernel as a coprocessor of a Rev core, on Rev's `RevMemCoProc`) and `RevSpikeCoProc` (the first spike, docs/RevSpike.md) |
-| `configs/` | SST Python configs: `baseline.py` (memory system, no accelerator), `kernel.py` (a kernel on it, no core), `kernel_pair.py` (two kernels, the same or different, on one memory), `system.py` (a Vanadis core with one to four kernels attached, one per RoCC unit), `rev_system.py` (a Rev core with it), `rev_spike.py`, `rev_plain.py` (a Rev core alone, for `scripts/rev_limits.sh`); `bambu_rev.py` (`add_kernel`, for your own config), `bambu_stats.py` (statistics to CSV) and `bambu_check.py` (checks of the kernel's memory against the system before the run) |
-| `sw/` | programs for the cores: for Vanadis (freestanding RISC-V, no libc; `make -C sw`, `link.ld` reserves the kernel's memory, `make -C sw KHEAP=...` moves it): `gemm.c`, `gemm2.c` (two instances), the generic `driver.c` and `drivern.c` (two to four different kernels); for Rev (`make -C sw/rev`): `gemm.c`, the generic `driver.c`, `overlap.c`, `spike.c`, and the C API `bambu_kernel.h` |
-| `scripts/gemm_mini.sh` | gemm MINI end to end: PyTorch, Verilog, verilator-sst model, SST run on the stand-alone host, a Vanadis core and a Rev core |
-| `scripts/polybench_host.sh`, `scripts/polybench_rev.sh`, `scripts/polybench_vanadis.sh`, `scripts/polybench_vanadis_multi.sh` (two to four kernels on one core; `polybench_vanadis_pair.sh` is its two-kernel form), `scripts/gen_driver.py`, `scripts/gen_bambu_tb.py`, `scripts/check_golden.py` | any PolyBench kernel: through bambu and the stand-alone host, and on a Rev or a Vanadis core with a generic driver program generated from bambu's testbench (`sw/rev/driver.c`, `sw/driver.c`) |
-| `scripts/package_kernel.sh`, `configs/bambu_rev.py`, `sw/rev/bambu_kernel.h`, `sw/vanadis/bambu_kernel.h`, `examples/rev_user/` | the integration kit: use a kernel from your own program on a Rev core and your own SST system, or on a Vanadis core with the same program source (docs/Integrating.md); `scripts/example_user.sh` runs the example |
-| `scripts/overlap.sh`, `sw/rev/overlap.c` | the core works while the kernel runs: times the work alone, the kernel alone and both (docs/DESIGN.md) |
-| `examples/rev_memcoproc/`, `scripts/example_memcoproc.sh` | an example of your own coprocessor on Rev's `RevMemCoProc` base class, with no bambu in it: sums an array through a memory port of its own |
-| `scripts/build_kernel.sh`, `scripts/kernel_memory.py`, `scripts/kheap_size.py` | builds the verilator-sst Direct model of a bambu kernel, and records where its own memory is (`kernel_memory.json`) |
-| `scripts/pageend_test.sh` | `readSize` with the program's data ending at a page boundary on Vanadis (docs/Addressing.md) |
-| `scripts/relocate_test.sh` | moving the kernel's memory at run time, on Rev (also above 2 GiB), on Vanadis and for two instances; the run-time and static checks (docs/Addressing.md) |
-| `scripts/rev_limits.sh`, `sw/rev/limits.c` | what a Rev core does when a program's heap or stack grows too large (docs/Addressing.md) |
-| `scripts/env.sh` | `source` it to get `sst` (16.0) and the soda-benchmarks tools on `PATH` |
-| `docs/` | `DESIGN.md` (architecture, what the adapter does, what it took to get right, results), `Integrating.md` (use a kernel from your own program), `Extension.md` (the coprocessor instructions), `Addressing.md` (where the kernel's memory is, where it can go, moving it, and the checks; with `img/`), `RevSpike.md` (the first Rev spike, superseded) |
+| [`src/`](src/) | the SST element libraries: `sodakernel` (`BambuKernelEngine`, `BambuKernelDevice`, `BambuKernelHost`, `BambuKernelRoCC`) and, needing Rev, `sodarev` (`src/rev/`: `BambuKernelRevCoProc`, `RevSpikeCoProc`) |
+| [`configs/`](configs/README.md) | the SST systems, with a picture of each, and helpers for your own |
+| [`sw/`](sw/README.md) | programs for the Vanadis and Rev cores, and the kernel C API |
+| [`scripts/`](scripts/README.md) | the flow: PyTorch to Verilog to SST, packaging, tests |
+| [`examples/`](examples/) | `rev_user` (a kernel from your own program) and `rev_memcoproc` (your own coprocessor) |
+| [`docs/`](docs/) | `DESIGN.md`, `Integrating.md`, `Extension.md` (the coprocessor instructions), `Addressing.md`, `RevSpike.md` (superseded); `img/` has the pictures |
 
 ## Needs
 
