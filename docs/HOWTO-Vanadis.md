@@ -1,0 +1,106 @@
+# HOWTO: a kernel on a Vanadis core
+
+The kernel is a RoCC accelerator of a Vanadis RISC-V core. Its requests are virtual addresses that
+go through the core's data TLB and caches, so a pointer in your program is a pointer to the kernel.
+Up to four kernels, one per RoCC unit (custom-0 to custom-3).
+
+![a Vanadis core with a kernel](img/topology/vanadis.svg)
+
+([all the systems](../configs/README.md); the other path is [a Rev core](HOWTO-Rev.md).)
+
+## Needs
+
+* SST 16.0 with Vanadis; `riscv64-elf-gcc` (freestanding, no libc); `source scripts/env.sh`.
+* The kernel built (step 1). Everything else here is in this repository.
+
+## 1. Build the kernel
+
+```bash
+scripts/polybench_host.sh gemm        # any name from `sb_cli list`; about 2 minutes
+```
+
+PyTorch, soda-opt and bambu make the Verilog; Verilator makes the model (`build/gemm/model`); the
+kernel runs in SST with no core as a check. (`scripts/gemm_mini.sh` does this for gemm and then runs it
+on every kind of core.)
+
+## 2. Run it with the generic program
+
+```bash
+scripts/polybench_vanadis.sh gemm
+```
+
+This builds `sw/driver.c` with bambu's testbench data for the kernel, links it with the kernel's
+memory reserved, runs `configs/system.py` and checks the result against bambu's. You should see the
+kernel's cycles per run and `PASSED`:
+
+```text
+gemm on the kernel, kernel cycles per run: 455281 425574 425582
+PASSED
+```
+
+The first run is the slowest: the OS maps a page on its first touch. `RUNS=1` changes the count.
+
+## 3. Call the kernel from your own program
+
+```bash
+scripts/package_kernel.sh gemm        # build/gemm/package/vanadis/: the header, bambu_kernel.h, USE.txt
+```
+
+```c
+#include "gemm_kernel.h"                    /* generated; brings in bambu_kernel.h */
+static float A[600], B[750], C[500], out[500], alpha = 1.5f, beta = 0.5f;
+...
+gemm_run(&alpha, &beta, C, A, B, out);      /* start and wait */
+/* or: gemm_start(...); work on the core; bk_wait(); */
+```
+
+Arguments are in the order of the PyTorch `forward()`, results last; every one is a pointer to
+contiguous, aligned memory your program owns. Do not write the inputs or touch the results between
+`*_start` and `bk_wait`. The rules and the details are in [Integrating](Integrating.md).
+
+Compile and run (the paths are filled in in `build/gemm/package/vanadis/USE.txt`):
+
+```bash
+riscv64-elf-gcc -march=rv64imafd -mabi=lp64d -O2 -mno-relax -nostdlib -static -ffreestanding \
+  -Ibuild/gemm/package/vanadis -Isw -T sw/link.ld -Wl,--no-warn-rwx-segments \
+  -Wl,--defsym=KHEAP_SIZE=$(scripts/kheap_size.py build/gemm/model) -o prog.exe sw/crt0.S prog.c
+SST_LIB_PATH=build/elements sst configs/system.py -- --exe prog.exe --device gemm --model-dir build/gemm/model
+```
+
+`examples/rev_user/` has worked programs (`scripts/example_user.sh` builds them for Vanadis and Rev
+from the same source).
+
+## 4. Move the kernel's memory
+
+The kernel allocates its own memory at 0x40000000 (about 390 KiB). To put it elsewhere without
+rebuilding the kernel, link the program with it there and tell the core:
+
+```bash
+HEAP_TARGET=0x50000000 scripts/polybench_vanadis.sh gemm
+# by hand: -Wl,--defsym=KHEAP=0x50000000 at link, and --heap-target 0x50000000 for sst
+```
+
+## 5. More than one kernel
+
+```bash
+scripts/polybench_vanadis_multi.sh gemm symm mvt syrk       # two to four, build each first (step 1)
+```
+
+Each goes on the next unit, with its memory at 0x40000000, 0x50000000, 0x51000000, 0x52000000.
+By hand, as the script does: link with `-Wl,--defsym=KHEAPn=<target> -Wl,--defsym=KHEAPn_SIZE=<size>` for
+each kernel after the first (n = 1 to 3; `scripts/kheap_size.py` gives the size), and pass
+`--kernel DEVICE:MODEL_DIR:TARGET` to `configs/system.py` for each. Calls go to a kernel through its
+RoCC unit (`BK_UNIT` in `sw/vanadis/bambu_kernel.h`); `sw/drivern.c` is the worked example.
+
+![four kernels on one core](img/topology/vanadis_4kernels.svg)
+
+## When it does not work
+
+| You see | Cause |
+|---|---|
+| `bambu_check: the program ... does not map the kernel's memory` | the program was not linked with the kernel's memory where `--heap-target` (or 0x40000000) puts it: `KHEAP`, `KHEAP_SIZE` |
+| `bambu_check: kernels 0 and 1 overlap` | give each kernel its own target (step 5) |
+| the result is wrong only for trmm or symm | they have constant tables: use the generated `<kernel>_start` (it writes them), not `bk_set_arg` directly |
+| the first call is much slower than the rest | normal: pages are mapped on first touch; `bk_touch(ptr, bytes)` does it beforehand |
+
+The rest: [Integrating](Integrating.md) ("When it does not work") and [Addressing](Addressing.md).

@@ -1,5 +1,8 @@
 # Using a kernel in your own program and system
 
+This is the reference. For the steps from nothing to a running kernel, start with
+[HOWTO-Rev](HOWTO-Rev.md) or [HOWTO-Vanadis](HOWTO-Vanadis.md).
+
 How to take a kernel the flow has generated and call it from your own code on a Rev core, in an SST
 system you configure yourself. Everything here is exercised by `scripts/example_user.sh`
 (`examples/rev_user/`), on a system that is not the one the flow's scripts use:

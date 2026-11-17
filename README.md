@@ -27,7 +27,9 @@ on the memory system like any other device.
 | see the whole flow work once (gemm, about 3 minutes) | [Use](#use) below: `scripts/gemm_mini.sh` |
 | run another PolyBench kernel, with or without a core | [Use](#use) below; [scripts/](scripts/README.md) |
 | know which SST system does what (stand-alone host, Vanadis core, Rev core), with pictures | [configs/](configs/README.md) |
-| call a kernel from my own C program, on Rev or Vanadis | [docs/Integrating.md](docs/Integrating.md); `examples/rev_user/` |
+| run a kernel on a Vanadis core, step by step | [docs/HOWTO-Vanadis.md](docs/HOWTO-Vanadis.md) |
+| run a kernel on a Rev core, step by step | [docs/HOWTO-Rev.md](docs/HOWTO-Rev.md) |
+| call a kernel from my own C program (the reference for both) | [docs/Integrating.md](docs/Integrating.md); `examples/rev_user/` |
 | write my own coprocessor on Rev's `RevMemCoProc` | [examples/rev_memcoproc](examples/rev_memcoproc/README.md) |
 | move the kernel's memory, or understand its address checks | [docs/Addressing.md](docs/Addressing.md) |
 | write programs for the cores | [sw/](sw/README.md) |
@@ -42,7 +44,7 @@ on the memory system like any other device.
 | [`sw/`](sw/README.md) | programs for the Vanadis and Rev cores, and the kernel C API |
 | [`scripts/`](scripts/README.md) | the flow: PyTorch to Verilog to SST, packaging, tests |
 | [`examples/`](examples/) | `rev_user` (a kernel from your own program) and `rev_memcoproc` (your own coprocessor) |
-| [`docs/`](docs/) | `DESIGN.md`, `Integrating.md`, `Extension.md` (the coprocessor instructions), `Addressing.md`, `RevSpike.md` (superseded); `img/` has the pictures |
+| [`docs/`](docs/) | `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `DESIGN.md`, `Integrating.md`, `Extension.md` (the coprocessor instructions), `Addressing.md`, `RevSpike.md` (superseded); `img/` has the pictures |
 
 ## Needs
 

@@ -64,6 +64,8 @@ sst configs/kernel_pair.py -- --device atax --run-dir <atax run> --model-dir <at
 
 ## system.py
 
+Step by step: [HOWTO-Vanadis](../docs/HOWTO-Vanadis.md).
+
 ![system.py, one kernel](../docs/img/topology/vanadis.svg)
 
 One Vanadis RISC-V core with MMU, TLBs, L1I/L1D, L2 and memory, running a program, and the kernel
@@ -84,6 +86,8 @@ The program must be linked with each kernel's memory (`make -C sw KHEAP=...`; se
 `--heap-target`, `--read-size`, `--cpu-clock`, `--kernel-clock`, `--stats-file`.
 
 ## rev_system.py
+
+Step by step: [HOWTO-Rev](../docs/HOWTO-Rev.md).
 
 ![rev_system.py](../docs/img/topology/rev.svg)
 
