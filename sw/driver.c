@@ -12,7 +12,16 @@
 #endif
 
 // the arena keeps the alignment of the first argument pointer in bambu's testbench
+#ifdef ARENA_AT_END
+// the arena ends exactly at a page boundary (sw/link.ld .arena_end) and the page after it is unmapped: a
+// kernel read of the last bytes that is wider than the data crosses into it
+#define ARENA_PAGES ((ARENA_SIZE + 4095) / 4096 * 4096)
+static unsigned char arena_raw[ARENA_PAGES] __attribute__((aligned(4096), section(".arena_end")));
+#define ARENA_BASE (arena_raw + ARENA_PAGES - ARENA_SIZE)
+#else
 static unsigned char arena_raw[ARENA_SIZE + 64] __attribute__((aligned(64)));
+#define ARENA_BASE (arena_raw + ARENA_SKEW)
+#endif
 static struct kstatus status __attribute__((aligned(16)));
 extern char __kheap_start[], __kheap_end[]; // the kernel's own memory, reserved by link.ld
 
@@ -24,8 +33,13 @@ int main(void) {
   for (int g = 0; g < NGLOBALS; g++)
     for (unsigned long i = 0; i < globals_runs[g][1]; i++)
       ((volatile unsigned char *)__kheap_start)[globals_runs[g][0] + i] = globals_bytes[globals_runs[g][2] + i];
-  unsigned char *arena = arena_raw + ARENA_SKEW;
+  unsigned char *arena = ARENA_BASE;
 
+#ifdef PROBE_AFTER_ARENA // control: the core itself reads the page after the arena; it stops if that is unmapped
+  put("probing the page after the arena\n");
+  put_u(*(volatile unsigned char *)(arena + ARENA_SIZE));
+  put("\nthe page after the arena is mapped\n");
+#endif
   for (u64 i = 0; i < KARGS; i++)
     ROCC(K_SETARG, i, arena + arg_off[i]);
   ROCC(K_SETSTATUS, &status, 0);

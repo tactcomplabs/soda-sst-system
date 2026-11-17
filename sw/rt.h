@@ -32,6 +32,9 @@ static inline void put_u(u64 v) {
   put(b + i);
 }
 
+// the name the Rev programs use (sw/rev/rt.h), so a program written for a kernel runs on both
+static inline void put_dec(u64 v) { put_u(v); }
+
 static inline void exit_(int code) {
   sys3(93, code, 0, 0);
   for (;;) {}

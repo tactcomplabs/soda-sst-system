@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Write the C header a program uses to call a kernel on a Rev core.
 
-    scripts/gen_kernel_api.py <exp_dir> <testdata.h> <out.h>
+    scripts/gen_kernel_api.py <exp_dir> <testdata.h> <out.h> [<bambu_run_dir>]
+
+With <bambu_run_dir> (the bambu testbench's output, where tb_init.mem is) the header is for a Vanadis core
+(sw/vanadis/bambu_kernel.h): <kernel>_start() first maps the kernel's own memory and writes the constants
+the kernel has (trmm, symm) into it, once, because Vanadis's kernel addresses are virtual.
 
 <exp_dir> is the sb_cli experiment (torchscript.py gives the PyTorch module's parameter names), and
 testdata.h the one soda-benchmarks' --emit-testdata wrote for it (sizes, types and the order the
@@ -33,6 +37,7 @@ def ident(name):
 
 def main():
     exp, tdpath, out = sys.argv[1], sys.argv[2], sys.argv[3]
+    vanadis = sys.argv[4] if len(sys.argv) > 4 else None
     td = TestData(tdpath)
 
     # the PyTorch module's parameter names
@@ -90,7 +95,7 @@ def main():
         " * The kernel takes its parameters in the order bambu found them first used, which is not the",
         f" * order of forward(); these functions take them in the order of forward() (results last) and set",
         f" * the kernel's arguments, in its order: {td.call and [label(it) for it in td.call]}.",
-        " * Read sw/rev/bambu_kernel.h for what the program must keep to.",
+        f" * Read sw/{'vanadis' if vanadis else 'rev'}/bambu_kernel.h for what the program must keep to.",
         " */",
         f"#ifndef {K}_KERNEL_H",
         f"#define {K}_KERNEL_H",
@@ -101,11 +106,34 @@ def main():
     ]
     for it in forward:
         lines.append(f"  {K}_{ident(label(it)).upper()}_ELEMS = {elems(it)},")
+    setup, first = [], []
+    if vanadis:
+        # the kernel's own constants, written by the program into its (virtual) kernel memory, once
+        from gen_driver import load
+        _, init = load(f"{vanadis}/tb_init.mem")
+        params_tb, _ = load(f"{vanadis}/tb_init.mem")
+        base = min(a for a, _ in init)
+        argbase = min(params_tb.values())
+        glob = [(a - base, d) for a, d in init if a < argbase and any(d)]
+        for n, (off, d) in enumerate(glob):
+            setup.append(f"static const unsigned char {k}_const{n}[{len(d)}] = {{" + ",".join(str(b) for b in d) + "};")
+        first = [
+            f"/* Map the kernel's memory and write its constants; the first {k}_start does it. */",
+            f"static inline void {k}_setup(void) {{",
+            "  static int done;",
+            "  if (done)",
+            "    return;",
+            "  done = 1;",
+            "  bk_touch_memory();",
+        ] + [f"  for (unsigned long i = 0; i < {len(d)}; i++)\n    ((volatile unsigned char *)BK_MEMORY_START)[{off} + i] = {k}_const{n}[i];"
+             for n, (off, d) in enumerate(glob)] + ["}", ""]
     lines += [
         "};",
         "",
+    ] + setup + first + [
         f"/* Set the arguments and start the kernel; returns at once. */",
         f"static inline void {k}_start({params}) {{",
+    ] + ([f"  {k}_setup();"] if vanadis else []) + [
         sets,
         "  bk_start();",
         "}",

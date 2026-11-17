@@ -147,6 +147,17 @@ bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) doe
 | `Out of memory / Unable to expand system break` | newlib `printf` or `malloc` in the program: use `rev_write` and static arrays |
 | `SETARG n: the kernel has m arguments`, `START while the kernel is running` | the program broke the interface above |
 
+## On a Vanadis core
+
+`package_kernel.sh` also writes `package/vanadis/`: its own `bambu_kernel.h` (`sw/vanadis/bambu_kernel.h`, the same
+`bk_*` functions on Vanadis's RoCC instructions) and a `<kernel>_kernel.h` with the same `<kernel>_run` and
+`<kernel>_start`, so a program is the same source on a Rev core and on a Vanadis core: `scripts/example_user.sh`
+builds `examples/rev_user/gemm_chain.c` and `bicg_pair.c` for both (Vanadis: freestanding, `sw/link.ld`, no libc;
+the configuration is `configs/system.py`). What differs: the kernel's own memory is reserved by the linker script
+and mapped by the generated `<kernel>_start()` (it also writes the constants trmm and symm have), the first call is
+slower (the OS maps a page on its first touch), and `USE.txt` in that directory has the compile and `sst` lines.
+The unit (`BK_UNIT` 0 to 3) selects which of up to four kernels the program calls.
+
 ## Not covered
 
 Your own coprocessor, which is not a bambu kernel (see `examples/rev_memcoproc`). Two different
@@ -154,6 +165,6 @@ kernels in one system on a Rev core (each bambu kernel with `malloc` expects its
 kernel's memory can be moved, `heap_target` and docs/Addressing.md, but Rev takes one coprocessor per core;
 a Vanadis core runs up to four, `scripts/polybench_vanadis_multi.sh`),
 kernels with weights large enough to need loading at scale, other cores than Rev
-(a Vanadis RoCC accelerator exists, `BambuKernelRoCC`, with a generic driver, `scripts/polybench_vanadis.sh`, but without this kit), and your own PyTorch kernels
+and Vanadis, and your own PyTorch kernels
 (the scripts build the PolyBench ones; `sb_cli` is the way to scaffold others, and then
 `package_kernel.sh` applies to its experiment).

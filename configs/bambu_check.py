@@ -14,7 +14,7 @@
 # backend_size           the backend's mem_size ("2GiB" or bytes); its range starts at ctrl_start
 # rev_mem_size           the RevCPU's memSize, if the core is a Rev: the kernel's memory must not be
 #                        in the top of it, where Rev keeps its stack
-# rev_exe, rev_max_heap  the Rev program (its ELF) and the RevCPU's maxHeapSize (default memSize / 4): the
+# rev_exe, rev_max_heap  the Rev program (its ELF) and the RevCPU's maxHeapSize (an address; default memSize / 4): the
 #                        kernel's memory must not overlap the program's own memory (error), and inside
 #                        Rev's heap segment above it is a warning
 #
@@ -123,10 +123,10 @@ def problems(heap_range, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, 
                         errors.append("%s overlaps the program's own memory, 0x%X-0x%X (its code, data and bss)"
                                       % (mem, lo, hi - 1))
                 static_end = program[-1][1]
-                heap_end = static_end + (rev_max_heap if rev_max_heap is not None else rev_mem_size // 4)
+                heap_end = rev_max_heap if rev_max_heap is not None else rev_mem_size // 4   # an address, not a size
                 if base < heap_end and end > static_end and not errors:
-                    warnings.append("%s is inside Rev's heap segment, 0x%X-0x%X (maxHeapSize above the program's "
-                                    "static data): the program's malloc or brk could be given it" %
+                    warnings.append("%s is inside Rev's heap segment, 0x%X-0x%X (up to maxHeapSize, an address, from the end of the "
+                                    "program's static data): the program's malloc or brk could be given it" %
                                     (mem, static_end, heap_end - 1))
             if not errors and not any("heap segment" in w for w in warnings):
                 warnings.append("%s is inside Rev's memSize (0x%X): safe only if the program's heap and "

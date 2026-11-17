@@ -33,5 +33,25 @@ example() {   # example <kernel> <program>
       grep -E "call|bicg|PASSED|FAILED|FATAL|Simulation is complete")
 }
 
+vanadis_example() {   # vanadis_example <kernel> <program>: the same program source on a Vanadis core
+  local kernel="$1" prog="$2" work="$HERE/build/$1"
+  local cc="${CC:-riscv64-elf-gcc}"
+  "$cc" -march=rv64imafd -mabi=lp64d -O1 -mno-relax -nostdlib -static -ffreestanding -I"$work/package/vanadis" \
+    -I"$HERE/sw" -T "$HERE/sw/link.ld" -Wl,--no-warn-rwx-segments \
+    -Wl,--defsym=KHEAP_SIZE="$("$HERE/scripts/kheap_size.py" "$work/model")" \
+    -o "$work/$prog.vanadis.exe" "$HERE/sw/crt0.S" "$HERE/examples/rev_user/$prog.c"
+  mkdir -p "$work/example_run_vanadis"
+  echo "== $prog on a Vanadis core (configs/system.py)"
+  (cd "$work/example_run_vanadis" && rm -f stdout-* stderr-* &&
+    sst "$HERE/configs/system.py" -- --exe "$work/$prog.vanadis.exe" --device "$kernel" --model-dir "$work/model" |
+      grep -E "FATAL|Simulation is complete" ; cat stdout-*)
+}
+
 example gemm gemm_chain
 example bicg bicg_pair
+
+# the same two programs on a Vanadis core, if its compiler is there
+if command -v "${CC:-riscv64-elf-gcc}" > /dev/null; then
+  vanadis_example gemm gemm_chain
+  vanadis_example bicg bicg_pair
+fi
