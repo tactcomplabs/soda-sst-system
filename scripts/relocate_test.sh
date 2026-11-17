@@ -99,7 +99,8 @@ if [ -d "$HERE/build/atax/model" ] && [ -d "$HERE/build/gesummv/model" ]; then
       --model-dir "$HERE/build/atax/model" --device1 gesummv \
       --run-dir1 "$HERE/build/gesummv/exp/output/bambu-devpanda-tb/baseline" --model-dir1 "$HERE/build/gesummv/model" 2>&1 |
     grep -E "BambuKernelHost: (PASSED|FAILED)|bambu_check|FATAL" | tee pair2.log | cut -c1-150
-  if grep -q "$sa" pair2.log && grep -q "$sg" pair2.log && [ "$(grep -c PASSED pair2.log)" = 2 ]; then
+  sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 reads \2 writes/' pair2.log > pair2.counts
+  if grep -qx "$sa" pair2.counts && grep -qx "$sg" pair2.counts && [ "$(grep -c PASSED pair2.log)" = 2 ]; then
     echo "OK: both kernels passed with the request counts of their single runs ($sa; $sg)"
   else
     echo "NOT OK: the two kernels differ from their single runs" >&2; exit 1
