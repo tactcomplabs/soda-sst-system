@@ -2,11 +2,13 @@
 # kernel_pair.py
 #
 # Two instances of one bambu kernel (the same verilator-sst model, which has its heap at the fixed
-# address bambu gave it) in one memory system, each moved to its own address by relocation: both
-# run at the same time on the same L1 and memory, and each checks its own result.
+# address bambu gave it), or two different kernels, in one memory system, each moved to its own address
+# by relocation: both run at the same time on the same L1 and memory, and each checks its own result.
 #
 #   sst configs/kernel_pair.py -- --device gemm --run-dir build/gemm/exp/output/bambu-devpanda-tb/baseline \
 #       --model-dir build/gemm/model [--target0 0x40000000] [--target1 0x50000000]
+#   ... --device atax --run-dir <atax>/... --model-dir <atax>/model \
+#       --device1 gesummv --run-dir1 <gesummv>/... --model-dir1 <gesummv>/model     (two different kernels)
 #
 # The model must be one whose VPI accesses go to its own instance (a verilator-sst that sets
 # Verilated::threadContextp(ContextP) before them); with the plain one both instances drive one model.
@@ -27,6 +29,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--device", required=True, help="device name the model was built with")
 parser.add_argument("--run-dir", required=True, help="bambu output directory of the kernel")
 parser.add_argument("--model-dir", required=True, help="build_kernel.sh work directory")
+parser.add_argument("--device1", help="instance 1's kernel, if it is a different one (then --run-dir1 and --model-dir1 too)")
+parser.add_argument("--run-dir1", help="bambu output directory of instance 1's kernel")
+parser.add_argument("--model-dir1", help="build_kernel.sh work directory of instance 1's kernel")
 parser.add_argument("--target0", type=lambda s: int(s, 0), default=0x40000000, help="where instance 0's memory goes")
 parser.add_argument("--target1", type=lambda s: int(s, 0), default=0x50000000, help="where instance 1's memory goes")
 parser.add_argument("--clock", default="1GHz", help="kernel clock (default 1GHz)")
@@ -40,19 +45,32 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_check  # noqa: E402
 
 MEM_START, MEM_END, BACKEND_SIZE = 0x40000000, 0x7FFFFFFF, "1GiB"
-bambu_check.check_instances(args.model_dir, [args.target0, args.target1], MEM_START, MEM_END, BACKEND_SIZE, host=True)
+# instance 1 is the same kernel as instance 0 unless --device1 says otherwise
+device1 = args.device1 or args.device
+run_dir1 = args.run_dir1 or args.run_dir
+model_dir1 = args.model_dir1 or args.model_dir
+if os.path.abspath(model_dir1) == os.path.abspath(args.model_dir):
+    bambu_check.check_instances(args.model_dir, [args.target0, args.target1], MEM_START, MEM_END, BACKEND_SIZE, host=True)
+else:
+    for md, t in ((args.model_dir, args.target0), (model_dir1, args.target1)):
+        bambu_check.check(md, MEM_START, MEM_END, BACKEND_SIZE, heap_target=t, host=True)
+    bambu_check.check_disjoint([(args.model_dir, args.target0), (model_dir1, args.target1)], host=True)
 
 libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
-libs.append(os.path.join(os.path.abspath(args.model_dir), "build"))
-libs.append(os.path.join(os.path.abspath(args.model_dir), "build", "verilator-sst-element"))
+for md in (args.model_dir, model_dir1):
+    for sub_dir in (("build",), ("build", "verilator-sst-element")):
+        p = os.path.join(os.path.abspath(md), *sub_dir)
+        if p not in libs:
+            libs.append(p)
 os.environ["SST_LIB_PATH"] = ":".join(libs)
 
-run = os.path.abspath(args.run_dir)
 
 bus = sst.Component("bus", "memHierarchy.Bus")
 bus.addParams({"bus_frequency": args.clock})
 
-for i, target in enumerate((args.target0, args.target1)):
+for i, (device, run_dir, target) in enumerate(((args.device, args.run_dir, args.target0),
+                                               (device1, run_dir1, args.target1))):
+    run = os.path.abspath(run_dir)
     host = sst.Component("kernel%d" % i, "sodakernel.BambuKernelHost")
     host.addParams({
         "verbose": args.verbose,
@@ -64,7 +82,7 @@ for i, target in enumerate((args.target0, args.target1)):
         "relocateTo": target,   # the window is all of the image, from 0x40000000
     })
     host.addParams(dict(zip(("validStart", "validEnd"), bambu_check.valid_range(MEM_START, MEM_END, BACKEND_SIZE))))
-    model = host.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
+    model = host.setSubComponent("model", f"verilatorsst{device}Direct.VerilatorSST{device}Direct")
     model.addParams({"clockPort": "clock", "clockFreq": args.clock, "useVPI": 1})
     iface = host.setSubComponent("memory", "memHierarchy.standardInterface")
     sst.Link("kernel%d_bus" % i).connect((iface, "lowlink", "1ns"), (bus, "highlink%d" % i, "1ns"))

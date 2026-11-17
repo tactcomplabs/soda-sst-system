@@ -260,13 +260,27 @@ def vanadis_phdr_address(exe):
     return phdr
 
 
-def check_disjoint(kernels):
-    """Several kernels in one system (one per RoCC unit of a Vanadis core): [(model_dir, heap_target)]. The
-    memory of no two may overlap, each as it will be (moved to its heap_target). Kernels built for the same
-    address (the default 0x40000000) need different targets."""
+def window(model_dir, host=False):
+    """(base, end) of a kernel's memory: its heap, or with host=True all of bambu's image (the heap and the
+    argument data above it, what BambuKernelHost moves); None if it is not recorded."""
+    h = heap(model_dir)
+    if h is None or not host:
+        return h
+    try:
+        with open(os.path.join(model_dir, "kernel_memory.json")) as f:
+            return (h[0], json.load(f).get("image_end", h[1]))
+    except OSError:
+        return h
+
+
+def check_disjoint(kernels, host=False):
+    """Several kernels in one system (one per RoCC unit of a Vanadis core, or the host instances of
+    kernel_pair.py): [(model_dir, heap_target)]. The memory of no two may overlap, each as it will be (moved to
+    its heap_target; host=True: all of bambu's image). Kernels built for the same address (the default
+    0x40000000) need different targets."""
     spans = []
     for i, (model_dir, target) in enumerate(kernels):
-        h = heap(model_dir)
+        h = window(model_dir, host)
         if h is not None:
             spans.append((i, moved(h, target)))
     errors = []

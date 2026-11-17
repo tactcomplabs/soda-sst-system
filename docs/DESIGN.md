@@ -336,8 +336,9 @@ are enabled per component (`component.enableStatistics`).
    provide for it, static and run-time checks, relocation of the kernel's addresses at run time on the
    host, Rev and Vanadis, heaps above 2 GiB (a sign-extension in bambu's Verilog, fixed), and several
    instances of one kernel in one system (a fix in verilator-sst's VPI access), and two different kernels at
-   once on a Vanadis core (`scripts/polybench_vanadis_pair.sh`): done. Open: two different kernels on the
-   host path or a Rev core, and the questions in Addressing.md's "Not checked".
+   once on a Vanadis core (up to four, `scripts/polybench_vanadis_multi.sh`) or on the host path
+   (`kernel_pair.py --device1`): done. Open: two different kernels on a Rev core, and the questions in
+   Addressing.md's "Not checked".
 
 ## Open questions
 

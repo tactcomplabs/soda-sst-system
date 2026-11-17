@@ -48,6 +48,8 @@ static inline void exit_(int code) {
                    : "memory")
 #define ROCC(f7, rs1, rs2) ROCC_UNIT(0x0b, f7, rs1, rs2)
 #define ROCC1(f7, rs1, rs2) ROCC_UNIT(0x2b, f7, rs1, rs2)
+#define ROCC2(f7, rs1, rs2) ROCC_UNIT(0x5b, f7, rs1, rs2)
+#define ROCC3(f7, rs1, rs2) ROCC_UNIT(0x7b, f7, rs1, rs2)
 
 enum { K_SETARG = 0, K_START = 1, K_SETSTATUS = 2 };
 
