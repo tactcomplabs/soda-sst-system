@@ -36,8 +36,8 @@ Newlib RISC-V programs, built with Rev's toolchain (`RVCC`): `make -C sw/rev`.
 | `driver.c` | the generic driver (`scripts/polybench_rev.sh`) |
 | `bambu_kernel.h` | the C API for a kernel on Rev's `Xcoproc` instructions |
 | `overlap.c` | the core works while the kernel runs (`scripts/overlap.sh`) |
-| `limits.c` | heap and stack limits of a Rev core (`scripts/rev_limits.sh`) |
-| `spike.c`, `rt.h` | the first spike's program ([RevSpike](../docs/RevSpike.md)), and a small runtime |
+| `limits.c` | heap and stack limits of a Rev core (`tests/rev_limits.sh`) |
+| `rt.h` | a small runtime (output, cycles) |
 
 ## Your own program
 

@@ -7,7 +7,7 @@
 #        an L1
 #   5. SST runs a Vanadis RISC-V core with the same kernel as its RoCC accelerator: a program
 #      (sw/gemm.c) sets up its own data, starts the kernel and checks the result itself
-#   6. the same with a Rev core (if Rev is installed with the coproc-ext branch, see docs/RevSpike.md):
+#   6. the same with a Rev core (if Rev is installed with the coproc-ext branch, see docs/HOWTO-Rev.md):
 #      the kernel is a RevCoProc with a memory port of its own on the core's cache
 #
 #   scripts/gemm_mini.sh [work_dir]      (default build/gemm)

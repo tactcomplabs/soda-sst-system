@@ -13,6 +13,8 @@ or `scripts/gemm_mini.sh`), which makes `--model-dir` (the verilator-sst model a
 
 ## Which one
 
+Why you would choose one core over another is in [Overview](../docs/Overview.md#choose-a-path).
+
 | I want to… | Use | Core | Kernel is |
 |---|---|---|---|
 | check the SST install and have a reference for memory latency | [`baseline.py`](#baselinepy) | none (a traffic generator) | none |
@@ -21,7 +23,6 @@ or `scripts/gemm_mini.sh`), which makes `--model-dir` (the verilator-sst model a
 | run a program on a RISC-V core that calls the kernel | [`system.py`](#systempy) | Vanadis | a RoCC accelerator (1 to 4) |
 | the same on Rev | [`rev_system.py`](#rev_systempy) | Rev | the core's coprocessor (1) |
 | see what a Rev program does by itself (heap and stack limits) | [`rev_plain.py`](#rev_plainpy) | Rev | none |
-| study the first coprocessor spike | [`rev_spike.py`](#rev_spikepy) | Rev | a spike coprocessor |
 
 For your own system, do not edit these: see [OwnSystem](../docs/OwnSystem.md) (Rev: import the helpers below; Vanadis: copy `system.py`).
 
@@ -106,14 +107,7 @@ Options include `--max-heap` (Rev's `maxHeapSize`, an address), `--heap-target`,
 ![rev_plain.py](../docs/img/topology/rev_plain.svg)
 
 A Rev core on Rev's own memory, nothing else: `sst configs/rev_plain.py -- --exe <exe> [--memsize N]
-[--max-heap N]`. Used by `scripts/rev_limits.sh`.
-
-## rev_spike.py
-
-![rev_spike.py](../docs/img/topology/rev_spike.svg)
-
-A Rev core and `RevSpikeCoProc`, each with a port into one L1 and memory. Superseded by
-`rev_system.py`; see [RevSpike](../docs/RevSpike.md). `REV_EXE=sw/rev/spike.exe sst configs/rev_spike.py`.
+[--max-heap N]`. Used by `tests/rev_limits.sh`.
 
 ## Helpers for your own configuration
 

@@ -28,7 +28,7 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$OUT"
 
 # name -> title and configuration with its arguments (the program and run directory only need to be paths)
-NAMES="baseline host host_pair vanadis vanadis_4kernels rev rev_plain rev_spike"
+NAMES="baseline host host_pair vanadis vanadis_4kernels rev rev_plain"
 title() {
   case "$1" in
     baseline)         echo "configs/baseline.py: a memory system and no accelerator" ;;
@@ -38,7 +38,6 @@ title() {
     vanadis_4kernels) echo "configs/system.py: four kernels on RoCC units custom-0 to custom-3" ;;
     rev)              echo "configs/rev_system.py: a Rev core with a kernel as its coprocessor" ;;
     rev_plain)        echo "configs/rev_plain.py: a Rev core alone" ;;
-    rev_spike)        echo "configs/rev_spike.py: the first Rev spike" ;;
   esac
 }
 cmd() {
@@ -50,7 +49,6 @@ cmd() {
     vanadis_4kernels) echo "$HERE/configs/system.py -- --exe $B/multi_gemm_symm_mvt_syrk/drivern.exe --device gemm --model-dir $M --kernel symm:$B/symm/model:0x50000000 --kernel mvt:$B/mvt/model:0x51000000 --kernel syrk:$B/syrk/model:0x52000000" ;;
     rev)              echo "$HERE/configs/rev_system.py -- --exe $HERE/sw/rev/gemm.exe --device gemm --model-dir $M" ;;
     rev_plain)        echo "$HERE/configs/rev_plain.py -- --exe $HERE/sw/rev/gemm.exe" ;;
-    rev_spike)        echo "$HERE/configs/rev_spike.py" ;;
   esac
 }
 

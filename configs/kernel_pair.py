@@ -12,7 +12,7 @@
 #
 # The model must be one whose VPI accesses go to its own instance (a verilator-sst that sets
 # Verilated::threadContextp(ContextP) before them); with the plain one both instances drive one model.
-# scripts/relocate_test.sh compares each instance's request counts with a single run's.
+# tests/relocate_test.sh compares each instance's request counts with a single run's.
 #
 # --run-dir and --model-dir are those of configs/kernel.py. Each instance's window is all of bambu's
 # memory image (the heap and the argument data), so the two do not touch each other's data. Without

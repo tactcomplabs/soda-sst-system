@@ -47,7 +47,6 @@ target_link_options(sodakernel PRIVATE -undefined dynamic_lookup)
 set(REV_SRC "$ENV{HOME}/git/rev" CACHE PATH "Rev source tree")
 if(EXISTS "${REV_SRC}/include/RevCoProc.h")
   add_library(sodarev SHARED $<TARGET_OBJECTS:bambu_engine>
-    src/rev/RevSpikeCoProc.cpp src/rev/RevSpikeCoProc.h
     src/rev/BambuKernelRevCoProc.cpp src/rev/BambuKernelRevCoProc.h)
   set_property(TARGET sodarev PROPERTY CXX_STANDARD 17)
   target_include_directories(sodarev PRIVATE src src/rev ${VERILATOR_SST_SRC}/verilator-sst-element

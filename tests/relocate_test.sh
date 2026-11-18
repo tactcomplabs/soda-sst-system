@@ -13,7 +13,7 @@
 #      relocated there gives the unrelocated cycles; relocated but not linked there, the static check
 #      stops the run
 #
-#   scripts/relocate_test.sh [work_dir]      (default build/gemm)
+#   tests/relocate_test.sh [work_dir]      (default build/gemm)
 #
 # Needs the Rev toolchain and coproc-ext Rev for 1 to 3 and 5 (they are skipped without), riscv64-elf-gcc for 6; 4 needs only the
 # kernel's model and bambu's output.

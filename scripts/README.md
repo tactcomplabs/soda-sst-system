@@ -26,7 +26,7 @@ data (`build/<kernel>/`) that the other scripts read. Kernel names are those of 
 | `polybench_host.sh` | one kernel: PyTorch to Verilog, checked against bambu's own testbench and PyTorch, then in SST with no core ([`configs/kernel.py`](../configs/README.md#kernelpy)) on an ideal memory and behind an L1 |
 | `polybench_rev.sh` | on a Rev core, with a generic driver program generated from bambu's testbench ([`configs/rev_system.py`](../configs/README.md#rev_systempy)) |
 | `polybench_vanadis.sh` | on a Vanadis core as a RoCC accelerator ([`configs/system.py`](../configs/README.md#systempy)) |
-| `polybench_vanadis_multi.sh`, `polybench_vanadis_pair.sh` | two to four different kernels on one Vanadis core (the pair script is the two-kernel form) |
+| `polybench_vanadis_multi.sh` | two to four different kernels on one Vanadis core |
 | `overlap.sh` | the core works while the kernel runs: the work alone, the kernel alone, both |
 
 ## Using a kernel from your own program
@@ -39,11 +39,7 @@ data (`build/<kernel>/`) that the other scripts read. Kernel names are those of 
 
 ## Checks and tests
 
-| Script | Shows |
-|---|---|
-| `relocate_test.sh` | moving the kernel's memory at run time: on Rev (also above 2 GiB and 4 GiB), on Vanadis, two instances, and the run-time and static checks ([Addressing](../docs/Addressing.md)) |
-| `pageend_test.sh <kernel>...` | `readSize` with the program's data ending at a page boundary on Vanadis |
-| `rev_limits.sh` | what a Rev core does when a program's heap or stack grows too large |
+These are in [`tests/`](../tests/README.md). You do not need them to use a kernel.
 
 ## Building blocks (called by the scripts above)
 

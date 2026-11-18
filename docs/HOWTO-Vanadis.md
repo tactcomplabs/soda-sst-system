@@ -6,7 +6,9 @@ Up to four kernels, one per RoCC unit (custom-0 to custom-3).
 
 ![a Vanadis core with a kernel](img/topology/vanadis.svg)
 
-([all the systems](../configs/README.md); the other path is [a Rev core](HOWTO-Rev.md).)
+Choose this path to run a program with an MMU and OS, or to put several kernels on one core. For a
+simpler core with one kernel, see [a Rev core](HOWTO-Rev.md). [Overview](Overview.md#choose-a-path)
+compares the paths.
 
 ## Needs
 

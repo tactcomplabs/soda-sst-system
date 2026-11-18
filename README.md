@@ -22,8 +22,13 @@ on the memory system like any other device.
 
 ## Where to start
 
+**New here? Read [docs/Overview.md](docs/Overview.md) first.** It explains how the pieces fit
+together and which of the three paths to use: no core (check the RTL in a memory system), a Vanadis
+core (an MMU and OS, up to four kernels) or a Rev core (a simple core, one kernel).
+
 | I want to… | Go to |
 |---|---|
+| understand the parts and choose between no core, Vanadis and Rev | [docs/Overview.md](docs/Overview.md) |
 | see the whole flow work once (gemm, about 3 minutes) | [Use](#use) below: `scripts/gemm_mini.sh` |
 | check that a kernel's RTL works in a memory system, without a core | [configs/](configs/README.md#kernelpy) (`kernel.py`), run by `scripts/polybench_host.sh <kernel>` |
 | run another PolyBench kernel, with or without a core | [Use](#use) below; [scripts/](scripts/README.md) |
@@ -41,12 +46,13 @@ on the memory system like any other device.
 
 | Path | Holds |
 |---|---|
-| [`src/`](src/) | the SST element libraries: `sodakernel` (`BambuKernelEngine`, `BambuKernelDevice`, `BambuKernelHost`, `BambuKernelRoCC`) and, needing Rev, `sodarev` (`src/rev/`: `BambuKernelRevCoProc`, `RevSpikeCoProc`) |
+| [`src/`](src/) | the SST element libraries: `sodakernel` (`BambuKernelEngine`, `BambuKernelDevice`, `BambuKernelHost`, `BambuKernelRoCC`) and, needing Rev, `sodarev` (`src/rev/`: `BambuKernelRevCoProc`) |
 | [`configs/`](configs/README.md) | the SST systems, with a picture of each, and helpers for your own |
 | [`sw/`](sw/README.md) | programs for the Vanadis and Rev cores, and the kernel C API |
 | [`scripts/`](scripts/README.md) | the flow: PyTorch to Verilog to SST, packaging, tests |
 | [`examples/`](examples/) | `rev_user` (a kernel from your own program) and `rev_memcoproc` (your own coprocessor) |
-| [`docs/`](docs/) | `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md), [`Integrating.md`](docs/Integrating.md), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md), [`RevSpike.md`](docs/RevSpike.md) (superseded); `img/` has the pictures |
+| [`docs/`](docs/) | [`Overview.md`](docs/Overview.md) (start here), `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md), [`Integrating.md`](docs/Integrating.md), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md); `img/` has the pictures |
+| [`tests/`](tests/) | checks of specific behaviour (relocation, page boundaries, Rev's heap and stack limits); not needed to use a kernel |
 
 ## Needs
 

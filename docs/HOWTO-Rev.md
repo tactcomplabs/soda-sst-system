@@ -6,7 +6,9 @@ L1, so what the core has just written is what the kernel reads.
 
 ![a Rev core with a kernel](img/topology/rev.svg)
 
-([all the systems](../configs/README.md); the other path is [a Vanadis core](HOWTO-Vanadis.md).)
+Choose this path for the simplest setup with a program driving one kernel, or to put the kernel's
+memory above 2 GiB. For virtual memory or several kernels on one core, see
+[a Vanadis core](HOWTO-Vanadis.md). [Overview](Overview.md#choose-a-path) compares the paths.
 
 ## Needs
 

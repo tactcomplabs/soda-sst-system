@@ -7,7 +7,7 @@
 #                                                   needs scripts/polybench_host.sh for each first
 #
 # Every kernel was built for the memory at 0x40000000: the first stays there, the others are moved to T1, T2,
-# T3 (defaults 0x50000000, 0x51000000, 0x52000000; B_TARGET is T1): the program is linked with each one's memory
+# T3 (defaults 0x50000000, 0x51000000, 0x52000000): the program is linked with each one's memory
 # there (sw/link.ld KHEAP1 to KHEAP3) and the unit relocates the kernel. RUNS (default 3). Needs riscv64-elf-gcc.
 
 set -e -o pipefail
@@ -19,7 +19,7 @@ RUNS="${RUNS:-3}"
 CC="${CC:-riscv64-elf-gcc}"
 NK=$#
 KERNELS=("$@")
-TARGETS=("" "${T1:-${B_TARGET:-0x50000000}}" "${T2:-0x51000000}" "${T3:-0x52000000}")
+TARGETS=("" "${T1:-0x50000000}" "${T2:-0x51000000}" "${T3:-0x52000000}")
 OUT="$HERE/build/multi_$(IFS=_; echo "${KERNELS[*]}")"
 mkdir -p "$OUT"
 

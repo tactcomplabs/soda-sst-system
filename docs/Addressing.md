@@ -141,13 +141,13 @@ was not sent`, which comes later and names nothing. `bambu_check.valid_range(ctr
 backend_size)` computes the range (the controller's, cut at the backend's size) and
 `bambu_rev.add_kernel(..., valid_range=...)` or `host.addParams({"validStart": ..., "validEnd": ...})`
 passes it; `rev_system.py`, `kernel.py`, `kernel_pair.py` and `examples/rev_user/system.py` do.
-`rev_system.py --valid-range FIRST,LAST` overrides it, to try the check (`scripts/relocate_test.sh`).
+`rev_system.py --valid-range FIRST,LAST` overrides it, to try the check (`tests/relocate_test.sh`).
 It costs a comparison per request and no cycles. It sees a request only when the kernel makes it, so
 a bad pointer is found when the kernel reaches it, not before the run; and a range that is
 configured wrongly in the memory system (a controller that does not cover what the range says)
 is not detected.
 
-**When Rev's own heap or stack grows too large** (run: `scripts/rev_limits.sh`, `sw/rev/limits.c`, a Rev
+**When Rev's own heap or stack grows too large** (run: `tests/rev_limits.sh`, `sw/rev/limits.c`, a Rev
 core with no memory system and `memSize` 1 GiB):
 
 * **`malloc` does not work at all.** newlib's first `brk(0)` is already fatal (`Out of memory / Unable to
@@ -224,7 +224,7 @@ anything up to 8 GiB. Rev's `memSize` is 1 GiB unless `rev_system.py --mem-size`
 above it. Larger systems were run too (gemm, 351,404 / 347,470 / 346,083 each time): `memSize` 4 GiB with the
 kernel's memory at 4 GiB (Rev's stack then at 0xFFFFFC00); `memSize` 1 GiB with the kernel's memory at
 12 GiB and a 16 GiB backend; `memSize` and the kernel's memory at 64 GiB with a 128 GiB backend
-(`scripts/relocate_test.sh`).
+(`tests/relocate_test.sh`).
 
 **The flow at another base.** `BAMBU_BASE_ADDRESS` (decimal or 0x..., in soda-benchmarks'
 `c_to_verilog_devpanda_tb.sh`, which converts it: bambu reads 0x... as 0) makes the whole flow, bambu's
@@ -271,7 +271,7 @@ on the way out. Responses carry no address the kernel uses.
   model on one L1 and memory, at 0x40000000 and 0x50000000 by default, and
   `bambu_check.check_instances` checks the targets (each against the system, none overlapping).
 
-Checked on gemm (`scripts/relocate_test.sh`): on a Rev core the model moved to 0x50000000 gives the
+Checked on gemm (`tests/relocate_test.sh`): on a Rev core the model moved to 0x50000000 gives the
 cycles of the unmoved run (351,404 / 347,470 / 346,083), and so does trmm with its constant tables.
 With the backend at 1 GiB, where 0x40000000 is not backed, the unmoved kernel is stopped by
 `bambu_check` and the one moved to 0x20000000 passes; on the host path a memory that starts at
@@ -291,7 +291,7 @@ verilator-sst; the change is not in its repository, and every model has to be re
 Two instances were also run for trmm and symm (which carry constant tables), bicg (two results) and
 syrk, models rebuilt with the fix: each instance gives the request counts of a single run (e.g. trmm
 29,667 reads and 16,844 writes) and passes. Until the fix is in the verilator-sst you use, a single
-instance per process is the supported case, and `scripts/relocate_test.sh`
+instance per process is the supported case, and `tests/relocate_test.sh`
 fails on the counts, not only on PASSED.
 
 Limits: a kernel that returns a heap pointer to the program would hand it a kernel-space address
@@ -352,7 +352,7 @@ memory at 0x80000000 or above does not even link here: `relocation truncated to 
 R_RISCV_HI20` (with `-mcmodel=medany`, `R_RISCV_PCREL_HI20`), since the program, at 0x10000, cannot
 address a symbol that far up.
 
-Checked on gemm (`scripts/relocate_test.sh`): the program linked at 0x50000000 with the kernel
+Checked on gemm (`tests/relocate_test.sh`): the program linked at 0x50000000 with the kernel
 relocated there gives the cycles of the unrelocated run (455,281 / 425,574 / 425,582 for three runs,
 0 of 1500 wrong), and so does one at 0x68000000 (with the program headers moved to 0x78061000); at
 0x70000000 the check stops it, and relocated but not linked there, the static check stops it. (The
@@ -368,12 +368,11 @@ core's bus; `bambu_check.check_disjoint` stops a configuration whose kernels' me
 built for 0x40000000 need different targets), and `check_program` checks that the program maps each.
 `sw/link.ld` has a second reserved region for it (`KHEAP1`, `KHEAP1_SIZE`) and `sw/gemm2.c` runs two gemm
 instances at once, custom-0 and custom-1, on different data, the second moved to 0x50000000: both pass (first
-runs 454,071 and 455,680 cycles against 455,281 alone; 0 of 1500 results wrong each). `scripts/relocate_test.sh`
+runs 454,071 and 455,680 cycles against 455,281 alone; 0 of 1500 results wrong each). `tests/relocate_test.sh`
 runs it, and the case with the same memory for both.
 
 **Two different kernels** run at the same time on one Vanadis core the same way
-(`scripts/polybench_vanadis_multi.sh <A> <B> [<C> [<D>]]`, `sw/drivern.c`; `polybench_vanadis_pair.sh` is the
-same with two): A on custom-0 with its memory where it was built, the others on custom-1 to custom-3 moved to
+(`scripts/polybench_vanadis_multi.sh <A> <B> [<C> [<D>]]`, `sw/drivern.c`): A on custom-0 with its memory where it was built, the others on custom-1 to custom-3 moved to
 0x50000000, 0x51000000 and 0x52000000 (`T1` to `T3`; each `KHEAP1` to `KHEAP3` in `sw/link.ld`), the data of each
 from bambu's testbench (`gen_driver.py` with a name prefix, `kernel_data_a.h` to `kernel_data_d.h`), each with its
 own arena and constants. Seven pairs, a triple and a quadruple were run, and
@@ -440,7 +439,7 @@ own kernel memory (`kernel_data.h`, from `gen_driver.py`).
   `globalsFile` holds absolute addresses such as 0x40060c00 and would have to be regenerated from that
   build. With relocation it is not needed: trmm's tables move with the window (checked on Rev and on the
   host path).
-* `readSize=1` under a real MMU, with a read at the end of a mapped page: `scripts/pageend_test.sh <kernel>...` ends the
+* `readSize=1` under a real MMU, with a read at the end of a mapped page: `tests/pageend_test.sh <kernel>...` ends the
   generic driver's data exactly at a page boundary (`sw/driver.c -DARENA_AT_END`; the core itself faults on the page after
   it, `-DPROBE_AFTER_ARENA`) and runs `--read-size 1` and `--read-size 0`. all 13 PolyBench kernels (gemm, atax, bicg, mvt, gesummv, trmm, symm, syrk, syr2k, gemver, doitgen, twomm,
   threemm) pass both ways. What this does not show: that a kernel read touched the last 8 bytes (the kernels' last argument is mostly a

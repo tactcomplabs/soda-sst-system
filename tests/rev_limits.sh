@@ -2,7 +2,7 @@
 # What a Rev core does when a program uses more heap or stack than Rev gives it (sw/rev/limits.c;
 # docs/Addressing.md): brk memory is not mapped, mmap stops at maxHeapSize, the stack at 1 MiB.
 #
-#   scripts/rev_limits.sh            needs Rev's newlib toolchain (RVCC) and a coproc-ext Rev
+#   tests/rev_limits.sh            needs Rev's newlib toolchain (RVCC) and a coproc-ext Rev
 
 set -e -o pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
