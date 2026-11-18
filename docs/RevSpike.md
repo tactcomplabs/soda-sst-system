@@ -1,7 +1,7 @@
 # Rev coprocessor spike
 
 *Historical: the first spike, since superseded by `BambuKernelRevCoProc` and Rev's `Xcoproc`
-extension (docs/Extension.md, docs/DESIGN.md). It still runs, with the plain `RV64GC` machine and
+extension ([docs/Extension.md](Extension.md), [docs/DESIGN.md](DESIGN.md)). It still runs, with the plain `RV64GC` machine and
 the coprocessor claiming the instructions itself (`IssueInst`).*
 
 A spike for running bambu kernels as a Rev coprocessor with their own memory port. It uses no
@@ -62,7 +62,7 @@ newlib toolchain (`RVCC`, default `~/git/riscv-tools/...`).
   `maxHeapSize` (default a quarter of `memSize`) above the program's static data, so
   `maxHeapSize` has to grow or the kernel be synthesised with a lower `--base-address`. The
   coprocessor's own port bypasses Rev's segment checks. This corrects the Rev paragraph of
-  Addressing.md, which blamed `memSize`.
+  [Addressing.md](Addressing.md), which blamed `memSize`.
 
 ## Superseded
 
@@ -70,5 +70,5 @@ The spike reads the source registers of a command when it runs the command, not 
 decoded; the core runs on and may have changed them by then (gemm's six SETARGs all saw the loop's
 last values). `BambuKernelRevCoProc` first stalled the hart after the decode to take the operands
 at once; it now uses Rev's `Xcoproc` extension, where the core reads the operands at execute and
-writes `rd` itself (docs/Extension.md), and that, with `RevMemCoProc` for the memory port
+writes `rd` itself ([docs/Extension.md](Extension.md)), and that, with `RevMemCoProc` for the memory port
 (examples/rev_memcoproc), is the one to copy from; the spike's stores happen to run promptly.

@@ -45,14 +45,14 @@ on the memory system like any other device.
 | [`sw/`](sw/README.md) | programs for the Vanadis and Rev cores, and the kernel C API |
 | [`scripts/`](scripts/README.md) | the flow: PyTorch to Verilog to SST, packaging, tests |
 | [`examples/`](examples/) | `rev_user` (a kernel from your own program) and `rev_memcoproc` (your own coprocessor) |
-| [`docs/`](docs/) | `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `DESIGN.md`, `Integrating.md`, `Extension.md` (the coprocessor instructions), `Addressing.md`, `RevSpike.md` (superseded); `img/` has the pictures |
+| [`docs/`](docs/) | `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, [`DESIGN.md`](docs/DESIGN.md), [`Integrating.md`](docs/Integrating.md), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md), [`RevSpike.md`](docs/RevSpike.md) (superseded); `img/` has the pictures |
 
 ## Needs
 
 * SST 16.0 (`scripts/env.sh` finds `~/SSTstable/sst16.0`) with memHierarchy and, for the Vanadis
   core, Vanadis; [verilator-sst](https://github.com/tactcomplabs/verilator-sst/tree/feature/mdpi-testbench-support) and Verilator. Several instances of one kernel in a
   system need verilator-sst at commit e422a36 or later (its VPI accesses go to their own instance:
-  docs/Addressing.md); one instance does not.
+  [docs/Addressing.md](docs/Addressing.md)); one instance does not.
 * [soda-benchmarks](https://github.com/tdysart/soda-benchmarks/tree/tjd-verilator-sst) at commit 7873d84 or later (59bf4b8 or later for `BAMBU_BASE_ADDRESS`, the flow at another base), with its
   toolchain (soda-opt, bambu, torch-mlir), to generate kernels. bambu from the
   [`spike/devpanda-macos-testbench`](https://github.com/tdysart/PandA-bambu/tree/spike/devpanda-macos-testbench)

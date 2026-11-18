@@ -61,7 +61,7 @@ memory.
 * The kernel's own memory (bambu's malloc pool and tables) is at 0x40000000 and up by default,
   about 390 KiB: keep your data out of it. Rev's stack ends just below, for `memSize` up to 1 GiB.
   The address is fixed when the kernel is synthesised (`bambu --base-address=<decimal>`), and the
-  memory system must be built for it: see "Where the heap can go" in Addressing.md.
+  memory system must be built for it: see "Where the heap can go" in [Addressing.md](Addressing.md).
 * One kernel run at a time; `*_start` while it runs stops the simulation. Running it again after
   `bk_wait` is fine (the arguments stay set).
 * Kernels differ in size (MINI dataset here): the generated header has the element counts, and a
@@ -106,7 +106,7 @@ yours to choose: none of them is specific to the kernel.
 ## How it behaves
 
 * Reads and writes of the kernel go through its port into your memory system with its real latencies;
-  with an ideal memory the kernel takes exactly what bambu's own testbench says (DESIGN.md).
+  with an ideal memory the kernel takes exactly what bambu's own testbench says ([DESIGN.md](DESIGN.md)).
 * `START` first waits, inside the coprocessor, for every store the core has queued, so the kernel
   sees the data the program has just written.
 * The instructions are ordinary instructions of the core (Rev's `Xcoproc` extension): operands are
@@ -115,7 +115,7 @@ yours to choose: none of them is specific to the kernel.
 * The core's `machine` must include the extension: `RV64GC_Xcoproc` (the example config does).
   A program that reads the core's cycle counter (`rdcycle`) also needs `Zicntr`:
   `RV64GC_Zicntr_Xcoproc` (`--machine` in `configs/rev_system.py`).
-* The core can work while the kernel runs: `scripts/overlap.sh` measures it (docs/DESIGN.md); the
+* The core can work while the kernel runs: `scripts/overlap.sh` measures it ([docs/DESIGN.md](DESIGN.md)); the
   time of start, work and wait is the longer of the work and the kernel, plus about 1.5% when the
   work shares the L1 with it.
 
@@ -140,11 +140,11 @@ bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) doe
 |---|---|
 | `failed to decode instruction` at the first `bk_` call | `machine` without `_Xcoproc`, or a Rev without the extension |
 | `cannot find a destination for address ...` at start | Rev without the `coproc-ext` branch (the kernel's memory interface never took part in the init phases), or the kernel's interface is not connected |
-| the kernel's memory is where the system has none, or two kernels collide | `heap_target` of `bambu_rev.add_kernel` (or `--heap-target`) moves the kernel's memory without rebuilding it (docs/Addressing.md, "Relocating the kernel's memory") |
+| the kernel's memory is where the system has none, or two kernels collide | `heap_target` of `bambu_rev.add_kernel` (or `--heap-target`) moves the kernel's memory without rebuilding it ([docs/Addressing.md](Addressing.md), "Relocating the kernel's memory") |
 | `bambu_check: ...` and the run stops before it starts | the kernel's memory (recorded when the model was built) does not fit the memory system you configured: the message has the addresses and what to change |
 | `the kernel read/wrote N bytes at 0x..., outside the memory that is served` | the kernel's run-time check: it names the address and its arguments `P0=...`; one of them (or its heap) is not in the memory you configured |
-| `response to a request that was not sent` | an address the memory does not serve: the controller's range, or the backend's `mem_size`, does not cover the kernel's own memory (at 0x40000000 and up by default; checked: a range ending at 0x3FFFFFFF, and a 1 GiB backend, both give this), or a pointer outside the memory range. Addressing.md has the rules |
-| wrong cycle counts, then `response to a request that was not sent` | the kernel's memory overlaps Rev's stack: its base is below `memSize` (see Addressing.md) |
+| `response to a request that was not sent` | an address the memory does not serve: the controller's range, or the backend's `mem_size`, does not cover the kernel's own memory (at 0x40000000 and up by default; checked: a range ending at 0x3FFFFFFF, and a 1 GiB backend, both give this), or a pointer outside the memory range. [Addressing.md](Addressing.md) has the rules |
+| wrong cycle counts, then `response to a request that was not sent` | the kernel's memory overlaps Rev's stack: its base is below `memSize` (see [Addressing.md](Addressing.md)) |
 | `kernel did not finish in N cycles` | a run longer than `max_cycles` (default 200 million kernel cycles): raise it if the kernel is just large, otherwise suspect the arguments |
 | results wrong or stale | read before `bk_wait`; inputs written while it ran; a kernel built for other dimensions; two ports on different caches |
 | `Out of memory / Unable to expand system break` | newlib `printf` or `malloc` in the program: use `rev_write` and static arrays |
@@ -160,13 +160,34 @@ the configuration is `configs/system.py`). What differs: the kernel's own memory
 and mapped by the generated `<kernel>_start()` (it also writes the constants trmm and symm have), the first call is
 slower (the OS maps a page on its first touch), and `USE.txt` in that directory has the compile and `sst` lines.
 trmm and symm, which have constant tables, run through it from `examples/rev_user/trmm_symm.c` (checked against the
-core's own computation; without the constants written trmm fails, with them it passes). The unit (`BK_UNIT` 0 to 3) selects which of up to four kernels the program calls.
+core's own computation; without the constants written trmm fails, with them it passes). The unit (`BK_UNIT` 0 to 3) selects which of up to four kernels the program calls; for several kernels in one program, each kernel's calls go in a file of its own compiled with its unit (`examples/rev_user/two_kernels.c`, gemm on unit 0 and bicg on unit 1 at once, in `scripts/example_user.sh`).
+
+## Your own kernel (not a PolyBench one)
+
+Everything after the Verilog is written for any bambu kernel, but only PolyBench ones have been run through it.
+`scripts/polybench_host.sh <name>` is PolyBench-shaped at one point, `sb_cli init --benchmark_name <name> --dataset MINI
+--dtype float32`: it needs the kernel to be a benchmark that soda-benchmarks knows (a PyTorch module, with its
+dataset and inputs, registered in soda-benchmarks' `benches/experiments/registry.py`). The steps for a kernel of
+your own, and what has and has not been tried:
+
+1. Add it to soda-benchmarks as a benchmark with the same pieces as a PolyBench one (soda-benchmarks' documentation,
+   `docs/`, says how). Not tried here.
+2. `scripts/polybench_host.sh <name>` then does the rest unchanged if the benchmark takes the dataset and dtype the
+   script passes; otherwise edit the `sb_cli init` line (it is one line). Tried only for the 13 PolyBench kernels.
+3. What the later scripts read, if you produce it another way: `build/<name>/exp/output/testdata.h` (the inputs, the
+   results PyTorch computes, the tolerance and the order `forward_kernel` takes its parameters in),
+   `build/<name>/exp/output/bambu-devpanda-tb/baseline/` (bambu's testbench output: `tb_init.mem`, `tb_expected.mem`,
+   `07_results.txt`), `scripts/build_kernel.sh <that directory> <name> build/<name>/model` for the model, and then
+   `scripts/package_kernel.sh <name>` and the HOWTOs apply as they are.
+
+Kernels much larger than the PolyBench ones (ML models, with weights and a heap that never frees) fail in the
+flow today, before anything here is involved: see "Not covered".
 
 ## Not covered
 
 Your own coprocessor, which is not a bambu kernel (see `examples/rev_memcoproc`). Two different
 kernels in one system on a Rev core (each bambu kernel with `malloc` expects its heap at 0x40000000; the
-kernel's memory can be moved, `heap_target` and docs/Addressing.md, but Rev takes one coprocessor per core;
+kernel's memory can be moved, `heap_target` and [docs/Addressing.md](Addressing.md), but Rev takes one coprocessor per core;
 a Vanadis core runs up to four, `scripts/polybench_vanadis_multi.sh`),
 kernels with weights large enough to need loading at scale, other cores than Rev
 and Vanadis, and your own PyTorch kernels

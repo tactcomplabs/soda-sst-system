@@ -120,7 +120,7 @@ kernel (RevCoProc) ──────────── std interface ─┘
 ```
 
 * Instructions (custom-0): SETARG, START, STATUS, CYCLES, in the encoding RoCC uses (funct7 the
-  command, funct3 = xd/xs1/xs2; docs/Extension.md), no status record in memory. START first waits
+  command, funct3 = xd/xs1/xs2; [docs/Extension.md](Extension.md)), no status record in memory. START first waits
   for everything the core has queued (a fence and a read through Rev's own controller), so the
   data the core wrote is in the cache before the kernel looks.
 * **They are a Rev extension, not something the coprocessor claims.** Rev's `Xcoproc` extension
@@ -299,7 +299,7 @@ Rev and Vanadis: three runs, `readSize` 1):
   the kernel's own memory at 0x40060c00 and 0x40061400. The core cannot write there, so the
   generator writes them to `kernel_globals.mem` and the coprocessor loads them in the init phase
   (`globalsFile`, `--globals`), the way the stand-alone host loads its image. Without them trmm gets
-  3,420 of 19,212 bytes wrong. This is the case Addressing.md predicted.
+  3,420 of 19,212 bytes wrong. This is the case [Addressing.md](Addressing.md) predicted.
 * On a Rev core the three runs are nearly identical: the program rewrites the whole arena before each
   run, so the kernel's data is in the cache even in the first run (gemm's hand-written driver
   initialises once, hence its 1% first-run penalty). The difference to ideal memory is the memory
@@ -329,16 +329,16 @@ are enabled per component (`component.enableStatistics`).
    Also done on a Rev core: `scripts/gemm_mini.sh`, 351,404 kernel cycles in the first of three runs.
 5. More kernels (the other 12 PolyBench ones: done, see above), then multiple cores and kernels
    sharing memory (open).
-6. Using a kernel from your own program (`docs/Integrating.md`; step by step: `docs/HOWTO-Rev.md`, `docs/HOWTO-Vanadis.md`), the coprocessor instructions as a
-   Rev extension (`docs/Extension.md`), statistics, the core working while the kernel runs, and
+6. Using a kernel from your own program ([`docs/Integrating.md`](Integrating.md); step by step: `docs/HOWTO-Rev.md`, `docs/HOWTO-Vanadis.md`), the coprocessor instructions as a
+   Rev extension ([`docs/Extension.md`](Extension.md)), statistics, the core working while the kernel runs, and
    Rev's `RevMemCoProc` base class with an example (`examples/rev_memcoproc`): done.
-7. Where the kernel's memory is, and moving it (`docs/Addressing.md`): the memory the system must
+7. Where the kernel's memory is, and moving it ([`docs/Addressing.md`](Addressing.md)): the memory the system must
    provide for it, static and run-time checks, relocation of the kernel's addresses at run time on the
    host, Rev and Vanadis, heaps above 2 GiB (a sign-extension in bambu's Verilog, fixed), and several
    instances of one kernel in one system (a fix in verilator-sst's VPI access), and two different kernels at
    once on a Vanadis core (up to four, `scripts/polybench_vanadis_multi.sh`) or on the host path
    (`kernel_pair.py --device1`): done. Open: two different kernels on a Rev core, and the questions in
-   Addressing.md's "Not checked".
+   [Addressing.md](Addressing.md)'s "Not checked".
 
 ## Open questions
 
@@ -355,10 +355,10 @@ are enabled per component (`component.enableStatistics`).
 * *Resolved:* the kernel's arguments and their order. bambu orders the parameters by first use;
   the flow records that order (`kernel_arg_order.sh`), and `scripts/package_kernel.sh` generates a
   header per kernel whose function takes them in the order of the PyTorch module's `forward()`
-  (docs/Integrating.md), and the generic driver passes them in the kernel's order.
+  ([docs/Integrating.md](Integrating.md)), and the generic driver passes them in the kernel's order.
 * Kernels that use bambu's own malloc (as gemm does) keep their heap at 0x40000000 in the same
   memory; two kernels in one system need separate heaps, which `bambu --base-address` gives
   (checked for one kernel moved to 0x50000000, and the constraints on the memory system, in
-  Addressing.md) or relocation of the kernel's addresses at run time (`relocateFrom`, `relocateSize`,
+  [Addressing.md](Addressing.md)) or relocation of the kernel's addresses at run time (`relocateFrom`, `relocateSize`,
   `relocateTo`; `configs/kernel_pair.py` runs two instances of gemm on one L1 and memory, given a
-  verilator-sst whose VPI accesses go to their own instance: docs/Addressing.md).
+  verilator-sst whose VPI accesses go to their own instance: [docs/Addressing.md](Addressing.md)).

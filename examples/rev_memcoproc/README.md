@@ -2,7 +2,7 @@
 
 An example of Rev's `RevMemCoProc` base class (Rev repository, `include/RevMemCoProc.h`,
 `documentation/CoProcessors.md`), and of a use of the generic coprocessor instructions
-(`docs/Extension.md`), with no bambu in it. `SumCoProc` sums an array of 32-bit words in the
+([`docs/Extension.md`](../../docs/Extension.md)), with no bambu in it. `SumCoProc` sums an array of 32-bit words in the
 program's memory, reading it through a memory port of its own, while the core goes on with other
 work. Use it as a template.
 

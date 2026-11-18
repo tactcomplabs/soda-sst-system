@@ -24,7 +24,7 @@ and the script makes it again).
 | The program for the core | `sw/gemm.c` |
 
 The kernel module is `forward_kernel`: `clock`, `reset` (active low), `start_port`, `done_port`,
-`idle_port`, arguments `P0..P5` (64-bit pointers) and two memory channels (see DESIGN.md).
+`idle_port`, arguments `P0..P5` (64-bit pointers) and two memory channels (see [DESIGN.md](DESIGN.md)).
 
 ## 1. The kernel's own data is at fixed absolute addresses (checked)
 
@@ -44,7 +44,7 @@ intermediate buffer; `libbambu` supplies it):
   them are zero, so zeroed memory is enough (`sw/link.ld` reserves 0x40000000 to 0x40061000).
 * A kernel with constants or weights would have nonzero initial contents there. bambu's testbench
   image (`tb_init.mem`) already carries them; a core-driven flow would have to load them at the
-  same addresses. Done for trmm and symm (their constant tables, see DESIGN.md): the coprocessor
+  same addresses. Done for trmm and symm (their constant tables, see [DESIGN.md](DESIGN.md)): the coprocessor
   loads them through its memory interface in the init phase.
 * The kernel stores absolute addresses in this memory (the heap's own pointers, like `0x40000400`
   written to `freep`). The region cannot be moved by changing the program: it is fixed when the
@@ -357,7 +357,7 @@ relocated there gives the cycles of the unrelocated run (455,281 / 425,574 / 425
 0 of 1500 wrong), and so does one at 0x68000000 (with the program headers moved to 0x78061000); at
 0x70000000 the check stops it, and relocated but not linked there, the static check stops it. (The
 unrelocated first run was 455,444 before `gemm.c` took the range from the linker symbols, then 456,090,
-and moved again when the kernel's reads became the size it asks for; see DESIGN.md.)
+and moved again when the kernel's reads became the size it asks for; see [DESIGN.md](DESIGN.md).)
 
 ### Several kernels on a Vanadis core, and the generic driver
 
@@ -392,7 +392,7 @@ run (atax 8,276 reads and 3,511 writes alone and with gesummv; trmm 29,667 and 1
 independent; their cycles shift with the sharing of the L1 (atax 70,627 alone, 105,608 with gesummv).
 
 All 13 PolyBench kernels run on Vanadis with a generic driver (`sw/driver.c`, `scripts/polybench_vanadis.sh`,
-DESIGN.md has the cycles), and trmm, symm, bicg and syrk relocated to 0x50000000 (the program linked
+[DESIGN.md](DESIGN.md) has the cycles), and trmm, symm, bicg and syrk relocated to 0x50000000 (the program linked
 there with `KHEAP` and the size from `scripts/kheap_size.py`) give exactly the cycles of the unrelocated run.
 Constants (trmm, symm) cannot go through `globalsFile` on Vanadis: it writes physical memory at the
 kernel's addresses, which here are virtual (6,888 of 19,212 bytes wrong), so the program writes them into its

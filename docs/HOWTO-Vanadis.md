@@ -94,10 +94,13 @@ shows what the system needs: link the program with each kernel after the first a
 `-Wl,--defsym=KHEAPn=<target> -Wl,--defsym=KHEAPn_SIZE=<size>` for n = 1 to 3 (`scripts/kheap_size.py`
 gives the size), and pass `--kernel DEVICE:MODEL_DIR:TARGET` to `configs/system.py` for each.
 
-Calling several kernels from your own program is not tested: the generated header and
-`bambu_kernel.h` take the RoCC unit from `BK_UNIT` (0 to 3, `-DBK_UNIT=1`), so the way to use them is
-one source file per kernel, each compiled with its own unit, but no example has been built that way.
-(`sw/drivern.c` does not use the header; it picks the unit's instruction itself.)
+From your own program: `bambu_kernel.h` is a header for one RoCC unit (`BK_UNIT`, 0 to 3), so put each kernel's
+calls in a source file of its own and compile it with its unit (`-DBK_UNIT=1`). `examples/rev_user/two_kernels.c`
+does that for gemm on unit 0 and bicg on unit 1, both running at once (`kernel_unit_gemm.c` and
+`kernel_unit_bicg.c` hold the calls; `scripts/example_user.sh` builds and runs it). Link with
+`KHEAP1_SIZE` and `KHEAP1=0x50000000` for the second kernel, and run with
+`--kernel bicg:<model>:0x50000000`. (`sw/drivern.c` does not use the header; it picks the unit's
+instruction itself.)
 
 ![four kernels on one core](img/topology/vanadis_4kernels.svg)
 

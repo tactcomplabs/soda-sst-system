@@ -7,6 +7,10 @@
 #   bicg_pair.c    calls the bicg kernel, which returns two results and takes its parameters in a
 #                  different order than the PyTorch module lists them
 #
+#   trmm_symm.c    trmm or symm, which have constant tables (Vanadis)
+#   two_kernels.c  gemm on RoCC unit 0 and bicg on unit 1 of a Vanadis core, at the same time, from one
+#                  program (kernel_unit_gemm.c and kernel_unit_bicg.c hold each kernel's calls)
+#
 #   scripts/example_user.sh        builds the kernels first if scripts/polybench_host.sh has not run
 
 set -e -o pipefail
@@ -60,4 +64,21 @@ if command -v "${CC:-riscv64-elf-gcc}" > /dev/null; then
     "$HERE/scripts/package_kernel.sh" "$k" > /dev/null
     vanadis_example "$k" trmm_symm "-DUSE_$(echo "$k" | tr a-z A-Z)"
   done
+
+  # two different kernels from one program: each kernel's calls in a file of its own, compiled for its unit;
+  # the second kernel's memory linked, and relocated by the system, at 0x50000000
+  gw="$HERE/build/gemm"; bw="$HERE/build/bicg"; tw="$HERE/build/two_kernels"
+  mkdir -p "$tw"
+  cc="${CC:-riscv64-elf-gcc}"
+  cflags="-march=rv64imafd -mabi=lp64d -O1 -mno-relax -nostdlib -static -ffreestanding -I$HERE/sw"
+  $cc $cflags -DBK_UNIT=0 -I"$gw/package/vanadis" -c -o "$tw/gemm_unit.o" "$HERE/examples/rev_user/kernel_unit_gemm.c"
+  $cc $cflags -DBK_UNIT=1 -I"$bw/package/vanadis" -c -o "$tw/bicg_unit.o" "$HERE/examples/rev_user/kernel_unit_bicg.c"
+  $cc $cflags -T "$HERE/sw/link.ld" -Wl,--no-warn-rwx-segments \
+    -Wl,--defsym=KHEAP_SIZE="$("$HERE/scripts/kheap_size.py" "$gw/model")" -Wl,--defsym=KHEAP1=0x50000000 \
+    -Wl,--defsym=KHEAP1_SIZE="$("$HERE/scripts/kheap_size.py" "$bw/model")" -o "$tw/two_kernels.exe" \
+    "$HERE/sw/crt0.S" "$HERE/examples/rev_user/two_kernels.c" "$tw/gemm_unit.o" "$tw/bicg_unit.o"
+  echo "== two_kernels on a Vanadis core: gemm on unit 0, bicg on unit 1 (configs/system.py)"
+  (cd "$tw" && rm -f stdout-* stderr-* &&
+    sst "$HERE/configs/system.py" -- --exe two_kernels.exe --device gemm --model-dir "$gw/model" \
+      --kernel "bicg:$bw/model:0x50000000" | grep -E "bambu_check|FATAL|Simulation is complete" ; cat stdout-*)
 fi
