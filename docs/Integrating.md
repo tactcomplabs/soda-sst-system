@@ -108,7 +108,7 @@ yours to choose: none of them is specific to the kernel.
 ## How it behaves
 
 * Reads and writes of the kernel go through its port into your memory system with its real latencies;
-  with an ideal memory the kernel takes exactly what bambu's own testbench says ([DESIGN.md](DESIGN.md)).
+  with an ideal memory the kernel takes exactly what bambu's own testbench says ([Results](Results.md#the-engine-against-bambus-testbench)).
 * `START` first waits, inside the coprocessor, for every store the core has queued, so the kernel
   sees the data the program has just written.
 * The instructions are ordinary instructions of the core (Rev's `Xcoproc` extension): operands are
@@ -117,7 +117,7 @@ yours to choose: none of them is specific to the kernel.
 * The core's `machine` must include the extension: `RV64GC_Xcoproc` (the example config does).
   A program that reads the core's cycle counter (`rdcycle`) also needs `Zicntr`:
   `RV64GC_Zicntr_Xcoproc` (`--machine` in `configs/rev_system.py`).
-* The core can work while the kernel runs: `scripts/overlap.sh` measures it ([docs/DESIGN.md](DESIGN.md)); the
+* The core can work while the kernel runs: `scripts/overlap.sh` measures it ([Results](Results.md#the-core-works-while-the-kernel-runs)); the
   time of start, work and wait is the longer of the work and the kernel, plus about 1.5% when the
   work shares the L1 with it.
 

@@ -40,7 +40,8 @@ core (an MMU and OS, up to four kernels) or a Rev core (a simple core, one kerne
 | write my own coprocessor on Rev's `RevMemCoProc` | [examples/rev_memcoproc](examples/rev_memcoproc/README.md) |
 | move the kernel's memory, or understand its address checks | [docs/Addressing.md](docs/Addressing.md) |
 | write programs for the cores | [sw/](sw/README.md) |
-| understand how it is built and what the results are | [docs/DESIGN.md](docs/DESIGN.md) |
+| understand why it is built the way it is | [docs/DESIGN.md](docs/DESIGN.md) |
+| see what was measured (cycles, errors against PyTorch) | [docs/Results.md](docs/Results.md) |
 
 ## Layout
 
@@ -51,7 +52,7 @@ core (an MMU and OS, up to four kernels) or a Rev core (a simple core, one kerne
 | [`sw/`](sw/README.md) | programs for the Vanadis and Rev cores, and the kernel C API |
 | [`scripts/`](scripts/README.md) | the flow: PyTorch to Verilog to SST, packaging, tests |
 | [`examples/`](examples/) | `rev_user` (a kernel from your own program) and `rev_memcoproc` (your own coprocessor) |
-| [`docs/`](docs/) | [`Overview.md`](docs/Overview.md) (start here), `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md), [`Integrating.md`](docs/Integrating.md), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md); `img/` has the pictures |
+| [`docs/`](docs/) | [`Overview.md`](docs/Overview.md) (start here), `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md) (the decisions and why), [`Results.md`](docs/Results.md), [`Integrating.md`](docs/Integrating.md), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md); `img/` has the pictures |
 | [`tests/`](tests/) | checks of specific behaviour (relocation, page boundaries, Rev's heap and stack limits); not needed to use a kernel |
 
 ## Needs
@@ -138,5 +139,5 @@ the verilator-sst fix above for instances of one model). See [docs/Addressing.md
 
 Not done: two different kernels on a Rev core (the host and a Vanadis core run them), a second
 coprocessor on a Rev core (Rev takes one per core), kernels beyond PolyBench (ML models),
-more than one core. See [docs/DESIGN.md](docs/DESIGN.md)
-for the results and the open questions.
+more than one core. The measurements are in [docs/Results.md](docs/Results.md), the design decisions and
+open questions in [docs/DESIGN.md](docs/DESIGN.md).

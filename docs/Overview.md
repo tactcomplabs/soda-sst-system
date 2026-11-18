@@ -42,7 +42,7 @@ meaning the component that starts the kernel and passes its arguments:
 
 The engine is shared, so a difference in cycles between the setups comes from the memory system
 and not from the kernel model. With ideal memory the engine matches bambu's own cycle count to
-within 2 cycles on all 13 PolyBench kernels ([DESIGN](DESIGN.md)).
+within 2 cycles on all 13 PolyBench kernels ([Results](Results.md#the-engine-against-bambus-testbench)).
 
 ## Choose a path
 
@@ -131,4 +131,4 @@ per-instance VPI fix (commit e422a36 or later).
 - A core with neither RoCC nor a coprocessor interface. This would need a fourth owner, for example a
   memory-mapped device ([OwnSystem](OwnSystem.md#other-cores)).
 
-What has been measured, and how the cycle counts compare, is in [DESIGN](DESIGN.md).
+What has been measured is in [Results](Results.md); why the system is built this way is in [DESIGN](DESIGN.md).

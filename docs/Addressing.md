@@ -355,9 +355,7 @@ address a symbol that far up.
 Checked on gemm (`tests/relocate_test.sh`): the program linked at 0x50000000 with the kernel
 relocated there gives the cycles of the unrelocated run (455,281 / 425,574 / 425,582 for three runs,
 0 of 1500 wrong), and so does one at 0x68000000 (with the program headers moved to 0x78061000); at
-0x70000000 the check stops it, and relocated but not linked there, the static check stops it. (The
-unrelocated first run was 455,444 before `gemm.c` took the range from the linker symbols, then 456,090,
-and moved again when the kernel's reads became the size it asks for; see [DESIGN.md](DESIGN.md).)
+0x70000000 the check stops it, and relocated but not linked there, the static check stops it.
 
 ### Several kernels on a Vanadis core, and the generic driver
 
@@ -391,7 +389,7 @@ run (atax 8,276 reads and 3,511 writes alone and with gesummv; trmm 29,667 and 1
 independent; their cycles shift with the sharing of the L1 (atax 70,627 alone, 105,608 with gesummv).
 
 All 13 PolyBench kernels run on Vanadis with a generic driver (`sw/driver.c`, `scripts/polybench_vanadis.sh`,
-[DESIGN.md](DESIGN.md) has the cycles), and trmm, symm, bicg and syrk relocated to 0x50000000 (the program linked
+[Results](Results.md#all-13-polybench-kernels) has the cycles), and trmm, symm, bicg and syrk relocated to 0x50000000 (the program linked
 there with `KHEAP` and the size from `scripts/kheap_size.py`) give exactly the cycles of the unrelocated run.
 Constants (trmm, symm) cannot go through `globalsFile` on Vanadis: it writes physical memory at the
 kernel's addresses, which here are virtual (6,888 of 19,212 bytes wrong), so the program writes them into its
