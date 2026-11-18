@@ -7,6 +7,7 @@
 #   bicg_pair.c    calls the bicg kernel, which returns two results and takes its parameters in a
 #                  different order than the PyTorch module lists them
 #
+#   vadd_relu.c    out = relu(a + b), a kernel that is not from PolyBench (soda-benchmarks benches/Custom)
 #   trmm_symm.c    trmm or symm, which have constant tables (Vanadis)
 #   two_kernels.c  gemm on RoCC unit 0 and bicg on unit 1 of a Vanadis core, at the same time, from one
 #                  program (kernel_unit_gemm.c and kernel_unit_bicg.c hold each kernel's calls)
@@ -34,7 +35,7 @@ example() {   # example <kernel> <program>
   echo "== $prog on your own system (examples/rev_user)"
   (cd "$work/example_run" &&
     sst "$HERE/examples/rev_user/system.py" -- --exe "$work/$prog.exe" --device "$kernel" --model-dir "$work/model" |
-      grep -E "call|bicg|PASSED|FAILED|FATAL|Simulation is complete")
+      grep -E "call|bicg|vadd_relu|PASSED|FAILED|FATAL|Simulation is complete")
 }
 
 vanadis_example() {   # vanadis_example <kernel> <program> [defines]: the same program source on a Vanadis core
@@ -53,11 +54,13 @@ vanadis_example() {   # vanadis_example <kernel> <program> [defines]: the same p
 
 example gemm gemm_chain
 example bicg bicg_pair
+example vadd_relu vadd_relu       # a kernel that is not a PolyBench one (soda-benchmarks benches/Custom)
 
 # the same two programs on a Vanadis core, if its compiler is there
 if command -v "${CC:-riscv64-elf-gcc}" > /dev/null; then
   vanadis_example gemm gemm_chain
   vanadis_example bicg bicg_pair
+  vanadis_example vadd_relu vadd_relu
   # trmm and symm carry constant tables in the kernel's memory, which the generated header writes there
   for k in trmm symm; do
     [ -f "$HERE/build/$k/model/build/libverilatorsst${k}Direct.dylib" ] || "$HERE/scripts/polybench_host.sh" "$k"

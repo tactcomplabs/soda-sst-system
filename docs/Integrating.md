@@ -164,24 +164,27 @@ core's own computation; without the constants written trmm fails, with them it p
 
 ## Your own kernel (not a PolyBench one)
 
-Everything after the Verilog is written for any bambu kernel, but only PolyBench ones have been run through it.
-`scripts/polybench_host.sh <name>` is PolyBench-shaped at one point, `sb_cli init --benchmark_name <name> --dataset MINI
---dtype float32`: it needs the kernel to be a benchmark that soda-benchmarks knows (a PyTorch module, with its
-dataset and inputs, registered in soda-benchmarks' `benches/experiments/registry.py`). The steps for a kernel of
-your own, and what has and has not been tried:
+The flow takes any kernel that soda-benchmarks knows. `vadd_relu` (`out = relu(a + b)` on 64 floats; soda-benchmarks
+commit 6cafe63 or later, `benches/Custom/vadd_relu/`) was written to try it, and it went through with nothing changed
+here: bambu's testbench and PyTorch agree, and the kernel passes on the stand-alone host, a Rev core and a Vanadis core
+(`scripts/polybench_host.sh vadd_relu`, then `polybench_rev.sh` and `polybench_vanadis.sh`), and from a program of
+its own on both (`examples/rev_user/vadd_relu.c`, in `scripts/example_user.sh`). It has a comparison and a select, which
+no PolyBench kernel has.
 
-1. Add it to soda-benchmarks as a benchmark with the same pieces as a PolyBench one (soda-benchmarks' documentation,
-   `docs/`, says how). Not tried here.
-2. `scripts/polybench_host.sh <name>` then does the rest unchanged if the benchmark takes the dataset and dtype the
-   script passes; otherwise edit the `sb_cli init` line (it is one line). Tried only for the 13 PolyBench kernels.
-3. What the later scripts read, if you produce it another way: `build/<name>/exp/output/testdata.h` (the inputs, the
-   results PyTorch computes, the tolerance and the order `forward_kernel` takes its parameters in),
-   `build/<name>/exp/output/bambu-devpanda-tb/baseline/` (bambu's testbench output: `tb_init.mem`, `tb_expected.mem`,
-   `07_results.txt`), `scripts/build_kernel.sh <that directory> <name> build/<name>/model` for the model, and then
-   `scripts/package_kernel.sh <name>` and the HOWTOs apply as they are.
+To add a kernel of your own, copy that one:
 
-Kernels much larger than the PolyBench ones (ML models, with weights and a heap that never frees) fail in the
-flow today, before anything here is involved: see "Not covered".
+1. In soda-benchmarks, make `benches/<suite>/<name>/<name>.py` with an `nn.Module` whose constructor takes the
+   dimensions by name, an `init_array(**dims, dtype=...)` returning the inputs in the order `forward` takes them
+   (one tensor, or a tuple of them, comes back), and a `utils.py` next to or above it providing `generate_mlir`,
+   `get_dataset_dimensions(kernel, dataset)` and `resolve_dtype` (`benches/Custom/utils.py` shows one with a
+   dataset table of its own). `sb_cli list` then shows it; nothing else is registered.
+2. `scripts/polybench_host.sh <name>`: it passes `--dataset MINI --dtype float32` to `sb_cli init`, so the kernel needs a
+   `MINI` entry and float32 (float64 is the other type the test data supports; others are not tried).
+3. `scripts/package_kernel.sh <name>` and [HOWTO-Rev](HOWTO-Rev.md) or [HOWTO-Vanadis](HOWTO-Vanadis.md) as for any kernel.
+
+Not tried: kernels with constants of their own other than trmm and symm, more than one result besides bicg and mvt,
+element types other than float32, and kernels much larger than the PolyBench ones (ML models, with weights and a heap that
+never frees, fail in the flow before anything here is involved: see "Not covered").
 
 ## Not covered
 

@@ -53,7 +53,7 @@ on the memory system like any other device.
   core, Vanadis; [verilator-sst](https://github.com/tactcomplabs/verilator-sst/tree/feature/mdpi-testbench-support) and Verilator. Several instances of one kernel in a
   system need verilator-sst at commit e422a36 or later (its VPI accesses go to their own instance:
   [docs/Addressing.md](docs/Addressing.md)); one instance does not.
-* [soda-benchmarks](https://github.com/tdysart/soda-benchmarks/tree/tjd-verilator-sst) at commit 7873d84 or later (59bf4b8 or later for `BAMBU_BASE_ADDRESS`, the flow at another base), with its
+* [soda-benchmarks](https://github.com/tdysart/soda-benchmarks/tree/tjd-verilator-sst) at commit 7873d84 or later (59bf4b8 or later for `BAMBU_BASE_ADDRESS`, the flow at another base; 6cafe63 or later for `vadd_relu`, the example of a kernel of your own), with its
   toolchain (soda-opt, bambu, torch-mlir), to generate kernels. bambu from the
   [`spike/devpanda-macos-testbench`](https://github.com/tdysart/PandA-bambu/tree/spike/devpanda-macos-testbench)
   branch writes the addresses of the kernel's memory with a width, which a kernel built at 2 GiB or
