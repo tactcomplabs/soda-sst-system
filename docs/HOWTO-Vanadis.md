@@ -104,6 +104,12 @@ instruction itself.)
 
 ![four kernels on one core](img/topology/vanadis_4kernels.svg)
 
+## 6. Your own SST system
+
+`configs/system.py` is the system the scripts use. For one of your own, copy it, keep the kernels' parts (the checks,
+the RoCC units and their links to the processor bus) and change the rest; [OwnSystem](OwnSystem.md) lists what to keep
+and what the system must provide.
+
 ## When it does not work
 
 | You see | Cause |

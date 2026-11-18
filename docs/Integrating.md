@@ -69,6 +69,8 @@ memory.
 
 ## In your SST configuration
 
+(What a system must provide for any core, and how to add the kernel on Vanadis too: [OwnSystem](OwnSystem.md).)
+
 ```python
 sys.path.insert(0, "<soda-sst-system>/configs")
 import bambu_rev

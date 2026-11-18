@@ -30,6 +30,7 @@ on the memory system like any other device.
 | know which SST system does what (stand-alone host, Vanadis core, Rev core), with pictures | [configs/](configs/README.md) |
 | run a kernel on a Vanadis core, step by step | [docs/HOWTO-Vanadis.md](docs/HOWTO-Vanadis.md) |
 | run a kernel on a Rev core, step by step | [docs/HOWTO-Rev.md](docs/HOWTO-Rev.md) |
+| put a kernel in an SST system of my own | [docs/OwnSystem.md](docs/OwnSystem.md) |
 | call a kernel from my own C program (the reference for both) | [docs/Integrating.md](docs/Integrating.md); `examples/rev_user/` |
 | write my own coprocessor on Rev's `RevMemCoProc` | [examples/rev_memcoproc](examples/rev_memcoproc/README.md) |
 | move the kernel's memory, or understand its address checks | [docs/Addressing.md](docs/Addressing.md) |
@@ -45,7 +46,7 @@ on the memory system like any other device.
 | [`sw/`](sw/README.md) | programs for the Vanadis and Rev cores, and the kernel C API |
 | [`scripts/`](scripts/README.md) | the flow: PyTorch to Verilog to SST, packaging, tests |
 | [`examples/`](examples/) | `rev_user` (a kernel from your own program) and `rev_memcoproc` (your own coprocessor) |
-| [`docs/`](docs/) | `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, [`DESIGN.md`](docs/DESIGN.md), [`Integrating.md`](docs/Integrating.md), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md), [`RevSpike.md`](docs/RevSpike.md) (superseded); `img/` has the pictures |
+| [`docs/`](docs/) | `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md), [`Integrating.md`](docs/Integrating.md), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md), [`RevSpike.md`](docs/RevSpike.md) (superseded); `img/` has the pictures |
 
 ## Needs
 

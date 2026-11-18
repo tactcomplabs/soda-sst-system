@@ -23,7 +23,7 @@ or `scripts/gemm_mini.sh`), which makes `--model-dir` (the verilator-sst model a
 | see what a Rev program does by itself (heap and stack limits) | [`rev_plain.py`](#rev_plainpy) | Rev | none |
 | study the first coprocessor spike | [`rev_spike.py`](#rev_spikepy) | Rev | a spike coprocessor |
 
-For your own system, do not edit these: import the helpers below.
+For your own system, do not edit these: see [OwnSystem](../docs/OwnSystem.md) (Rev: import the helpers below; Vanadis: copy `system.py`).
 
 ## baseline.py
 

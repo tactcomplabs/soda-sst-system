@@ -75,17 +75,17 @@ needs `--machine RV64GC_Zicntr_Xcoproc`. `examples/rev_user/` has more programs
 
 ## 4. Your own SST system
 
-`configs/rev_system.py` is the system the scripts use. For one of your own, do not copy it: build
-the Rev core and its memory the way you want and add the kernel with one call.
+`configs/rev_system.py` is the system the scripts use. For a system of your own, add the kernel to the core you
+built with one call and connect its memory interface to the cache the core uses:
 
 ```python
 import bambu_rev
 kernel_if = bambu_rev.add_kernel(cpu, "gemm", model_dir="build/gemm/model")
-sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))   # the core's cache
+sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))   # the core's bus and L1
 ```
 
-`examples/rev_user/system.py` is a complete one, with a slower core, a bigger L1 and a 500 MHz
-kernel; [Integrating](Integrating.md) walks through it, including `bambu_check`.
+[`examples/rev_user/system.py`](../examples/rev_user/system.py) is a complete system built this way: copy it. What
+the system must provide, and the checks that catch what it does not, are in [OwnSystem](OwnSystem.md).
 
 ## 5. Move the kernel's memory
 
