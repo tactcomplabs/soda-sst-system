@@ -55,4 +55,4 @@ data (`build/<kernel>/`) that the other scripts read. Kernel names are those of 
 | `gen_driver.py` | turns bambu's testbench image into the data of the generic driver program (`sw/driver.c`, `sw/rev/driver.c`) |
 | `gen_kernel_api.py` | writes the C header a program uses to call a kernel (Rev; Vanadis with a fourth argument) |
 | `dot_fold.py`, `gen_topology.sh` | the topology pictures in `docs/img/topology/` |
-| `env.sh` | the environment (`sst` and the soda-benchmarks tools on `PATH`) |
+| `env.sh` | the environment: `sst` (16.0) and the soda-benchmarks tools (`sb_cli`, soda-opt, bambu) on `PATH`; `SST_HOME` and `SODA_ROOT` say where they are |

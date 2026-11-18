@@ -61,7 +61,8 @@ for n in $WANT; do
   # sst stops after writing the graph if the program or the library is missing: the graph is what counts
   (cd "$TMP" && sst --run-mode init --dot-verbosity=4 --output-dot="$TMP/$n.dot" $(cmd "$n") > "$TMP/$n.log" 2>&1)
   if [ ! -s "$TMP/$n.dot" ]; then
-    echo "$n: no graph (the configuration failed before it was built):" >&2; grep -E "FATAL|rror" "$TMP/$n.log" | head -3 >&2; rc=1; continue
+    echo "$n: no graph (the configuration failed before it was built):" >&2; grep -E "FATAL|rror|bambu_check|not found|No such" "$TMP/$n.log" | sort -u | head -3 >&2
+    echo "  (build the kernels it uses first: see the top of this script)" >&2; rc=1; continue
   fi
   "$HERE/scripts/dot_fold.py" "$TMP/$n.dot" "$TMP/$n.folded.dot" "$(title "$n")" || { rc=1; continue; }
   dot -Tsvg "$TMP/$n.folded.dot" -o "$OUT/$n.svg" && echo "$OUT/$n.svg"

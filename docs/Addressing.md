@@ -1,7 +1,8 @@
 # Addressing: what a bambu kernel assumes about memory
 
 Notes from the gemm (MINI) kernel, written while choosing a core model. What is checked and what
-is not is marked.
+is not is marked. To use a kernel step by step, see [HOWTO-Rev](HOWTO-Rev.md) or
+[HOWTO-Vanadis](HOWTO-Vanadis.md); this is the reference for where its memory goes.
 
 Contents: the kernel's own memory and what it assumes (sections 1 to 3); where the memory system must
 put it on a Rev core, with the checks and heaps above 2 GiB; moving it at run time, on the host, Rev and

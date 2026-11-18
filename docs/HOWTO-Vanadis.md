@@ -10,13 +10,14 @@ Up to four kernels, one per RoCC unit (custom-0 to custom-3).
 
 ## Needs
 
-* SST 16.0 with Vanadis; `riscv64-elf-gcc` (freestanding, no libc); `source scripts/env.sh`.
+* SST 16.0 with Vanadis and the soda-benchmarks tools (including `sb_cli`): `source scripts/env.sh`.
+* `riscv64-elf-gcc` (a freestanding compiler, no libc: not the newlib one the Rev side uses).
 * The kernel built (step 1). Everything else here is in this repository.
 
 ## 1. Build the kernel
 
 ```bash
-scripts/polybench_host.sh gemm        # any name from `sb_cli list`; about 2 minutes
+scripts/polybench_host.sh gemm        # any name `sb_cli list` shows; about 2 minutes; also builds build/elements
 ```
 
 PyTorch, soda-opt and bambu make the Verilog; Verilator makes the model (`build/gemm/model`); the
@@ -67,8 +68,9 @@ riscv64-elf-gcc -march=rv64imafd -mabi=lp64d -O2 -mno-relax -nostdlib -static -f
 SST_LIB_PATH=build/elements sst configs/system.py -- --exe prog.exe --device gemm --model-dir build/gemm/model
 ```
 
-`examples/rev_user/` has worked programs (`scripts/example_user.sh` builds them for Vanadis and Rev
-from the same source).
+`examples/rev_user/gemm_chain.c` is a complete program to copy: it builds with the line above for
+Vanadis and, from the same source, for Rev (`scripts/example_user.sh` does both). `make -C sw`
+builds only `gemm` and `gemm2`; use the line above for your own program.
 
 ## 4. Move the kernel's memory
 
@@ -87,10 +89,15 @@ scripts/polybench_vanadis_multi.sh gemm symm mvt syrk       # two to four, build
 ```
 
 Each goes on the next unit, with its memory at 0x40000000, 0x50000000, 0x51000000, 0x52000000.
-By hand, as the script does: link with `-Wl,--defsym=KHEAPn=<target> -Wl,--defsym=KHEAPn_SIZE=<size>` for
-each kernel after the first (n = 1 to 3; `scripts/kheap_size.py` gives the size), and pass
-`--kernel DEVICE:MODEL_DIR:TARGET` to `configs/system.py` for each. Calls go to a kernel through its
-RoCC unit (`BK_UNIT` in `sw/vanadis/bambu_kernel.h`); `sw/drivern.c` is the worked example.
+`scripts/polybench_vanadis_multi.sh` runs the generic driver (`sw/drivern.c`) on up to four kernels. It
+shows what the system needs: link the program with each kernel after the first at its own address,
+`-Wl,--defsym=KHEAPn=<target> -Wl,--defsym=KHEAPn_SIZE=<size>` for n = 1 to 3 (`scripts/kheap_size.py`
+gives the size), and pass `--kernel DEVICE:MODEL_DIR:TARGET` to `configs/system.py` for each.
+
+Calling several kernels from your own program is not tested: the generated header and
+`bambu_kernel.h` take the RoCC unit from `BK_UNIT` (0 to 3, `-DBK_UNIT=1`), so the way to use them is
+one source file per kernel, each compiled with its own unit, but no example has been built that way.
+(`sw/drivern.c` does not use the header; it picks the unit's instruction itself.)
 
 ![four kernels on one core](img/topology/vanadis_4kernels.svg)
 
@@ -101,6 +108,6 @@ RoCC unit (`BK_UNIT` in `sw/vanadis/bambu_kernel.h`); `sw/drivern.c` is the work
 | `bambu_check: the program ... does not map the kernel's memory` | the program was not linked with the kernel's memory where `--heap-target` (or 0x40000000) puts it: `KHEAP`, `KHEAP_SIZE` |
 | `bambu_check: kernels 0 and 1 overlap` | give each kernel its own target (step 5) |
 | the result is wrong only for trmm or symm | they have constant tables: use the generated `<kernel>_start` (it writes them), not `bk_set_arg` directly |
-| the first call is much slower than the rest | normal: pages are mapped on first touch; `bk_touch(ptr, bytes)` does it beforehand |
+| the first call is much slower than the rest | normal: pages are mapped on first touch; `bk_touch(ptr, bytes)` (maps a buffer's pages before the kernel needs them) does it beforehand |
 
 The rest: [Integrating](Integrating.md) ("When it does not work") and [Addressing](Addressing.md).

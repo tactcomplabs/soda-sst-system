@@ -10,16 +10,18 @@ L1, so what the core has just written is what the kernel reads.
 
 ## Needs
 
-* SST 16.0, `source scripts/env.sh`.
+* SST 16.0 and the soda-benchmarks tools (including `sb_cli`): `source scripts/env.sh` puts them on `PATH`.
 * Rev from the [`coproc-ext`](https://github.com/tactcomplabs/rev/tree/coproc-ext) branch, built and
   installed (the `Xcoproc` extension, and Rev forwarding init, setup, finish and complete to a
-  coprocessor), and its newlib RISC-V toolchain (`RVCC`; `REV_SRC` is the Rev source, default `~/git/rev`).
-* The `sodarev` element library: the scripts build it (`cmake -S . -B build/elements ...`).
+  coprocessor), and its newlib RISC-V toolchain. The scripts look for them at
+  `REV_SRC=~/git/rev` and `RVCC=~/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-elf-gcc`;
+  `export` both if yours are elsewhere (the compile line in step 3 uses them).
+* The `sodarev` element library (`build/elements`): step 1 builds it.
 
 ## 1. Build the kernel
 
 ```bash
-scripts/polybench_host.sh gemm        # any name from `sb_cli list`; about 2 minutes
+scripts/polybench_host.sh gemm        # any name `sb_cli list` shows; about 2 minutes; also builds build/elements
 ```
 
 PyTorch, soda-opt and bambu make the Verilog; Verilator makes the model (`build/gemm/model`); the
@@ -58,15 +60,18 @@ the results between `*_start` and `bk_wait`. Use Rev's own syscall wrappers for 
 (`rev_write`): newlib's `printf` and `malloc` need `brk(0)`, which Rev treats as out of memory. The
 rules and the details are in [Integrating](Integrating.md).
 
-Compile and run (paths are filled in in `build/gemm/package/USE.txt`):
+`examples/rev_user/gemm_chain.c` is a complete program to copy (two calls, output through
+`rev_write`, a check against the core's own result). Compile and run (the paths are filled in in
+`build/gemm/package/USE.txt`):
 
 ```bash
 $RVCC -march=rv64gc -static -O1 -Ibuild/gemm/package -Isw/rev -I$REV_SRC/common/syscalls -o prog.exe prog.c
 SST_LIB_PATH=build/elements sst configs/rev_system.py -- --exe prog.exe --device gemm --model-dir build/gemm/model
 ```
 
-A program that reads the cycle counter (`rdcycle`) needs `--machine RV64GC_Zicntr_Xcoproc`.
-`examples/rev_user/` has worked programs (`scripts/example_user.sh`).
+The core's default machine is `RV64GC_Xcoproc`; a program that reads the cycle counter (`rdcycle`)
+needs `--machine RV64GC_Zicntr_Xcoproc`. `examples/rev_user/` has more programs
+(`scripts/example_user.sh` builds and runs them all).
 
 ## 4. Your own SST system
 

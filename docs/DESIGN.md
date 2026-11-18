@@ -329,7 +329,7 @@ are enabled per component (`component.enableStatistics`).
    Also done on a Rev core: `scripts/gemm_mini.sh`, 351,404 kernel cycles in the first of three runs.
 5. More kernels (the other 12 PolyBench ones: done, see above), then multiple cores and kernels
    sharing memory (open).
-6. Using a kernel from your own program (`docs/Integrating.md`), the coprocessor instructions as a
+6. Using a kernel from your own program (`docs/Integrating.md`; step by step: `docs/HOWTO-Rev.md`, `docs/HOWTO-Vanadis.md`), the coprocessor instructions as a
    Rev extension (`docs/Extension.md`), statistics, the core working while the kernel runs, and
    Rev's `RevMemCoProc` base class with an example (`examples/rev_memcoproc`): done.
 7. Where the kernel's memory is, and moving it (`docs/Addressing.md`): the memory the system must
