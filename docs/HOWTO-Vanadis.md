@@ -12,14 +12,15 @@ compares the paths.
 
 ## Needs
 
-* SST 16.0 with Vanadis and the soda-benchmarks tools (including `sb_cli`): `source scripts/env.sh`.
-* `riscv64-elf-gcc` (a freestanding compiler, no libc: not the newlib one the Rev side uses).
+* The common setup in the README's [Needs](../README.md#needs): SST 16.0, the repositories next to this one, and `source scripts/env.sh` (which the scripts do themselves).
+* `riscv64-elf-gcc` (`brew install riscv64-elf-gcc`): a freestanding compiler, no libc. It is not the newlib
+  `riscv64-unknown-elf-gcc` the Rev side uses.
 * The kernel built (step 1). Everything else here is in this repository.
 
 ## 1. Build the kernel
 
 ```bash
-scripts/polybench_host.sh gemm        # any name `sb_cli list` shows; about 2 minutes; also builds build/elements
+scripts/polybench_host.sh gemm        # any kernel name (README, "Needs"); about 2 minutes; also builds build/elements
 ```
 
 PyTorch, soda-opt and bambu make the Verilog; Verilator makes the model (`build/gemm/model`); the
@@ -68,7 +69,13 @@ riscv64-elf-gcc -march=rv64imafd -mabi=lp64d -O2 -mno-relax -nostdlib -static -f
   -Ibuild/gemm/package/vanadis -Isw -T sw/link.ld -Wl,--no-warn-rwx-segments \
   -Wl,--defsym=KHEAP_SIZE=$(scripts/kheap_size.py build/gemm/model) -o prog.exe sw/crt0.S prog.c
 SST_LIB_PATH=build/elements sst configs/system.py -- --exe prog.exe --device gemm --model-dir build/gemm/model
+cat stdout-*                                  # the program's output, PASSED included
 ```
+
+**The program's output is not on the terminal.** Vanadis's OS writes what the program prints to files in the
+directory you run `sst` from: `stdout-<pid>` and `stderr-<pid>` (`stdout-100` for the first process). The
+terminal shows only the simulator's own messages. Delete old ones before a run, or you will read the last
+run's output; the scripts do `rm -f stdout-* stderr-*` first.
 
 `examples/rev_user/gemm_chain.c` is a complete program to copy: it builds with the line above for
 Vanadis and, from the same source, for Rev (`scripts/example_user.sh` does both). `make -C sw`

@@ -174,7 +174,7 @@ core the data lives in the core's memory, which the engine does not own.
 
 ### Running the kernel several times
 
-Both the host (`--runs N`) and the driver programs (`RUNS=N`) run the kernel back to back. **Why:** the
+Both the no-core path (`kernel.py --runs N`) and the driver programs (`RUNS=N`) run the kernel back to back. **Why:** the
 first run has cold caches (and, on Vanadis, unmapped pages), so it alone does not show steady-state
 cost; restarting is also a feature the core paths need. The programs clear the result buffer before
 each run, so a result left by the previous run cannot pass. The kernel's `malloc` state persists

@@ -18,7 +18,7 @@ This repository replaces the testbench with a system. A core (or a stand-in for 
 buffers, starts the kernel, waits for it and checks the result, while the kernel's hardware sits
 on the memory system like any other device.
 
-![From a kernel to a system: the build flow, the engine and its four owners](docs/img/flow_and_hosts.svg)
+![From a kernel to a system: the build flow, the engine and its three owners, and your own system](docs/img/flow_and_hosts.svg)
 
 ## Where to start
 
@@ -32,7 +32,7 @@ core (an MMU and OS, up to four kernels) or a Rev core (a simple core, one kerne
 | see the whole flow work once (gemm, about 3 minutes) | [Use](#use) below: `scripts/gemm_mini.sh` |
 | check that a kernel's RTL works in a memory system, without a core | [configs/](configs/README.md#kernelpy) (`kernel.py`), run by `scripts/polybench_host.sh <kernel>` |
 | run another PolyBench kernel, with or without a core | [Use](#use) below; [scripts/](scripts/README.md) |
-| know which SST system does what (stand-alone host, Vanadis core, Rev core), with pictures | [configs/](configs/README.md) |
+| know which SST system does what (no core, Vanadis core, Rev core), with pictures | [configs/](configs/README.md) |
 | run a kernel on a Vanadis core, step by step | [docs/HOWTO-Vanadis.md](docs/HOWTO-Vanadis.md) |
 | run a kernel on a Rev core, step by step | [docs/HOWTO-Rev.md](docs/HOWTO-Rev.md) |
 | put a kernel in an SST system of my own | [docs/OwnSystem.md](docs/OwnSystem.md) |
@@ -47,29 +47,69 @@ core (an MMU and OS, up to four kernels) or a Rev core (a simple core, one kerne
 
 | Path | Holds |
 |---|---|
-| [`src/`](src/) | the SST element libraries: `sodakernel` (`BambuKernelEngine`, `BambuKernelDevice`, `BambuKernelHost`, `BambuKernelRoCC`) and, needing Rev, `sodarev` (`src/rev/`: `BambuKernelRevCoProc`) |
+| [`src/`](src/) | the SST element libraries, built into `build/elements`: `sodakernel` (the elements `BambuKernelHost` and `BambuKernelRoCC`) and, needing Rev, `sodarev` (`src/rev/`: `BambuKernelRevCoProc`) and `sodaexample` (`examples/rev_memcoproc`). The engine and its `BambuKernelDevice` helper are compiled into both |
 | [`configs/`](configs/README.md) | the SST systems, with a picture of each, and helpers for your own |
 | [`sw/`](sw/README.md) | programs for the Vanadis and Rev cores, and the kernel C API |
 | [`scripts/`](scripts/README.md) | the flow: PyTorch to Verilog to SST, packaging, tests |
-| [`examples/`](examples/) | `rev_user` (a kernel from your own program) and `rev_memcoproc` (your own coprocessor) |
+| [`examples/`](examples/) | [`rev_user`](examples/rev_user/README.md) (a kernel from your own program, on either core) and [`rev_memcoproc`](examples/rev_memcoproc/README.md) (your own coprocessor on Rev) |
 | [`docs/`](docs/) | [`Overview.md`](docs/Overview.md) (start here), `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md) (the decisions and why), [`Results.md`](docs/Results.md), [`Integrating.md`](docs/Integrating.md), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md); `img/` has the pictures |
 | [`tests/`](tests/) | checks of specific behaviour (relocation, page boundaries, Rev's heap and stack limits); not needed to use a kernel |
 
 ## Needs
 
-* SST 16.0 (`scripts/env.sh` finds `~/SSTstable/sst16.0`) with memHierarchy and, for the Vanadis
-  core, Vanadis; [verilator-sst](https://github.com/tactcomplabs/verilator-sst/tree/feature/mdpi-testbench-support) and Verilator. Several instances of one kernel in a
-  system need verilator-sst at commit e422a36 or later (its VPI accesses go to their own instance:
-  [docs/Addressing.md](docs/Addressing.md)); one instance does not.
-* [soda-benchmarks](https://github.com/tdysart/soda-benchmarks/tree/tjd-verilator-sst) at commit 7873d84 or later (59bf4b8 or later for `BAMBU_BASE_ADDRESS`, the flow at another base; 6cafe63 or later for `vadd_relu`, the example of a kernel of your own), with its
-  toolchain (soda-opt, bambu, torch-mlir), to generate kernels. bambu from the
+**macOS.** The scripts look for the libraries they build as `.dylib` files and the element libraries link
+with `-undefined dynamic_lookup`; Linux is not supported yet.
+
+**Where things go.** The scripts find the other repositories next to this one, in `SODA_ROOT` (by default
+the directory that holds this repository):
+
+```text
+$SODA_ROOT/
+  soda-sst-system/   this repository
+  soda-benchmarks/   the kernel flow: sb_cli, soda-opt, bambu
+  verilator-sst/     a source tree: this repository's elements and every kernel model are built from it
+  torch-mlir/        with its venv/ and build/ (TORCH_MLIR_DIR to put it elsewhere)
+```
+
+`source scripts/env.sh` sets up the rest; every script does it itself. Override any of these by exporting it
+first:
+
+| Variable | Default | What it is |
+|---|---|---|
+| `SODA_ROOT` | the directory above this repository | where the repositories above are |
+| `SST_HOME` | `~/SSTstable/sst16.0` | the SST install (`sst`, `sst-config`) |
+| `SST_ELEMENTS_SRC` | `$SST_HOME/elements-src/sst-elements/src` | the sst-elements *source* tree: the build needs Vanadis's RoCC header from it, whichever core you use |
+| `TORCH_MLIR_DIR` | `$SODA_ROOT/torch-mlir` | torch-mlir, whose venv runs the PyTorch side of the flow |
+| `REV_SRC` | `~/git/rev` | the Rev source tree (Rev only) |
+| `RVCC` | `~/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-elf-gcc` | Rev's newlib RISC-V compiler (Rev only) |
+
+If you change `REV_SRC` or `SST_ELEMENTS_SRC` after a first build, delete `build/elements` so CMake picks
+it up. A build that does not find Rev prints `Rev not found at ...` and skips the Rev parts.
+
+**Versions.**
+
+* SST 16.0 with memHierarchy and Vanadis, built from source (for `SST_ELEMENTS_SRC`), and Verilator.
+* [verilator-sst](https://github.com/tactcomplabs/verilator-sst/tree/feature/mdpi-testbench-support), branch
+  `feature/mdpi-testbench-support`. Several instances of one kernel in a system need commit e422a36 or later
+  (its VPI accesses go to their own instance: [docs/Addressing.md](docs/Addressing.md)); one instance does not.
+* [soda-benchmarks](https://github.com/tdysart/soda-benchmarks/tree/tjd-verilator-sst) at commit 7873d84 or
+  later (59bf4b8 or later for `BAMBU_BASE_ADDRESS`, the flow at another base; 6cafe63 or later for `vadd_relu`,
+  the example of a kernel of your own), with its toolchain (soda-opt, bambu, torch-mlir).
+* bambu: any version the soda-benchmarks flow uses. Optional: bambu from the
   [`spike/devpanda-macos-testbench`](https://github.com/tdysart/PandA-bambu/tree/spike/devpanda-macos-testbench)
-  branch writes the addresses of the kernel's memory with a width, which a kernel built at 2 GiB or
-  more needs; `scripts/build_kernel.sh` does that to the Verilog of an older bambu.
+  branch writes the kernel's memory addresses with a width. `scripts/build_kernel.sh` adds the width to an
+  older bambu's Verilog before building the model, so you need the branch only for bambu's *own* simulation of
+  a kernel built at 2 GiB or more ([Addressing](docs/Addressing.md#kernel-memory-above-2-gib)).
 * For Rev: the [`coproc-ext`](https://github.com/tactcomplabs/rev/tree/coproc-ext) branch of
-  `tactcomplabs/rev`, built and installed (it adds the `Xcoproc` extension, `RevMemCoProc`, and
-  forwards init/setup/finish/complete to a coprocessor), and Rev's newlib RISC-V toolchain (`RVCC`).
-* For Vanadis programs: `riscv64-elf-gcc` (`make -C sw`).
+  `tactcomplabs/rev`, built and installed (it adds the `Xcoproc` extension, `RevMemCoProc`, and forwards
+  init/setup/finish/complete to a coprocessor), and Rev's newlib RISC-V toolchain (`RVCC`).
+* For Vanadis: `riscv64-elf-gcc`, a freestanding RISC-V compiler (`brew install riscv64-elf-gcc`). It is not
+  Rev's newlib `riscv64-unknown-elf-gcc`; Vanadis programs use no libc.
+
+**Kernel names.** A kernel is named as soda-benchmarks lists it: the 13 PolyBench ones (`atax`, `bicg`,
+`doitgen`, `gemm`, `gemver`, `gesummv`, `mvt`, `symm`, `syr2k`, `syrk`, `threemm`, `trmm`, `twomm`) and the
+custom `vadd_relu`. To list them, run `python -m sb_cli list` in `$SODA_ROOT/soda-benchmarks` with torch-mlir's
+venv active, as the scripts do (`sb_cli` is a Python module there, not a command on `PATH`).
 
 ## Use
 
@@ -99,7 +139,7 @@ gemm on the kernel, kernel cycles per run: 351404 347470 346083
 PASSED
 ```
 
-Other kernels (any name from `sb_cli list`; MINI size, float32):
+Other kernels (any of the [kernel names](#needs) above; MINI size, float32):
 
 ```bash
 scripts/polybench_host.sh atax     # PyTorch -> Verilog -> SST on ideal memory and behind an L1
@@ -117,7 +157,7 @@ with several results).
 
 The Rev run needs no program written per kernel: `scripts/gen_driver.py` turns bambu's testbench
 image into the data of one generic program, which runs the kernel and compares with the result of
-bambu's own native run (the reference of the stand-alone host as well).
+bambu's own native run (the reference of the no-core path as well).
 
 `configs/baseline.py` needs only the SST install: a Miranda stream generator, one L1 and a memory
 controller.
@@ -125,16 +165,16 @@ controller.
 ## Status
 
 All 13 PolyBench kernels (MINI, float32) run on real PolyBench data, checked against PyTorch, on the
-stand-alone host, as a coprocessor of a Rev core and as a RoCC accelerator of a Vanadis core, through
-programs generated from bambu's testbench; up to four kernels, the same or different, run at once on one Vanadis core, and two on the host path. Programs call a kernel
+no-core path, as a coprocessor of a Rev core and as a RoCC accelerator of a Vanadis core, through
+programs generated from bambu's testbench; up to four kernels, the same or different, run at once on one Vanadis core, and two on the no-core path. Programs call a kernel
 through a generated C header, in a system the user configures (`examples/rev_user/`). The core
 works while the kernel runs (`scripts/overlap.sh`). Per-run counters are SST statistics.
 
 The kernel's memory (bambu's malloc heap, at 0x40000000 unless synthesised elsewhere) can be moved
 without rebuilding the kernel: its requests are translated at run time, on Rev (also above 2 GiB),
-on Vanadis (the program linked with the memory there) and on the host. A static check before the run
+on Vanadis (the program linked with the memory there) and on the no-core path. A static check before the run
 and a run-time check of every request catch a kernel memory or an argument pointer the memory system
-does not serve. Several kernels in one system work this way (two on the host path, up to four on a Vanadis core, with
+does not serve. Several kernels in one system work this way (two on the no-core path, up to four on a Vanadis core, with
 the verilator-sst fix above for instances of one model). See [docs/Addressing.md](docs/Addressing.md).
 
 What it does not do, what has not been tried and what is still open is listed in one place:

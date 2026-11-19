@@ -8,8 +8,9 @@ show components and links, and the parameters are in the Python and the options 
 
 Every configuration that takes a kernel needs it built first (`scripts/polybench_host.sh <kernel>`
 or `scripts/gemm_mini.sh`), which makes `--model-dir` (the verilator-sst model and
-`kernel_memory.json`) and `--run-dir` (bambu's testbench output). Put the model's library on
-`SST_LIB_PATH` (the scripts do), and `source scripts/env.sh` for `sst`.
+`kernel_memory.json`) and `--run-dir` (bambu's testbench output). By hand, `source scripts/env.sh` for `sst`
+and put this repository's elements on the path: `SST_LIB_PATH=build/elements sst configs/...` (the scripts do
+this). The configurations add each kernel's model library themselves.
 
 ## Which one
 

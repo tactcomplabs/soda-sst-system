@@ -3,16 +3,19 @@
 This is the reference. For the steps from nothing to a running kernel, start with
 [HOWTO-Rev](HOWTO-Rev.md) or [HOWTO-Vanadis](HOWTO-Vanadis.md).
 
-How to take a kernel the flow has generated and call it from your own code on a Rev core, in an SST
-system you configure yourself. Everything here is exercised by `scripts/example_user.sh`
-(`examples/rev_user/`), on a system that is not the one the flow's scripts use:
+How to take a kernel the flow has generated and call it from your own code, in an SST system you
+configure yourself. Which parts apply to which core:
 
-* `gemm_chain.c` calls the gemm kernel twice on its own data, feeding the first result into the
-  second call, and works on the core while the first call runs;
-* `bicg_pair.c` calls bicg, which returns two results and takes its parameters in a different order
-  than the PyTorch module lists them, and shows the generated header hiding both.
+| Section | Rev | Vanadis |
+|---|---|---|
+| [In your program](#in-your-program), [the rules](#the-rules-the-interface-has-no-interlocks), [How it behaves](#how-it-behaves), [Statistics](#statistics), [When it does not work](#when-it-does-not-work) | yes | yes (the C API is the same; differences in [On a Vanadis core](#on-a-vanadis-core)) |
+| [In your SST configuration](#in-your-sst-configuration-rev) | yes | no: see [OwnSystem](OwnSystem.md#on-a-vanadis-core) |
+| [On a Vanadis core](#on-a-vanadis-core) | no | yes |
 
-Both compare with the same computation on the core, and fail if it differs.
+Everything here is exercised by `scripts/example_user.sh` on the programs in
+[`examples/rev_user/`](../examples/rev_user/README.md), which build for either core, on a system that is not
+the one the flow's scripts use. Each compares its result with the same computation on the core, and fails if it
+differs.
 
 ## The pieces
 
@@ -59,17 +62,19 @@ memory.
 * From `*_start` until `bk_wait` returns, do not write the kernel's inputs and do not read or write
   its results. Reading the inputs is fine.
 * The kernel's own memory (bambu's malloc pool and tables) is at 0x40000000 and up by default,
-  about 390 KiB: keep your data out of it. Rev's stack ends just below, for `memSize` up to 1 GiB.
-  The address is fixed when the kernel is synthesised (`bambu --base-address=<decimal>`), and the
-  memory system must be built for it: see "Where the heap can go" in [Addressing.md](Addressing.md).
+  about 390 KiB: keep your data out of it (on Rev, the stack ends just below it for `memSize` up to
+  1 GiB). The memory system must serve it ("Where the heap can go" in [Addressing](Addressing.md)). To put it
+  elsewhere, relocate it at run time (`heap_target`, `--heap-target`) rather than rebuilding the kernel at
+  another `bambu --base-address` ([Overview](Overview.md#the-kernels-own-memory) says when each fits).
 * One kernel run at a time; `*_start` while it runs stops the simulation. Running it again after
   `bk_wait` is fine (the arguments stay set).
 * Kernels differ in size (MINI dataset here): the generated header has the element counts, and a
   `_Static_assert` on them in your program catches a kernel built for other dimensions.
 
-## In your SST configuration
+## In your SST configuration (Rev)
 
-(What a system must provide for any core, and how to add the kernel on Vanadis too: [OwnSystem](OwnSystem.md).)
+This is the Rev configuration. On Vanadis the kernel is part of the core's configuration instead: see
+[OwnSystem](OwnSystem.md#on-a-vanadis-core), which also lists what a system must provide for any core.
 
 ```python
 sys.path.insert(0, "<soda-sst-system>/configs")
@@ -109,16 +114,16 @@ yours to choose: none of them is specific to the kernel.
 
 * Reads and writes of the kernel go through its port into your memory system with its real latencies;
   with an ideal memory the kernel takes exactly what bambu's own testbench says ([Results](Results.md#the-engine-against-bambus-testbench)).
-* `START` first waits, inside the coprocessor, for every store the core has queued, so the kernel
-  sees the data the program has just written.
-* The instructions are ordinary instructions of the core (Rev's `Xcoproc` extension): operands are
-  read and `rd` written by the core, and the core does not stall while the kernel runs. `bk_wait`
-  polls, there is no interrupt.
-* The core's `machine` must include the extension: `RV64GC_Xcoproc` (the example config does).
-  A program that reads the core's cycle counter (`rdcycle`) also needs `Zicntr`:
-  `RV64GC_Zicntr_Xcoproc` (`--machine` in `configs/rev_system.py`).
+* The kernel sees the data the program has just written: on Rev, `START` first waits, inside the
+  coprocessor, for every store the core has queued; on Vanadis, `bk_start` puts a `fence` before it.
+* The core does not stall while the kernel runs. `bk_wait` polls; there is no interrupt.
+* On Rev the instructions are ordinary instructions of the core (Rev's `Xcoproc` extension): operands are
+  read and `rd` written by the core. The core's `machine` must include the extension: `RV64GC_Xcoproc`
+  (the example config does). A program that reads the core's cycle counter (`rdcycle`) also needs
+  `Zicntr`: `RV64GC_Zicntr_Xcoproc` (`--machine` in `configs/rev_system.py`). On Vanadis they are RoCC
+  instructions, whose results come back through memory ([DESIGN](DESIGN.md#on-vanadis-a-rocc-accelerator-on-the-processor-bus-before-the-tlb)).
 * The core can work while the kernel runs: `scripts/overlap.sh` measures it ([Results](Results.md#the-core-works-while-the-kernel-runs)); the
-  time of start, work and wait is the longer of the work and the kernel, plus about 1.5% when the
+  time of start, work and wait is the longer of the work and the kernel, plus about 1.7% when the
   work shares the L1 with it.
 
 ## Statistics
@@ -126,12 +131,15 @@ yours to choose: none of them is specific to the kernel.
 The kernel component registers five SST statistics, with one value added per run (so the count is
 the number of runs, and sum, min and max are there too): `kernel_cycles`, `kernel_reads`,
 `kernel_writes`, `kernel_stalls` (requests held up by back pressure) and `kernel_ignored`
-(requests below `baseAddr`). In a config:
+(requests below `baseAddr`, the address below which bambu's testbench ignores requests; 0 on the cores, so
+always 0 there). In a config:
 
 ```python
 import bambu_stats
-bambu_stats.output("stats.csv")      # before the components are made
-bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) does this for you
+bambu_stats.output("stats.csv")                            # before the components are made
+kernel_if = bambu_rev.add_kernel(cpu, ..., stats=True)     # Rev: add_kernel enables them
+bambu_stats.enable(rocc)     # Vanadis: the BambuKernelRoCC subcomponent (as configs/system.py does);
+                             # no core: the BambuKernelHost component (configs/kernel.py)
 ```
 
 `configs/rev_system.py`, `kernel.py` and `system.py` take `--stats-file stats.csv`.
@@ -177,7 +185,7 @@ core's own computation; without the constants written trmm fails, with them it p
 
 The flow takes any kernel that soda-benchmarks knows. `vadd_relu` (`out = relu(a + b)` on 64 floats; soda-benchmarks
 commit 6cafe63 or later, `benches/Custom/vadd_relu/`) was written to try it, and it went through with nothing changed
-here: bambu's testbench and PyTorch agree, and the kernel passes on the stand-alone host, a Rev core and a Vanadis core
+here: bambu's testbench and PyTorch agree, and the kernel passes on the no-core path, a Rev core and a Vanadis core
 (`scripts/polybench_host.sh vadd_relu`, then `polybench_rev.sh` and `polybench_vanadis.sh`), and from a program of
 its own on both (`examples/rev_user/vadd_relu.c`, in `scripts/example_user.sh`). It has a comparison and a select, which
 no PolyBench kernel has.
@@ -188,7 +196,7 @@ To add a kernel of your own, copy that one:
    dimensions by name, an `init_array(**dims, dtype=...)` returning the inputs in the order `forward` takes them
    (one tensor, or a tuple of them, comes back), and a `utils.py` next to or above it providing `generate_mlir`,
    `get_dataset_dimensions(kernel, dataset)` and `resolve_dtype` (`benches/Custom/utils.py` shows one with a
-   dataset table of its own). `sb_cli list` then shows it; nothing else is registered.
+   dataset table of its own). `python -m sb_cli list` (README, [Needs](../README.md#needs)) then shows it; nothing else is registered.
 2. `scripts/polybench_host.sh <name>`: it passes `--dataset MINI --dtype float32` to `sb_cli init`, so the kernel needs a
    `MINI` entry and float32 (float64 is the other type the test data supports; others are not tried).
 3. `scripts/package_kernel.sh <name>` and [HOWTO-Rev](HOWTO-Rev.md) or [HOWTO-Vanadis](HOWTO-Vanadis.md) as for any kernel.

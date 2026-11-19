@@ -106,7 +106,8 @@ So `funct3` is `011` for `bk_set_arg`, `100` for `bk_status` and `bk_cycles`, `0
   (or finished), never "not started".
 * Nothing blocks while the kernel runs; the program polls `bk_status`.
 * The kernel's own memory (heap, constants) is at fixed addresses from 0x40000000 (bambu's base
-  address); two kernels in one system need different base addresses, which the flow does not
-  provide yet.
+  address); two kernels in one system each need their own, which relocation gives without rebuilding
+  ([Addressing](Addressing.md#relocating-the-kernels-memory)). On Rev this is moot for now: a core takes
+  one coprocessor.
 * `sw/rev/bambu_kernel.h` emits exactly the encodings above. Programs built before the extension
   (all four with `funct3` = 0) must be rebuilt: with `xd` clear, `bk_status` would not write `rd`.

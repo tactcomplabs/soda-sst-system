@@ -42,4 +42,4 @@ Newlib RISC-V programs, built with Rev's toolchain (`RVCC`): `make -C sw/rev`.
 ## Your own program
 
 Do not add it here: `scripts/package_kernel.sh <kernel>` makes the header for your kernel, and
-`examples/rev_user/` has three programs that build on it, for either core.
+[`examples/rev_user/`](../examples/rev_user/README.md) has worked programs that build on it, for either core.

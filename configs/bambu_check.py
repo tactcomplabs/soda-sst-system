@@ -210,10 +210,11 @@ def load_segments(exe):
     return merged
 
 
-def check_program(model_dir, exe, heap_target=None):
+def check_program(model_dir, exe, heap_target=None, unit=0):
     """For a core whose memory is mapped by the program (Vanadis): the program must map the kernel's
     own memory (where it is, or at heap_target) in its ELF segments, or the kernel's first access is to
-    an unmapped page. Exit with the address and the link flag if it does not (sw/link.ld)."""
+    an unmapped page. Exit with the address and the link flags if it does not (sw/link.ld). unit is the
+    kernel's RoCC unit: its memory is KHEAP (unit 0) or KHEAP1 to KHEAP3 in sw/link.ld."""
     h = heap(model_dir)
     if h is None:
         return
@@ -224,11 +225,13 @@ def check_program(model_dir, exe, heap_target=None):
         print("bambu_check: cannot read the program's segments: %s" % e, file=sys.stderr)
         return
     if not any(lo <= base and end <= hi for lo, hi in segs):
+        sym = "KHEAP" if unit == 0 else "KHEAP%d" % unit
         sys.exit("bambu_check: the program %s does not map the kernel's memory 0x%X-0x%X (it maps %s).\n"
-                 "bambu_check: link it with the kernel's memory there: make -C sw KHEAP=0x%X KHEAP_SIZE=0x%X "
-                 "(sw/link.ld); a kernel with constants (trmm, symm) needs more than the default 0x61000"
+                 "bambu_check: link it with sw/link.ld and the kernel's memory there: "
+                 "-Wl,--defsym=%s=0x%X -Wl,--defsym=%s_SIZE=0x%X (for a program in sw/: make -C sw %s=0x%X %s_SIZE=0x%X)"
                  % (os.path.basename(exe), base, end - 1,
-                    ", ".join("0x%X-0x%X" % (lo, hi - 1) for lo, hi in segs) or "nothing", base, end - base))
+                    ", ".join("0x%X-0x%X" % (lo, hi - 1) for lo, hi in segs) or "nothing",
+                    sym, base, sym, end - base, sym, base, sym, end - base))
 
 
 # Vanadis's virtual address space (vanadis/os/vnodeos.cc, virtMemMap.cc): addresses 0x1000 to
@@ -255,7 +258,7 @@ def vanadis_phdr_address(exe):
     if phdr + 0x1000 + VANADIS_MIN_STACK > VANADIS_STACK_TOP:
         sys.exit("bambu_check: the program's highest segment ends at 0x%X; Vanadis puts a 256 MiB heap after it and "
                  "the program headers and the stack above that (up to 0x%X), which does not fit: link the "
-                 "kernel's memory lower (make -C sw KHEAP=..., at most about 0x%X)"
+                 "kernel's memory lower (-Wl,--defsym=KHEAP=..., at most about 0x%X)"
                  % (end, VANADIS_STACK_TOP, VANADIS_STACK_TOP - VANADIS_MIN_STACK - 0x1000 - VANADIS_BRK_HEAP))
     return phdr
 

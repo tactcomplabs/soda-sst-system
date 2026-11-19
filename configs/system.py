@@ -54,11 +54,11 @@ for spec in args.kernel:
     kernels.append({"device": f[0], "model_dir": f[1], "heap_target": int(f[2], 0) if len(f) > 2 and f[2] else None})
 if len(kernels) > 4:
     sys.exit("a Vanadis core has four RoCC units (custom-0 to custom-3): at most four kernels")
-for k in kernels:
+for unit, k in enumerate(kernels):
     if not k["model_dir"]:
         sys.exit("--model-dir is needed with --device (and DEVICE:MODEL_DIR with --kernel)")
     # the program must map the kernel's memory, where it is or where relocation puts it (sw/link.ld)
-    bambu_check.check_program(k["model_dir"], args.exe, k["heap_target"])
+    bambu_check.check_program(k["model_dir"], args.exe, k["heap_target"], unit)
 bambu_check.check_disjoint([(k["model_dir"], k["heap_target"]) for k in kernels])
 libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
 for k in kernels:

@@ -12,18 +12,19 @@ memory above 2 GiB. For virtual memory or several kernels on one core, see
 
 ## Needs
 
-* SST 16.0 and the soda-benchmarks tools (including `sb_cli`): `source scripts/env.sh` puts them on `PATH`.
+* The common setup in the README's [Needs](../README.md#needs): SST 16.0, the repositories next to this one, and `source scripts/env.sh` (which the scripts do themselves).
 * Rev from the [`coproc-ext`](https://github.com/tactcomplabs/rev/tree/coproc-ext) branch, built and
   installed (the `Xcoproc` extension, and Rev forwarding init, setup, finish and complete to a
-  coprocessor), and its newlib RISC-V toolchain. The scripts look for them at
+  coprocessor), and its newlib RISC-V toolchain. `scripts/env.sh` looks for them at
   `REV_SRC=~/git/rev` and `RVCC=~/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-elf-gcc`;
-  `export` both if yours are elsewhere (the compile line in step 3 uses them).
+  `export` both before sourcing it if yours are elsewhere. The compile line in step 3 uses them, so run it
+  in a shell where you have run `source scripts/env.sh`.
 * The `sodarev` element library (`build/elements`): step 1 builds it.
 
 ## 1. Build the kernel
 
 ```bash
-scripts/polybench_host.sh gemm        # any name `sb_cli list` shows; about 2 minutes; also builds build/elements
+scripts/polybench_host.sh gemm        # any kernel name (README, "Needs"); about 2 minutes; also builds build/elements
 ```
 
 PyTorch, soda-opt and bambu make the Verilog; Verilator makes the model (`build/gemm/model`); the
@@ -81,6 +82,7 @@ needs `--machine RV64GC_Zicntr_Xcoproc`. `examples/rev_user/` has more programs
 built with one call and connect its memory interface to the cache the core uses:
 
 ```python
+import sys; sys.path.insert(0, "<soda-sst-system>/configs")   # where bambu_rev.py is
 import bambu_rev
 kernel_if = bambu_rev.add_kernel(cpu, "gemm", model_dir="build/gemm/model")
 sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))   # the core's bus and L1

@@ -48,6 +48,11 @@ within 2 cycles on all 13 PolyBench kernels ([Results](Results.md#the-engine-aga
 
 Start without a core. Then choose a core only if you need software in the loop.
 
+These docs call the first column the **no-core path**: `configs/kernel.py`, whose `BambuKernelHost` component
+plays the testbench's part. Script and log output call it the host (`BambuKernelHost: PASSED`). Its two-kernel
+form, `configs/kernel_pair.py`, has no script of its own: run it by hand ([configs](../configs/README.md#kernel_pairpy))
+to check that two kernels share one memory correctly before any software is involved.
+
 | | No core | Vanadis core | Rev core |
 |---|---|---|---|
 | **Use it to** | check the RTL in a memory system and see what memory latency costs it | run a program with an MMU, TLB and OS (page faults, virtual memory), or several kernels on one core | run a program on a simple core with a short setup, or put the kernel's memory above 2 GiB |
@@ -58,7 +63,7 @@ Start without a core. Then choose a core only if you need software in the loop.
 | **Program** | none: bambu's test image | freestanding C, no libc (`riscv64-elf-gcc`) | newlib C (Rev's toolchain), but no `printf`/`malloc` |
 | **Kernel addresses** | physical | virtual, through the core's data TLB | the program's addresses, passed straight to memory |
 | **Address space** | the memory you configure | 2 GiB | up to 128 GiB tested |
-| **Needs beyond SST** | nothing | `riscv64-elf-gcc` | Rev built from the `coproc-ext` branch |
+| **Needs beyond the [common setup](../README.md#needs)** | nothing | `riscv64-elf-gcc` | Rev built from the `coproc-ext` branch, and its newlib compiler |
 | **Things to know** | the only path with an ideal-memory reference (`--ideal-latency 0`) | the first kernel run is slow: the OS maps each page on first touch | no MMU, so no page-mapping cost; Rev must be told the `Xcoproc` extension (`RV64GC_Xcoproc`, the default in the configs) |
 
 In practice:
@@ -108,10 +113,10 @@ per-instance VPI fix (commit e422a36 or later).
 | Option | Default | Change it when |
 |---|---|---|
 | `--ideal-latency N` (no core only) | off | you want the memory-free reference: 0 is bambu's testbench timing. Kernel cycles grow linearly with N, so the slope shows how latency-bound the kernel is |
-| `--runs N` / `RUNS=N` | 3 in the core scripts, 1 without a core | the first run has cold caches (and, on Vanadis, unmapped pages); compare later runs for steady state |
+| runs back to back: `kernel.py --runs N` without a core; on a core, `RUNS=N` for the scripts (compiled into the program as `-DRUNS=N`) | 1 without a core, 3 in the core scripts | the first run has cold caches (and, on Vanadis, unmapped pages); compare later runs for steady state |
 | `--read-size` | 1 on cores, 0 without a core | 0 reads the full 8-byte channel width, as bambu's testbench does; 1 reads only the bytes the kernel asks for, so it never reads past the end of the program's data |
 | `--stats-file` | off | you want per-run cycles, reads, writes and stalls as a CSV instead of from the log |
-| `--kernel-clock` / `kernel_clock` | 1 GHz | the kernel runs at a different clock from the core; `bk_cycles()` counts in the kernel's clock |
+| the kernel's clock: `--kernel-clock` (`system.py`, `rev_system.py`), `kernel_clock` (`bambu_rev.add_kernel`), `--clock` (`kernel.py`, `kernel_pair.py`) | 1 GHz | the kernel runs at a different clock from the core; `bk_cycles()` counts in the kernel's clock |
 
 **Which program to run on the core?**
 

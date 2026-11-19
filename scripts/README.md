@@ -16,13 +16,13 @@ script that needs it sources it itself.
 | regenerate the topology pictures | `scripts/gen_topology.sh` |
 
 `polybench_host.sh` comes first for any kernel: it makes the Verilog, the model and the testbench
-data (`build/<kernel>/`) that the other scripts read. Kernel names are those of `sb_cli list`.
+data (`build/<kernel>/`) that the other scripts read. Kernel names are those soda-benchmarks lists ([README, Needs](../README.md#needs)).
 
 ## Running a kernel in SST
 
 | Script | Runs |
 |---|---|
-| `gemm_mini.sh` | gemm end to end: PyTorch, Verilog, verilator-sst model, then SST on the stand-alone host, a Vanadis core and a Rev core |
+| `gemm_mini.sh` | gemm end to end: PyTorch, Verilog, verilator-sst model, then SST with no core, on a Vanadis core and a Rev core |
 | `polybench_host.sh` | one kernel: PyTorch to Verilog, checked against bambu's own testbench and PyTorch, then in SST with no core ([`configs/kernel.py`](../configs/README.md#kernelpy)) on an ideal memory and behind an L1 |
 | `polybench_rev.sh` | on a Rev core, with a generic driver program generated from bambu's testbench ([`configs/rev_system.py`](../configs/README.md#rev_systempy)) |
 | `polybench_vanadis.sh` | on a Vanadis core as a RoCC accelerator ([`configs/system.py`](../configs/README.md#systempy)) |
@@ -34,7 +34,7 @@ data (`build/<kernel>/`) that the other scripts read. Kernel names are those of 
 | Script | Does |
 |---|---|
 | `package_kernel.sh` | gathers what you need in `build/<kernel>/package/`: the generated header `<kernel>_kernel.h`, `bambu_kernel.h` (Rev) and `USE.txt`, and `package/vanadis/` with the same for a Vanadis core |
-| `example_user.sh` | runs `examples/rev_user/` (`gemm_chain.c`, `bicg_pair.c`, `trmm_symm.c`) on Rev, and on Vanadis if `riscv64-elf-gcc` is present |
+| `example_user.sh` | builds and runs every program in [`examples/rev_user/`](../examples/rev_user/README.md): three on Rev, and on Vanadis (if `riscv64-elf-gcc` is present) those three plus trmm/symm and two kernels at once |
 | `example_memcoproc.sh` | `examples/rev_memcoproc/`: a coprocessor of your own on Rev's `RevMemCoProc`, no bambu |
 
 ## Checks and tests
@@ -51,4 +51,4 @@ These are in [`tests/`](../tests/README.md). You do not need them to use a kerne
 | `gen_driver.py` | turns bambu's testbench image into the data of the generic driver program (`sw/driver.c`, `sw/rev/driver.c`) |
 | `gen_kernel_api.py` | writes the C header a program uses to call a kernel (Rev; Vanadis with a fourth argument) |
 | `dot_fold.py`, `gen_topology.sh` | the topology pictures in `docs/img/topology/` |
-| `env.sh` | the environment: `sst` (16.0) and the soda-benchmarks tools (`sb_cli`, soda-opt, bambu) on `PATH`; `SST_HOME` and `SODA_ROOT` say where they are |
+| `env.sh` | the environment: `sst` (16.0) and the soda-benchmarks tools (soda-opt, bambu) on `PATH`, and the defaults of `SODA_ROOT`, `SST_HOME`, `REV_SRC` and `RVCC` ([README, Needs](../README.md#needs)) |

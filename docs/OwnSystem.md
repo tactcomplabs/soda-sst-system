@@ -18,16 +18,17 @@ same on every core:
    `kernel_memory.json` in the model directory records it). The memory controller's range and its backend's
    `mem_size` must reach the end of it. It can be moved without rebuilding the kernel (`heap_target`,
    `--heap-target`: [Addressing](Addressing.md)).
-3. **The program's pointers are in memory that is served.** On Rev they are physical addresses, and
-   Rev's `memSize` must stay below the kernel's memory. On Vanadis the program must be linked with the kernel's
+3. **The program's pointers are in memory that is served.** On Rev they are the program's own addresses,
+   passed to memory as they are, and Rev's `memSize` (its stack ends at the top of it) must stay below the kernel's memory. On Vanadis the program must be linked with the kernel's
    memory (`sw/link.ld`), so the OS maps it.
 4. **The kernel's model library can be found.** It is the one `scripts/build_kernel.sh` made in
    `<model_dir>/build`, on `SST_LIB_PATH` (the helpers below add it).
 
 [`configs/bambu_check.py`](../configs/README.md#helpers-for-your-own-configuration) catches a system that does not
-provide 2 or 3 before the run starts, with a message naming the addresses and what to change; and the kernel checks every
-request against the range the memory serves while it runs, if it is given that range (`valid_range` on Rev,
-`validStart` and `validEnd` on Vanadis).
+provide 2 before the run starts, and on Vanadis a program not linked with the kernel's memory (part of 3), with a message
+naming the addresses and what to change. It does not see the argument pointers themselves. Those are caught while the
+kernel runs: it checks every request against the range the memory serves, if it is given that range (`valid_range` on
+Rev, `validStart` and `validEnd` on Vanadis).
 
 ## On a Rev core
 
@@ -38,8 +39,10 @@ interface to the memory system. `add_kernel` sets `enableCoProc`, adds the model
 sets the kernel's parameters.
 
 ```python
+import sys; sys.path.insert(0, "<soda-sst-system>/configs")   # where the helpers are
 import bambu_rev, bambu_check
-bambu_check.check(model_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=MEM_SIZE, rev_exe=exe)   # 2 and 3, before the run
+bambu_check.check(model_dir, ctrl_start=0, ctrl_end=MEM_END, backend_size=BACKEND_SIZE,
+                  rev_mem_size=MEM_SIZE, rev_exe=exe)                       # 2, and 3 for the program's image
 cpu = sst.Component("cpu", "revcpu.RevCPU")           # "machine" with _Xcoproc, "enableMemH": 1
 ...                                                   # the core's memory interface, core_if, as usual
 kernel_if = bambu_rev.add_kernel(cpu, "gemm", model_dir,
@@ -78,4 +81,4 @@ Up to four kernels, one per unit; see [HOWTO-Vanadis](HOWTO-Vanadis.md).
 The kernel is not tied to a core: `BambuKernelEngine` and `BambuKernelDevice` are shared by every way of starting it
 (the stand-alone `BambuKernelHost`, the Vanadis RoCC unit, the Rev coprocessor). A core with neither a RoCC nor a
 coprocessor interface would need another owner, for instance a memory-mapped device the core starts by writing
-registers. That does not exist; the four owners are the ones in the picture in the [README](../README.md).
+registers. That does not exist; the three owners are the ones in the picture in the [README](../README.md) (its fourth box is a system of your own, which uses one of them).
