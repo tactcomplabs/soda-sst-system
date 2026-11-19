@@ -142,6 +142,10 @@ gemm on the kernel, kernel cycles per run: 351404 347470 346083
 PASSED
 ```
 
+The core programs here are the first, hand-written gemm programs (`sw/gemm.c`, `sw/rev/gemm.c`), so their cycles
+differ slightly from those in [docs/Results.md](docs/Results.md), which uses the generic driver on every kernel.
+`scripts/results.sh` regenerates every number there.
+
 Other kernels (any of the [kernel names](#needs) above; MINI size, float32):
 
 ```bash

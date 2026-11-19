@@ -14,6 +14,7 @@ script that needs it sources it itself.
 | several different kernels on one Vanadis core | `scripts/polybench_vanadis_multi.sh <k1> <k2> [<k3> [<k4>]]` |
 | call a kernel from my own C program | `scripts/package_kernel.sh <kernel>` ([Integrating](../docs/Integrating.md)), then `scripts/example_user.sh` for worked examples |
 | regenerate the topology pictures | `scripts/gen_topology.sh` |
+| regenerate every number in docs/Results.md | `scripts/results.sh` (after `polybench_host.sh` for each kernel) |
 
 `polybench_host.sh` comes first for any kernel: it makes the Verilog, the model and the testbench
 data (`build/<kernel>/`) that the other scripts read. Kernel names are those soda-benchmarks lists ([README, Needs](../README.md#needs)).
@@ -28,6 +29,7 @@ data (`build/<kernel>/`) that the other scripts read. Kernel names are those sod
 | `polybench_vanadis.sh` | on a Vanadis core as a RoCC accelerator ([`configs/system.py`](../configs/README.md#systempy)) |
 | `polybench_vanadis_multi.sh` | two to four different kernels on one Vanadis core |
 | `overlap.sh` | the core works while the kernel runs: the work alone, the kernel alone, both |
+| `results.sh [kernel ...]` | every number of [Results](../docs/Results.md), with the commands above, into `build/results/`: the tables (`tables.md`, by `results_tables.py`), every run's log, and the commit and settings they came from. About an hour for the 13 kernels; it fails if any run does not pass or prints no result |
 
 ## Using a kernel from your own program
 

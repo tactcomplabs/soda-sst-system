@@ -22,7 +22,7 @@ What the system around it must provide:
     to the coprocessor); the core's `machine` must include Xcoproc (RV64GC_Xcoproc),
     enableCoProc and enableMemH set on the RevCPU;
   * a memory controller whose range covers the kernel's own memory, which bambu places at 0x40000000
-    and up (about 390 KiB; another address if the kernel was synthesised with bambu's --base-address),
+    and up (about 386 KiB for gemm; another address if the kernel was synthesised with bambu's --base-address),
     with zeroed backing ("backing_init_zero": True); the memory backend's mem_size must reach the
     end of that memory, and Rev's memSize must not (the heap above it, so the program's stack stays
     clear; docs/Addressing.md, "Where the heap can go");

@@ -87,8 +87,8 @@ what the arguments point at):
 
 ![Memory layout of the gemm example on a Rev core](img/gemm_rev_memory.svg)
 
-Three things in the system must agree with the kernel's memory, `B` to `B + 0x61000` (about 388 KiB for
-gemm; `B` is its base):
+Three things in the system must agree with the kernel's memory, `B` to `B + 0x61000` (`B` is its base; 0x61000,
+about 388 KiB, is gemm's 0x60808 bytes rounded up to whole pages):
 
 | Constraint | Rule | If it is broken |
 |---|---|---|
@@ -313,9 +313,11 @@ repository's configuration:
 * The brk heap (`initBrk`) is a fixed 256 MiB region after the program's highest segment.
 * The only layout setting is the node OS's `program_header_address`, which `system.py` sets when needed.
 
-Not the limit: the load/store queue's `address_mask` (64 bits by default), the physical memory (4 GiB here,
-`physMemSize`) and the memory controller's range, which are this repository's settings. Going higher would
-mean changing and rebuilding Vanadis.
+Not the limit: the physical memory (4 GiB here, `physMemSize`) and the memory controller's range, which are
+this repository's settings. The load/store queue's `address_mask` is Vanadis's 64 bits by default; `system.py`
+sets it to 32 bits (0xFFFFFFFF) to match the 2 GiB address space, and gives the kernel the same 32-bit range
+(`validStart`/`validEnd`). Raising it alone would not help: going higher would mean changing and rebuilding
+Vanadis.
 
 If you hit it: a kernel memory linked too high ends the run before the first instruction with `Error: phdr,
 unable to allocate a block for addr=0x60000000 size=4096` and `Assertion failed: (0), function addRegion,
@@ -356,8 +358,11 @@ The kernels slow each other little. Two kernels given the same memory are stoppe
 
 **On the no-core path** two different kernels run the same way (`kernel_pair.py --device1 --run-dir1
 --model-dir1`). atax + gesummv, trmm + atax and bicg + mvt pass, each kernel with exactly the request counts
-of its single run (atax 8,276 reads and 3,511 writes), so the models are independent; their cycles grow with
-sharing the L1 (atax 70,627 alone, 105,608 with gesummv).
+of its single run (atax 8,276 reads and 3,511 writes), so the models are independent. Their cycles are not a
+measure of contention alone: `kernel_pair.py` puts a `memHierarchy.Bus` in front of the shared L1, which the
+single-kernel `kernel.py` does not have, so atax's 70,627 cycles alone against 105,608 with gesummv include the
+extra hop as well as the sharing. On Vanadis both kernels already share the processor bus, the TLB and the caches
+alone or together, and the kernels slow each other little.
 
 ## How each core sees addresses
 

@@ -85,7 +85,7 @@ builds only `gemm` and `gemm2`; use the line above for your own program.
 
 ## 4. Move the kernel's memory
 
-The kernel allocates its own memory at 0x40000000 (about 390 KiB). To put it elsewhere without
+The kernel allocates its own memory at 0x40000000 (about 386 KiB). To put it elsewhere without
 rebuilding the kernel, link the program with it there and tell the core:
 
 ```bash

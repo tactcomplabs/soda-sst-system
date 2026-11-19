@@ -40,8 +40,10 @@ meaning the component that starts the kernel and passes its arguments:
 | `BambuKernelRoCC` | `sodakernel` | a program on a Vanadis core, via RoCC instructions | `configs/system.py` |
 | `BambuKernelRevCoProc` | `sodarev` | a program on a Rev core, via Rev's `Xcoproc` instructions | `configs/rev_system.py` |
 
-The engine is shared, so a difference in cycles between the setups comes from the memory system
-and not from the kernel model. With ideal memory the engine matches bambu's own cycle count to
+The engine is shared, so a difference in cycles between the setups comes from the system around the kernel,
+not from the kernel model. That system differs in more than the core: memory, links, clocks and read width
+all differ between the configurations ([configs](../configs/README.md#what-each-configuration-simulates)), so a
+cross-path comparison compares whole systems. With ideal memory the engine matches bambu's own cycle count to
 within 2 cycles on all 13 PolyBench kernels ([Results](Results.md#the-engine-against-bambus-testbench)).
 
 ## Choose a path
@@ -85,7 +87,7 @@ On both, `*_start` returns at once, so the core can do other work while the kern
 
 Most of the addressing machinery exists because of this one fact. **A bambu kernel keeps its own data
 at a fixed address chosen at synthesis**: bambu's `malloc` pool and any constant tables, at 0x40000000
-and up, about 390 KiB for gemm. The program does not own that memory and cannot see it. The
+and up, about 386 KiB for gemm. The program does not own that memory and cannot see it. The
 system has to provide it anyway. That leads to:
 
 | Mechanism | Why it exists | When you meet it |

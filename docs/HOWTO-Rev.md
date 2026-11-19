@@ -95,13 +95,14 @@ the system must provide, and the checks that catch what it does not, are in [Own
 
 ## 5. Move the kernel's memory
 
-The kernel's own memory is at 0x40000000 and up (about 390 KiB). To move it without rebuilding:
+The kernel's own memory is at 0x40000000 and up (about 386 KiB). To move it without rebuilding:
 
 ```bash
 sst configs/rev_system.py -- ... --heap-target 0x50000000       # bambu_rev.add_kernel(..., heap_target=...)
 ```
 
-Rev serves virtual addresses straight from memory, so a target above 2 GiB also works. Where it can
+Rev serves virtual addresses straight from memory, so a target above 2 GiB also works, once the memory reaches it:
+`--mem-end 0x1FFFFFFFF --backend-size 8GiB` for anything up to 8 GiB (the defaults stop at 2 GiB). Where it can
 go and what is checked: [Addressing](Addressing.md).
 
 ## Not on Rev

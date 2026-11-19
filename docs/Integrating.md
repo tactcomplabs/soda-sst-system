@@ -70,7 +70,7 @@ matching directory on the include path, `#include "rt.h"` lets one source print 
 * From `*_start` until `bk_wait` returns, do not write the kernel's inputs and do not read or write
   its results. Reading the inputs is fine.
 * The kernel's own memory (bambu's malloc pool and tables) is at 0x40000000 and up by default,
-  about 390 KiB: keep your data out of it (on Rev, the stack ends just below it for `memSize` up to
+  about 386 KiB: keep your data out of it (on Rev, the stack ends just below it for `memSize` up to
   1 GiB). The memory system must serve it ("Where the heap can go" in [Addressing](Addressing.md)). To put it
   elsewhere, relocate it at run time (`heap_target`, `--heap-target`) rather than rebuilding the kernel at
   another `bambu --base-address` ([Overview](Overview.md#the-kernels-own-memory) says when each fits).
@@ -171,6 +171,12 @@ memory,latency_GetS,...,966,...,8
 
 The L1 counts the core's accesses and the kernel's together, since both reach it through one bus; the
 kernel's own `kernel_reads` and `kernel_writes` separate out its share.
+
+**A statistic of your own** in the kernel (say, the cycles a channel waits for an answer) takes four edits, all
+compiled into every owner: a member of `BambuKernelEngine::Stats` and its name in `makeStats`
+(`src/BambuKernelEngine.h`), a line in `BAMBU_KERNEL_ELI_STATISTICS` in the same file (each owner's
+`SST_ELI_DOCUMENT_STATISTICS` includes it), the `addData` where a run ends (`BambuKernelEngine.cpp`, next to the
+others), and its name in `STATS` in `configs/bambu_stats.py`. Rebuild the elements (`cmake --build build/elements`).
 
 ## When it does not work
 

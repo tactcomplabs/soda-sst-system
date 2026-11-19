@@ -5,6 +5,7 @@ attached to its core, in the encoding RoCC (Rocket Chip) uses; it knows nothing 
 command means. The second is the command set of the bambu kernel coprocessor, which is one user of
 the first. Rev implements the first layer as the `Xcoproc` extension (branch `coproc-ext`), and the
 kernel coprocessor the second; "Status" below lists where the implementation differs from the text.
+A kernel on a Vanadis core uses Vanadis's own RoCC instructions instead: [section 3](#3-on-a-vanadis-core-the-rocc-command-set).
 
 ## 1. Coprocessor forwarding (generic, RoCC-compatible)
 
@@ -111,3 +112,28 @@ So `funct3` is `011` for `bk_set_arg`, `100` for `bk_status` and `bk_cycles`, `0
   one coprocessor.
 * `sw/rev/bambu_kernel.h` emits exactly the encodings above. Programs built before the extension
   (all four with `funct3` = 0) must be rebuilt: with `xd` clear, `bk_status` would not write `rd`.
+
+## 3. On a Vanadis core: the RoCC command set
+
+Vanadis has its own RoCC interface, so the kernel on a Vanadis core (`BambuKernelRoCC`) is not the `Xcoproc`
+extension above. The program uses the same `bk_*` functions (`sw/vanadis/bambu_kernel.h`), on these
+instructions. The opcode selects the RoCC unit, and with it the kernel: custom-0 to custom-3 for units 0 to 3
+(`BK_UNIT`).
+
+| funct7 | Command | rs1 | rs2 | Effect |
+|---|---|---|---|---|
+| 0 | SETARG | argument number (in the kernel's order) | value | sets the argument; a number beyond the kernel's stops the simulation |
+| 1 | START | — | — | starts the kernel on the arguments set; START while it runs stops the simulation |
+| 2 | SETSTATUS | address of the status record | — | where the unit writes the kernel's state |
+
+Every instruction uses `rd = x0`, and nothing comes back in a register: Vanadis writes a RoCC response into
+the physical register numbered like the ISA register, which after renaming belongs to another register
+([DESIGN](DESIGN.md#on-vanadis-a-rocc-accelerator-on-the-processor-bus-before-the-tlb)). Instead the unit writes a
+16-byte status record in the program's memory, `{uint32 state; uint32 reserved; uint64 cycles}`: state 1 when
+the kernel starts, then 2 and the kernel's cycles when it finishes. `bk_start` issues SETSTATUS, clears the
+record, puts a `fence` before START (RoCC instructions execute at issue, so the program's stores must be out
+first), and `bk_wait` polls the record with loads. Those loads go through the same processor bus, TLB and L1
+as the kernel's requests, which a Rev core's `bk_status` instruction does not do.
+
+A new command needs a case in `BambuKernelRoCC::execute` (`src/BambuKernelRoCC.cpp`) and a function in
+`sw/vanadis/bambu_kernel.h`; keep `rd = x0`.

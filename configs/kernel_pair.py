@@ -99,7 +99,8 @@ l1.addParams({
     "coherence_protocol": "MESI",
 })
 mem = sst.Component("memory0", "memHierarchy.MemController")
-mem.addParams({"clock": "1GHz", "addr_range_start": MEM_START, "addr_range_end": MEM_END, "backing": "malloc"})
+mem.addParams({"clock": "1GHz", "addr_range_start": MEM_START, "addr_range_end": MEM_END, "backing": "malloc",
+               "backing_init_zero": True})
 mem.setSubComponent("backend", "memHierarchy.simpleMem").addParams({"access_time": args.mem_latency, "mem_size": BACKEND_SIZE})
 
 sst.Link("bus_l1").connect((bus, "lowlink0", "1ns"), (l1, "highlink", "1ns"))

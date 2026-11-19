@@ -84,6 +84,7 @@ mem.addParams({
     "addr_range_start": MEM_START,
     "addr_range_end": MEM_END,
     "backing": "malloc",
+    "backing_init_zero": True,     # the kernel's own memory starts zero (docs/OwnSystem.md)
 })
 backend = mem.setSubComponent("backend", "memHierarchy.simpleMem")
 backend.addParams({"access_time": args.mem_latency, "mem_size": BACKEND_SIZE})

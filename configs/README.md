@@ -39,11 +39,16 @@ a difference between two columns is the whole system's difference, not the core'
 | Where the kernel's port joins | its own L1 (or the memory, `--no-cache`) | the processor bus, in front of the data TLB | a bus in front of the core's L1 |
 | L1 | 16 KiB, 4-way, 2 cycles, at the kernel's clock | L1D and L1I 32 KB, 8-way, 2 cycles; 64-entry TLBs | 16 KiB, 4-way, 4 cycles, at the core's clock |
 | L2 and beyond | none | 1 MB L2, 16-way, 14 cycles; a router (1 GB/s links) and a directory | none |
-| Memory | `simpleMem`, 50 ns (`--mem-latency`); or the ideal memory (`--ideal-latency`) | `simpleMem`, 1 ns, 4 GiB | `simpleMem`, 50 ns (`--mem-latency`) |
-| Kernel clock | 1 GHz (`--clock`) | 1 GHz (`--kernel-clock`) | 1 GHz (`--kernel-clock`) |
+| Links | 1 ns to the L1, 10 ns from the L1 to memory | 1 ns between components, 5 ns from the core to the OS | 1 ns to and from the bus, 10 ns from the L1 to memory |
+| Memory | `simpleMem`, 50 ns (`--mem-latency`), its controller at 1 GHz; or the ideal memory (`--ideal-latency`) | `simpleMem`, 1 ns, 4 GiB, its controller at the core's clock | `simpleMem`, 50 ns (`--mem-latency`), its controller at the core's clock |
+| Kernel clock | 1 GHz (`--clock`; the L1 runs at this clock too) | 1 GHz (`--kernel-clock`) | 1 GHz (`--kernel-clock`) |
+| Read width (`readSize`) | 0: the channel's 8 bytes, as bambu's testbench (`--read-size`) | 1: the size the kernel asks for | 1 |
+| The core's traffic while the kernel runs | none | `bk_wait` polls a status record with loads, through the same bus, TLB and L1 as the kernel | `bk_wait` polls with an instruction, no memory traffic |
 
-On Vanadis the cost is in the path, not the memory: every kernel request crosses the TLB, two cache
-levels, the router and the directory, and the first run also pays for the OS mapping each page. The
+On Vanadis the cost is in the path, not the memory: every kernel miss crosses the TLB, two cache levels,
+the router (1 GB/s links: a 64-byte line needs about 64 ns of link time) and the directory, and the first
+run also pays for the OS mapping each page. The kernel cycles of the paths therefore compare whole systems,
+not cores. The
 parameters not in the table are in each file. To compare cores on equal terms, give them the same memory
 system in a configuration of your own ([OwnSystem](../docs/OwnSystem.md)).
 
@@ -52,9 +57,11 @@ nangate45 library (`--clock_period 5 --device nangate45` in `scripts/polybench_h
 schedule, so its cycle count, is for that period. The configurations simulate the kernel at 1 GHz by
 default. The kernel's cycle count does not depend on its clock, but how many of its cycles a memory latency
 in nanoseconds costs does: at 200 MHz a 50 ns access is 10 kernel cycles, at 1 GHz it is 50. To model the
-synthesised design's timing, run with `--kernel-clock 200MHz` (`--clock` without a core). The 1 GHz default
-makes memory look relatively more expensive: gemm behind the 16 KiB L1 with 50 ns memory takes 286,132 kernel
-cycles at 1 GHz and 199,886 at 200 MHz.
+synthesised design's timing, run with `--kernel-clock 200MHz` (on the core paths, where the caches keep the
+core's clock). The 1 GHz default, chosen when the system was first built and kept so the numbers stay comparable,
+makes memory look relatively more expensive than the synthesised design would see. Without a core `--clock` also
+sets the L1's clock, so a change there changes the cache's speed as well as the kernel's
+([Results](../docs/Results.md) has gemm both ways).
 
 ## baseline.py
 
@@ -130,8 +137,11 @@ kernel's memory port and the core's meet at one bus and one L1.
 sst configs/rev_system.py -- --exe sw/rev/gemm.exe --device gemm --model-dir build/gemm/model
 ```
 
-Options include `--max-heap` (Rev's `maxHeapSize`, an address), `--heap-target`, `--read-size`,
-`--valid-range`, `--mem-size`, `--globals` (a kernel's constants) and `--machine`.
+Options: `--cpu-clock`, `--kernel-clock`, `--mem-latency`, `--read-size`, `--max-cycles`, `--stats-file`,
+`--machine`; the kernel's memory: `--heap-target`, `--valid-range`, `--globals` (a kernel's constants); the
+memory system's extent: `--mem-size` (Rev's `memSize`), `--max-heap` (Rev's `maxHeapSize`, an address),
+`--mem-end` (the controller's last address) and `--backend-size`. A kernel memory above 2 GiB needs the last two
+raised as well as `--heap-target` ([Addressing](../docs/Addressing.md#kernel-memory-above-2-gib)).
 
 ## rev_plain.py
 
@@ -139,6 +149,17 @@ Options include `--max-heap` (Rev's `maxHeapSize`, an address), `--heap-target`,
 
 A Rev core on Rev's own memory, nothing else: `sst configs/rev_plain.py -- --exe <exe> [--memsize N]
 [--max-heap N]`. Used by `tests/rev_limits.sh`.
+
+## Another memory system without a core
+
+To see how memory-system choices affect a kernel without a core, copy `kernel.py` into a configuration of
+your own and change its L1 and memory, rather than editing it: `kernel.py`'s cache size, associativity, latencies
+and links are fixed in the file (the table above), and the scripts and [Results](../docs/Results.md) rely on them.
+Only `--mem-latency`, `--ideal-latency`, `--no-cache`, `--clock` and `--read-size` are options. Keep what
+concerns the kernel: the `BambuKernelHost` component and its model, `bambu_check.check`, and the `validStart`/
+`validEnd` range; the rest is yours. With a core, the same goes for `rev_system.py` and `system.py`
+([OwnSystem](../docs/OwnSystem.md)). `scripts/results.sh` shows how to run a set of settings and collect the
+cycles.
 
 ## Helpers for your own configuration
 

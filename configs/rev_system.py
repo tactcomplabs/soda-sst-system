@@ -56,7 +56,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_check  # noqa: E402  (the kernel's memory against the system's, before the run)
 import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
 
-# The kernel's heap (0x40000000 and up, 388 KiB, unless it was synthesised with another
+# The kernel's heap (0x40000000 and up, 0x61000 bytes for gemm rounded to pages, unless it was synthesised with another
 # --base-address) must be above Rev's memSize and inside both MEM_END and the backend's mem_size
 # below; docs/Addressing.md, "Where the heap can go".
 MEM_END = args.mem_end
