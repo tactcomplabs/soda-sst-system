@@ -13,7 +13,9 @@ Each script builds on the kernel's `build/<kernel>/`, so run `scripts/gemm_mini.
 | `pageend_test.sh <kernel>...` | `readSize` 0 and 1 on Vanadis with the program's data ending exactly at a page boundary | the engine's read sizes, `sw/driver.c` |
 | `rev_limits.sh` | what a Rev core does when a program's heap or stack grows too large (`configs/rev_plain.py`, `sw/rev/limits.c`) | Rev, or the Rev limits `bambu_check` applies |
 
-`relocate_test.sh` and `pageend_test.sh` print the result of each run (`PASSED`/`FAILED`, or the
-`bambu_check` message where a run is meant to be stopped); `relocate_test.sh` skips its Rev and Vanadis
-parts when those tools are missing. `rev_limits.sh` is an observation, not a pass/fail test: it prints
+`relocate_test.sh` gives each case an expected result: `PASSED` with no `FAILED` or `FATAL`, or the
+message of a check that is meant to stop the run. A case that prints something else, or nothing at all,
+is reported `NOT OK` with the end of its log, and the script exits 1 once the remaining cases have run.
+It skips its Rev and Vanadis parts when those tools are missing. `pageend_test.sh` prints the result of
+each run (`PASSED`/`FAILED`) for you to read. `rev_limits.sh` is an observation, not a pass/fail test: it prints
 how far the heap and stack got before Rev stopped the program.
