@@ -114,11 +114,6 @@ and what the system must provide.
 
 ## When it does not work
 
-| You see | Cause |
-|---|---|
-| `bambu_check: the program ... does not map the kernel's memory` | the program was not linked with the kernel's memory where `--heap-target` (or 0x40000000) puts it: `KHEAP`, `KHEAP_SIZE` |
-| `bambu_check: kernels 0 and 1 overlap` | give each kernel its own target (step 5) |
-| the result is wrong only for trmm or symm | they have constant tables: use the generated `<kernel>_start` (it writes them), not `bk_set_arg` directly |
-| the first call is much slower than the rest | normal: pages are mapped on first touch; `bk_touch(ptr, bytes)` (maps a buffer's pages before the kernel needs them) does it beforehand |
-
-The rest: [Integrating](Integrating.md) ("When it does not work") and [Addressing](Addressing.md).
+Look the message up in the one table for both cores:
+[Integrating, "When it does not work"](Integrating.md#when-it-does-not-work). The rows marked Vanadis are
+the ones specific to this path.

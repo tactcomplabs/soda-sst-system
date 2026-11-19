@@ -107,12 +107,6 @@ run several).
 
 ## When it does not work
 
-| You see | Cause |
-|---|---|
-| `failed to decode instruction` at the first `bk_` call | the core's `machine` lacks `_Xcoproc`, or the Rev is not the `coproc-ext` one |
-| `cannot find a destination for address ...` at start | a Rev without `coproc-ext`, or the kernel's interface is not connected |
-| `bambu_check: ...` and the run stops before it starts | the kernel's memory does not fit the memory you configured: the message has the addresses and what to change |
-| `response to a request that was not sent` | an address the memory does not serve: the controller's range or the backend size does not cover the kernel's memory, or a pointer is outside it |
-| `Out of memory / Unable to expand system break` | `printf` or `malloc` in the program: use `rev_write` and static arrays |
-
-The rest: [Integrating](Integrating.md) ("When it does not work") and [Addressing](Addressing.md).
+Look the message up in the one table for both cores:
+[Integrating, "When it does not work"](Integrating.md#when-it-does-not-work). The rows marked Rev are the
+ones specific to this path.

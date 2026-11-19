@@ -138,19 +138,28 @@ bambu_stats.enable(coproc)           # bambu_rev.add_kernel(..., stats=True) doe
 
 ## When it does not work
 
-| Symptom | Likely cause |
-|---|---|
-| `failed to decode instruction` at the first `bk_` call | `machine` without `_Xcoproc`, or a Rev without the extension |
-| `cannot find a destination for address ...` at start | Rev without the `coproc-ext` branch (the kernel's memory interface never took part in the init phases), or the kernel's interface is not connected |
-| the kernel's memory is where the system has none, or two kernels collide | `heap_target` of `bambu_rev.add_kernel` (or `--heap-target`) moves the kernel's memory without rebuilding it ([docs/Addressing.md](Addressing.md), "Relocating the kernel's memory") |
-| `bambu_check: ...` and the run stops before it starts | the kernel's memory (recorded when the model was built) does not fit the memory system you configured: the message has the addresses and what to change |
-| `the kernel read/wrote N bytes at 0x..., outside the memory that is served` | the kernel's run-time check: it names the address and its arguments `P0=...`; one of them (or its heap) is not in the memory you configured |
-| `response to a request that was not sent` | an address the memory does not serve: the controller's range, or the backend's `mem_size`, does not cover the kernel's own memory (at 0x40000000 and up by default; checked: a range ending at 0x3FFFFFFF, and a 1 GiB backend, both give this), or a pointer outside the memory range. [Addressing.md](Addressing.md) has the rules |
-| wrong cycle counts, then `response to a request that was not sent` | the kernel's memory overlaps Rev's stack: its base is below `memSize` (see [Addressing.md](Addressing.md)) |
-| `kernel did not finish in N cycles` | a run longer than `max_cycles` (default 200 million kernel cycles): raise it if the kernel is just large, otherwise suspect the arguments |
-| results wrong or stale | read before `bk_wait`; inputs written while it ran; a kernel built for other dimensions; two ports on different caches |
-| `Out of memory / Unable to expand system break` | newlib `printf` or `malloc` in the program: use `rev_write` and static arrays |
-| `SETARG n: the kernel has m arguments`, `START while the kernel is running` | the program broke the interface above |
+One table for both cores, roughly in the order you would meet the problems: building the program, before
+the run, at start, during the run, then the results. The rules behind the memory rows are in
+[Addressing](Addressing.md).
+
+| You see | Core | Cause and fix |
+|---|---|---|
+| `relocation truncated to fit: R_RISCV_HI20` when linking | Vanadis | the kernel's memory is linked at 0x80000000 or above, which Vanadis's 2 GiB address space does not have: choose a lower `KHEAP` ([Addressing](Addressing.md#relocating-on-vanadis)) |
+| `bambu_check: the program ... does not map the kernel's memory` | Vanadis | the program was not linked with the kernel's memory where `--heap-target` (or 0x40000000) puts it: link with `KHEAP` and `KHEAP_SIZE` there; the message gives the `make` line |
+| `bambu_check: kernels 0 and 1 overlap` | Vanadis | two kernels with the same memory: give each its own target (`--kernel DEVICE:MODEL:TARGET`) |
+| any other `bambu_check: ...`, and the run stops before it starts | both | the kernel's memory (recorded when the model was built) does not fit the memory system you configured: the message has the addresses and what to change. To move the kernel's memory instead, use `heap_target` / `--heap-target` ([Addressing](Addressing.md#relocating-the-kernels-memory)) |
+| `Error: phdr, unable to allocate a block for addr=0x60000000` before the first instruction | Vanadis | the kernel's memory is linked too high for the program headers: `system.py` moves them, so this means a configuration of your own did not (`bambu_check.vanadis_phdr_address`) |
+| `failed to decode instruction` at the first `bk_` call | Rev | the core's `machine` lacks `_Xcoproc`, or the Rev was not built from the `coproc-ext` branch |
+| `cannot find a destination for address ...` at start | Rev | a Rev without the `coproc-ext` branch (the kernel's memory interface never took part in the init phases), or the kernel's interface is not connected |
+| `Out of memory / Unable to expand system break` | Rev | newlib's `printf` or `malloc` in the program: use `rev_write` and static arrays |
+| `the kernel read/wrote N bytes at 0x..., outside the memory that is served` | both | the kernel's run-time check: it names the address and the arguments `P0=...`; one of them (or the kernel's own memory) is not in the memory you configured |
+| `response to a request that was not sent` | Rev | an address the memory does not serve: the controller's range or the backend's `mem_size` does not cover the kernel's memory (0x40000000 and up by default), or a pointer is outside the memory. Pass the range to the kernel (`valid_range`) to get the clearer message above |
+| wrong cycle counts, then `response to a request that was not sent` | Rev | the kernel's memory overlaps Rev's stack: its base is below `memSize` |
+| `SETARG n: the kernel has m arguments`, `START while the kernel is running` | both | the program broke the interface ([the rules](#the-rules-the-interface-has-no-interlocks)) |
+| `kernel did not finish in N cycles` | both | a run longer than `max_cycles` (default 200 million kernel cycles): raise it (`--max-cycles`) if the kernel is just large, otherwise suspect the arguments |
+| the first call is much slower than the rest | Vanadis | normal: the OS maps each page on first touch. `bk_touch(ptr, bytes)` maps a buffer's pages beforehand |
+| results wrong only for trmm or symm (kernels with constant tables) | both | the constants were not loaded. Rev: pass `globals_file=` to `add_kernel` (`--globals`). Vanadis: call the generated `<kernel>_start`, which writes them, not `bk_set_arg` directly |
+| results wrong or stale | both | read before `bk_wait`; inputs written while the kernel ran; a kernel built for other dimensions (a `_Static_assert` on the header's element counts catches this); the core's and the kernel's ports on different caches |
 
 ## On a Vanadis core
 
