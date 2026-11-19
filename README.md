@@ -137,7 +137,6 @@ and a run-time check of every request catch a kernel memory or an argument point
 does not serve. Several kernels in one system work this way (two on the host path, up to four on a Vanadis core, with
 the verilator-sst fix above for instances of one model). See [docs/Addressing.md](docs/Addressing.md).
 
-Not done: two different kernels on a Rev core (the host and a Vanadis core run them), a second
-coprocessor on a Rev core (Rev takes one per core), kernels beyond PolyBench (ML models),
-more than one core. The measurements are in [docs/Results.md](docs/Results.md), the design decisions and
-open questions in [docs/DESIGN.md](docs/DESIGN.md).
+What it does not do, what has not been tried and what is still open is listed in one place:
+[docs/Overview.md, "Limits and open work"](docs/Overview.md#limits-and-open-work). The measurements are in
+[docs/Results.md](docs/Results.md), the design decisions in [docs/DESIGN.md](docs/DESIGN.md).

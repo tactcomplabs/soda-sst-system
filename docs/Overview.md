@@ -122,13 +122,58 @@ per-instance VPI fix (commit e422a36 or later).
 - `sw/gemm.c` and `sw/rev/gemm.c` are the first hand-written gemm programs. `gemm_mini.sh` and the
   relocation test still use them, but they are not a template. Start from `examples/rev_user/` instead.
 
-## What is not supported
+## Limits and open work
 
-- Two different kernels on one Rev core: Rev takes one coprocessor per core. Use Vanadis or the no-core path.
-- More than one core.
-- Kernels much larger than PolyBench MINI (ML models with weights). They fail in the soda-benchmarks flow
-  before reaching anything in this repository.
-- A core with neither RoCC nor a coprocessor interface. This would need a fourth owner, for example a
-  memory-mapped device ([OwnSystem](OwnSystem.md#other-cores)).
+The one list of what the system does not do, what has not been tried, and what is still open. The other
+docs link here instead of keeping lists of their own.
+
+### Not supported
+
+- **More than one kernel on a Rev core.** Rev takes one coprocessor per core, so two different kernels,
+  or a second coprocessor next to a kernel, do not fit. Use a Vanadis core (up to four kernels) or the
+  no-core path (two). The ways Rev could take several are an open question (below).
+- **More than one core.**
+- **Kernels much larger than PolyBench MINI** (ML models with weights and a heap that never frees). They
+  fail in the soda-benchmarks flow before anything in this repository is involved.
+- **Cores other than Rev and Vanadis.** A core with neither a RoCC nor a coprocessor interface would need a
+  fourth owner, for example a memory-mapped device ([OwnSystem](OwnSystem.md#other-cores)).
+- **The kernel's memory above 2 GiB on Vanadis**, whose address space ends there; it works on Rev
+  ([Addressing](Addressing.md#relocating-on-vanadis)).
+- **A Rev coprocessor that answers later than the instruction executes.** `Xcoproc` takes the answer at
+  execute ([Extension](Extension.md#status)).
+
+### Not tried
+
+- **Kernels unlike the ones run so far:** constant tables other than trmm's and symm's, more than one
+  result other than bicg and mvt, element types other than float32 (the test data also supports float64),
+  datasets other than MINI. Kernels of your own work through the same flow (`vadd_relu`,
+  [Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
+- **More than two kernels on the no-core path.**
+- **Memory above 128 GiB.**
+- **The flow at a base of 4 GiB or more:** bambu's own testbench fails there, so the kernel was not run
+  through bambu's image at that base (a kernel built there runs on Rev).
+
+### Not checked
+
+These are known gaps in the checks ([Addressing](Addressing.md) has the detail):
+
+- **Argument pointers before the run.** `bambu_check` sees only the kernel's own memory; a bad pointer is
+  caught by the run-time check when the kernel reaches it.
+- **`maxHeapSize` in a Rev system of your own.** A system that sets it must pass the same value to
+  `bambu_check` (`rev_max_heap`), as `rev_system.py --max-heap` does.
+- **A kernel rebuilt at another `--base-address` with constant tables, on Rev.** Its `globalsFile` holds
+  absolute addresses and would have to be regenerated from that build; relocation avoids this.
+- **An 8-byte read crossing the end of a mapped page** has not been seen to fail or succeed
+  (`tests/pageend_test.sh`); `readSize=1`, the default on cores, never reads past what the kernel uses.
+- **Why Rev's `mmap` addresses repeat after 16 calls** (`tests/rev_limits.sh`).
+
+### Open design questions
+
+- **Where each setup's extra latency goes.** The difference between setups is memory-system latency
+  ([Results](Results.md#the-engine-against-bambus-testbench)), but it has not been measured hop by hop.
+- **Several coprocessors on one Rev core:** the options are in
+  [Extension](Extension.md#for-the-rev-discussion-on-several-coprocessors).
+- **More than one core**, sharing memory with one or more kernels.
+- **An AXI interface**, if a kernel needs one ([DESIGN](DESIGN.md#the-kernel-connects-through-bambus-native-memory-ports)).
 
 What has been measured is in [Results](Results.md); why the system is built this way is in [DESIGN](DESIGN.md).

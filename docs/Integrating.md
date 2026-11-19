@@ -193,17 +193,6 @@ To add a kernel of your own, copy that one:
    `MINI` entry and float32 (float64 is the other type the test data supports; others are not tried).
 3. `scripts/package_kernel.sh <name>` and [HOWTO-Rev](HOWTO-Rev.md) or [HOWTO-Vanadis](HOWTO-Vanadis.md) as for any kernel.
 
-Not tried: kernels with constants of their own other than trmm and symm, more than one result besides bicg and mvt,
-element types other than float32, and kernels much larger than the PolyBench ones (ML models, with weights and a heap that
-never frees, fail in the flow before anything here is involved: see "Not covered").
-
-## Not covered
-
-Your own coprocessor, which is not a bambu kernel (see `examples/rev_memcoproc`). Two different
-kernels in one system on a Rev core (each bambu kernel with `malloc` expects its heap at 0x40000000; the
-kernel's memory can be moved, `heap_target` and [docs/Addressing.md](Addressing.md), but Rev takes one coprocessor per core;
-a Vanadis core runs up to four, `scripts/polybench_vanadis_multi.sh`),
-kernels with weights large enough to need loading at scale, other cores than Rev
-and Vanadis, and your own PyTorch kernels
-(the scripts build the PolyBench ones; `sb_cli` is the way to scaffold others, and then
-`package_kernel.sh` applies to its experiment).
+Which kinds of kernel have not been tried yet is in [Overview, "Limits and open work"](Overview.md#limits-and-open-work),
+with the rest of what the system does not do. A coprocessor of your own that is not a bambu kernel is a different route:
+[examples/rev_memcoproc](../examples/rev_memcoproc/README.md).

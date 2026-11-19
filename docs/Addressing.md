@@ -69,6 +69,11 @@ On the core paths `baseAddr` is 0, since the program's data can be anywhere.
   kernel asks for (8, 32 or 64 bits). All 13 PolyBench kernels pass either way, with identical request
   counts and cycles within 1%. `readSize=1` is the default on the core paths (`bambu_rev.add_kernel`,
   `rev_system.py`, `system.py`); the no-core path keeps 0 to match bambu's testbench.
+  `tests/pageend_test.sh <kernel>...` ends the generic driver's data exactly at a page boundary on Vanadis
+  (`sw/driver.c -DARENA_AT_END`; the core itself faults on the next page, `-DPROBE_AFTER_ARENA`) and runs
+  read size 1 and 0: all 13 kernels pass both ways. A kernel read of the last 8 bytes was not observed
+  (the last argument is mostly a result), so an 8-byte read crossing the page end has not been seen to
+  fail or succeed; read size 1 never reads past what the kernel uses.
 * **Alignment (checked).** Addresses may be unaligned. The engine splits requests at cache-line
   boundaries, which also keeps each one within a page.
 * **Virtual or physical.** The kernel sends whatever address it was given. Behind Vanadis's data TLB
@@ -128,7 +133,10 @@ parameters, the sizes those of bambu's `mem_*.dat` files; `scripts/kernel_memory
 numbers if the memory is outside the controller's range, past the backend's `mem_size`, or overlapping Rev's
 stack (the top 1 MiB + 1 KiB of `memSize`). Given the program (`rev_exe`), it also stops on an overlap
 with the program's code, data or bss, and warns about memory inside Rev's heap segment (up to
-`maxHeapSize`, which Rev compares as an address; `rev_system.py --max-heap` sets it and passes it on). A
+`maxHeapSize`, which Rev compares as an address; `rev_system.py --max-heap` sets it and passes it on as
+`rev_max_heap`, and a system that sets it itself must pass the same value. Checked: gemm at `--heap-target
+0x08000000` warns about the heap segment with `--max-heap` 0x10000000 and 0x20000000, and only about
+`memSize` with 0x1000000; all pass). A
 system of your own calls it the same way `configs/rev_system.py`, `configs/kernel.py` and
 `examples/rev_user/system.py` do:
 
@@ -369,23 +377,5 @@ sharing the L1 (atax 70,627 alone, 105,608 with gesummv).
 
 ## Not checked
 
-* **Argument pointers before the run.** `bambu_check` sees only the kernel's own memory; a bad pointer is
-  found by the run-time check when the kernel reaches it.
-* **Two different kernels on one Rev core:** Rev takes one coprocessor per core. More than two kernels on
-  the no-core path were not run.
-* **A Rev system of your own that sets `maxHeapSize` itself** must pass the same value to `bambu_check`
-  (`rev_max_heap`), as `rev_system.py --max-heap` does. Checked through `rev_system.py`: gemm at
-  `--heap-target 0x08000000` warns about the heap segment with `--max-heap` 0x10000000 and 0x20000000, and
-  only about `memSize` with 0x1000000; all pass.
-* **The flow at a base of 4 GiB or more:** bambu's own testbench fails there, so the kernel was not run
-  through bambu's image at that base. A kernel built there runs on Rev.
-* **Memory above 128 GiB.**
-* **A kernel rebuilt at another `--base-address` with constant tables, on Rev:** its `globalsFile` holds
-  absolute addresses (0x40060c00) and would have to be regenerated from that build. Relocation avoids this:
-  trmm's tables move with the window (checked on Rev and on the no-core path).
-* **An 8-byte read crossing the end of a mapped page.** `tests/pageend_test.sh <kernel>...` ends the generic
-  driver's data exactly at a page boundary on Vanadis (`sw/driver.c -DARENA_AT_END`; the core itself faults
-  on the next page, `-DPROBE_AFTER_ARENA`) and runs read size 1 and 0. All 13 PolyBench kernels pass both
-  ways, but a kernel read of the last 8 bytes was not observed (their last argument is mostly a result), so
-  a crossing read has not been seen to fail or succeed. `readSize=1`, the default on cores, never reads past
-  what the kernel uses.
+What has not been checked about the kernel's memory is listed with the rest of the open work, in
+[Overview, "Limits and open work"](Overview.md#limits-and-open-work). The details are in the sections above.

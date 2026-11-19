@@ -102,8 +102,8 @@ go and what is checked: [Addressing](Addressing.md).
 
 ## Not on Rev
 
-Two different kernels at once: Rev takes one coprocessor per core (the host and a Vanadis core
-run several).
+Two different kernels at once: Rev takes one coprocessor per core, so use a Vanadis core or the no-core
+path for that. The other limits are in [Overview, "Limits and open work"](Overview.md#limits-and-open-work).
 
 ## When it does not work
 

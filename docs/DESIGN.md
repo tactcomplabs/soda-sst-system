@@ -229,11 +229,6 @@ Found while bringing up gemm; each one broke a run until it was handled.
 
 ## Open questions
 
-- **Where the extra latency of each setup goes.** The difference between setups is memory-system
-  latency ([Results](Results.md#the-engine-against-bambus-testbench)), but it has not been measured
-  hop by hop.
-- **Several coprocessors on one Rev core.** Rev has one coprocessor slot per core. The options are
-  listed in [Extension](Extension.md#for-the-rev-discussion-on-several-coprocessors).
-- **More than one core**, sharing memory with one or more kernels.
-- **A device that answers later than execute** on Rev, which `Xcoproc` does not support yet.
-- **An AXI interface**, if a kernel needs one.
+The open design questions (where each setup's latency goes, several coprocessors on a Rev core, more than
+one core, AXI) are kept with the rest of the open work in
+[Overview, "Limits and open work"](Overview.md#limits-and-open-work).
