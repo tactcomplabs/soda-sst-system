@@ -6,29 +6,25 @@ depends on the core ([Rev](#on-a-rev-core), [Vanadis](#on-a-vanadis-core)); what
 
 ## What a system must provide
 
-The kernel is a component with a memory port (see [DESIGN](DESIGN.md)); what it needs from the system is the
-same on every core:
+The kernel is a component with a memory port (see [DESIGN](DESIGN.md)). This is the complete list of what it needs
+from the system; the other docs link here. The kernel's own memory is the part that differs by core, because on Rev
+the kernel's addresses go to memory as they are, while on Vanadis they are virtual addresses that the core's TLB
+translates.
 
-1. **The kernel's port reaches the same cache as the core's.** What the core has just written is still dirty
-   in its cache when the kernel reads it, and the core must see the kernel's results. In both systems below a
-   `memHierarchy.Bus` joins the two ports in front of one L1 (on Vanadis, in front of the data TLB, so the
-   kernel's requests are virtual addresses like the program's).
-2. **The memory serves the kernel's own memory.** A bambu kernel with `malloc` or constant tables has a heap
-   at a fixed address, 0x40000000 and up unless it was synthesised elsewhere (about 390 KiB for gemm;
-   `kernel_memory.json` in the model directory records it). The memory controller's range and its backend's
-   `mem_size` must reach the end of it. It can be moved without rebuilding the kernel (`heap_target`,
-   `--heap-target`: [Addressing](Addressing.md)).
-3. **The program's pointers are in memory that is served.** On Rev they are the program's own addresses,
-   passed to memory as they are, and Rev's `memSize` (its stack ends at the top of it) must stay below the kernel's memory. On Vanadis the program must be linked with the kernel's
-   memory (`sw/link.ld`), so the OS maps it.
-4. **The kernel's model library can be found.** It is the one `scripts/build_kernel.sh` made in
-   `<model_dir>/build`, on `SST_LIB_PATH` (the helpers below add it).
+| # | Requirement | Rev | Vanadis |
+|---|---|---|---|
+| 1 | **The kernel's port reaches the same cache as the core's**, so the kernel reads what the core just wrote (possibly still dirty in the L1) and the core sees the kernel's results | a `memHierarchy.Bus` joins the two ports in front of one L1 | the unit's memory interface joins the processor bus in front of the data TLB, so its requests are translated like the program's |
+| 2 | **The kernel's own memory is served.** A bambu kernel with `malloc` or constant tables keeps them at a fixed address, 0x40000000 and up unless built elsewhere (about 390 KiB for gemm; `kernel_memory.json` in the model directory records it). It can be moved without rebuilding (`heap_target`, `--heap-target`: [Addressing](Addressing.md)) | the memory controller's range and the backend's `mem_size` reach the end of it, and Rev's `memSize` (its stack ends at the top of it) stays below it | the program is linked with it (`-Wl,--defsym=KHEAP=...` and `sw/link.ld`), so the OS maps it; the physical memory only needs room for the pages |
+| 3 | **The kernel's memory starts zero** (bambu's `malloc` state; constants are written on top) | `"backing": "malloc", "backing_init_zero": True` on the memory controller | pages the OS maps on first touch; keep `configs/system.py`'s memory settings |
+| 4 | **The program's pointers are in memory that is served** | in the controller's range and clear of the kernel's memory | in the program's own mapped memory, as any pointer is |
+| 5 | **The kernel's model library can be found**: `<model_dir>/build`, from `scripts/build_kernel.sh` | `bambu_rev.add_kernel` adds it to `SST_LIB_PATH` | add it as `configs/system.py` does |
+| 6 | **The kernel's parameters are set as the configurations set them.** The kernel components' own defaults differ: `readSize` is 0 (read the whole 8-byte channel, as bambu's testbench does), while the configurations use 1 ([Addressing](Addressing.md#3-how-the-kernel-accesses-memory)) | `bambu_rev.add_kernel` sets them (`read_size=1` by default) | set `readSize: 1`, `clockFreq`, `maxCycles` and the rest as `configs/system.py` does |
 
-[`configs/bambu_check.py`](../configs/README.md#helpers-for-your-own-configuration) catches a system that does not
-provide 2 before the run starts, and on Vanadis a program not linked with the kernel's memory (part of 3), with a message
-naming the addresses and what to change. It does not see the argument pointers themselves. Those are caught while the
-kernel runs: it checks every request against the range the memory serves, if it is given that range (`valid_range` on
-Rev, `validStart` and `validEnd` on Vanadis).
+[`configs/bambu_check.py`](../configs/README.md#helpers-for-your-own-configuration) catches a system that breaks 2
+before the run starts, with a message naming the addresses and what to change. It does not see the argument pointers
+(4). Those are caught while the kernel runs: it checks every request against the range the memory serves, if it is
+given that range (`valid_range` on Rev; `validStart` and `validEnd` on Vanadis, where `configs/system.py` gives the
+32-bit virtual address range).
 
 ## On a Rev core
 
@@ -52,8 +48,9 @@ sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1",
 ```
 
 [`examples/rev_user/system.py`](../examples/rev_user/system.py) is a complete system built this way, with a different
-core, L1 and memory from `configs/rev_system.py` and a 500 MHz kernel: it is the one to copy. It needs a Rev from the
-`coproc-ext` branch; see [HOWTO-Rev](HOWTO-Rev.md).
+core, L1 and memory from `configs/rev_system.py` and a 500 MHz kernel: it is the one to copy. With `--stats-file` it
+writes the kernel's, the L1's and the memory's statistics ([Integrating](Integrating.md#statistics)). It needs a Rev
+from the `coproc-ext` branch; see [HOWTO-Rev](HOWTO-Rev.md).
 
 ## On a Vanadis core
 
@@ -79,6 +76,6 @@ Up to four kernels, one per unit; see [HOWTO-Vanadis](HOWTO-Vanadis.md).
 ## Other cores
 
 The kernel is not tied to a core: `BambuKernelEngine` and `BambuKernelDevice` are shared by every way of starting it
-(the stand-alone `BambuKernelHost`, the Vanadis RoCC unit, the Rev coprocessor). A core with neither a RoCC nor a
+(`BambuKernelHost` on the no-core path, the Vanadis RoCC unit, the Rev coprocessor). A core with neither a RoCC nor a
 coprocessor interface would need another owner, for instance a memory-mapped device the core starts by writing
 registers. That does not exist; the three owners are the ones in the picture in the [README](../README.md) (its fourth box is a system of your own, which uses one of them).

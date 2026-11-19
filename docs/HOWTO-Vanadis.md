@@ -35,10 +35,12 @@ scripts/polybench_vanadis.sh gemm
 
 This builds `sw/driver.c` with bambu's testbench data for the kernel, links it with the kernel's
 memory reserved, runs `configs/system.py` and checks the result against bambu's. You should see the
-kernel's cycles per run and `PASSED`:
+kernel's cycles per run (the kernel's clock, 1 GHz), how many of the bytes bambu's run left are wrong, and
+`PASSED`:
 
 ```text
-gemm on the kernel, kernel cycles per run: 455281 425574 425582
+kernel cycles per run: 455286 426068 425993
+0 of 28224 bytes wrong
 PASSED
 ```
 

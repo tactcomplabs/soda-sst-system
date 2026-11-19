@@ -13,8 +13,9 @@ configure yourself. Which parts apply to which core:
 | [On a Vanadis core](#on-a-vanadis-core) | no | yes |
 
 Everything here is exercised by `scripts/example_user.sh` on the programs in
-[`examples/rev_user/`](../examples/rev_user/README.md), which build for either core, on a system that is not
-the one the flow's scripts use. Each compares its result with the same computation on the core, and fails if it
+[`examples/rev_user/`](../examples/rev_user/README.md), which build for either core: on Rev in a system of
+your own (`examples/rev_user/system.py`, unlike the flow's `configs/rev_system.py`), on Vanadis in
+`configs/system.py`. Each compares its result with the same computation on the core, and fails if it
 differs.
 
 ## The pieces
@@ -51,9 +52,16 @@ turns `(alpha, beta, C, A, B, out)` into `(A, B, alpha, beta, C, out)`. If you c
 `bk_set_arg` yourself you need that order (the header comment gives it).
 
 Compile for a Rev core with `riscv64-unknown-elf-gcc -march=rv64gc -static`, with `-I` for the
-package directory and for `sw/rev` (`bambu_kernel.h`). Use Rev's own syscall wrappers for output
+package directory, for `sw/rev` (`bambu_kernel.h`) and for `$REV_SRC/common/syscalls` (`syscalls.h`), as
+[HOWTO-Rev](HOWTO-Rev.md#3-call-the-kernel-from-your-own-program) shows. Use Rev's own syscall wrappers for output
 (`syscalls.h`, `rev_write`): newlib's `printf` and `malloc` need `brk(0)`, which Rev treats as out of
 memory.
+
+**Printing from either core.** `rt.h` gives the same small output functions on both cores: `put(s)` and
+`put_dec(n)` (`sw/rt.h` on Vanadis, which has no libc; `sw/rev/rt.h` on Rev, over `rev_write`). With the
+matching directory on the include path, `#include "rt.h"` lets one source print on either core, as
+`examples/rev_user/gemm_chain.c` does. On Vanadis the output goes to `stdout-<pid>` files, not the terminal
+([HOWTO-Vanadis](HOWTO-Vanadis.md#3-call-the-kernel-from-your-own-program)).
 
 ### The rules (the interface has no interlocks)
 
@@ -98,16 +106,14 @@ bambu_check.check("build/gemm/model", ctrl_start=0, ctrl_end=0x7FFFFFFF, backend
                                                               # does not fit (docs/Addressing.md)
 ```
 
-`examples/rev_user/system.py` is the whole thing. What the system must provide:
-
-* both memory ports reach the **same cache** (a `Bus` in front of the L1, or any common point), so
-  the kernel sees what the core just wrote and the core sees the kernel's results;
-* a memory controller whose range covers 0x40000000 and up, and zeroed backing
-  (`"backing_init_zero": True`): the kernel's own memory starts zero;
-* the SST elements on `SST_LIB_PATH` (`build/elements`); `add_kernel` adds the kernel's model library.
+`examples/rev_user/system.py` is the whole thing. What the system must provide (the same cache for both
+ports, the kernel's memory served and zeroed, and so on) is listed once, in
+[OwnSystem](OwnSystem.md#what-a-system-must-provide); this repository's elements must also be on
+`SST_LIB_PATH` (`build/elements`).
 
 The kernel's clock is a parameter of `add_kernel` (`kernel_clock`), independent of the core's; the
-cycles `bk_cycles()` reports are in that clock. Cache sizes, memory latency, core clock and so on are
+cycles `bk_cycles()` reports are in that clock. Which clock to choose: [configs](../configs/README.md#what-each-configuration-simulates)
+("The kernel's clock"). Cache sizes, memory latency, core clock and so on are
 yours to choose: none of them is specific to the kernel.
 
 ## How it behaves
@@ -142,7 +148,29 @@ bambu_stats.enable(rocc)     # Vanadis: the BambuKernelRoCC subcomponent (as con
                              # no core: the BambuKernelHost component (configs/kernel.py)
 ```
 
-`configs/rev_system.py`, `kernel.py` and `system.py` take `--stats-file stats.csv`.
+`configs/rev_system.py`, `kernel.py`, `system.py` and `examples/rev_user/system.py` take `--stats-file stats.csv`.
+
+**The rest of the system's statistics** (caches, memory, the core) go into the same CSV. Enable them per
+component with `bambu_stats.enable_component`, by name or all of a component's statistics; enabling by
+component type, or for all components at once, gave an empty CSV with SST 16.0.
+
+```python
+bambu_stats.enable_component(l1, ["CacheHits", "CacheMisses"])   # the names: sst-info memHierarchy.Cache
+bambu_stats.enable_component(memctrl)                              # all of the memory controller's
+```
+
+[`examples/rev_user/system.py`](../examples/rev_user/system.py) does this for its L1 and memory with
+`--stats-file`, which gives rows such as:
+
+```text
+ComponentName,StatisticName,...,Sum.u64,...,Count.u64
+cpu,kernel_cycles,...,470269,...,2              (two kernel runs: the sum of their cycles)
+l1cache,CacheHits,...,152431,...                (the core's and the kernel's accesses together)
+memory,latency_GetS,...,966,...,8
+```
+
+The L1 counts the core's accesses and the kernel's together, since both reach it through one bus; the
+kernel's own `kernel_reads` and `kernel_writes` separate out its share.
 
 ## When it does not work
 
@@ -197,8 +225,12 @@ To add a kernel of your own, copy that one:
    (one tensor, or a tuple of them, comes back), and a `utils.py` next to or above it providing `generate_mlir`,
    `get_dataset_dimensions(kernel, dataset)` and `resolve_dtype` (`benches/Custom/utils.py` shows one with a
    dataset table of its own). `python -m sb_cli list` (README, [Needs](../README.md#needs)) then shows it; nothing else is registered.
-2. `scripts/polybench_host.sh <name>`: it passes `--dataset MINI --dtype float32` to `sb_cli init`, so the kernel needs a
-   `MINI` entry and float32 (float64 is the other type the test data supports; others are not tried).
+2. `scripts/polybench_host.sh <name>`: it passes `--dataset MINI --dtype float32 --device nangate45 --clock_period 5
+   --flow baseline` to `sb_cli init`, so the kernel needs a `MINI` entry and float32 (float64 is the other type the test
+   data supports; others are not tried). These are fixed in the script: for another dataset size, data type, target
+   library or clock period, edit that `sb_cli init` line, and use a work directory of its own (the script's second
+   argument), since `build/<name>/` is reused. The clock period sets the kernel's schedule
+   ([configs, "The kernel's clock"](../configs/README.md#what-each-configuration-simulates)).
 3. `scripts/package_kernel.sh <name>` and [HOWTO-Rev](HOWTO-Rev.md) or [HOWTO-Vanadis](HOWTO-Vanadis.md) as for any kernel.
 
 Which kinds of kernel have not been tried yet is in [Overview, "Limits and open work"](Overview.md#limits-and-open-work),

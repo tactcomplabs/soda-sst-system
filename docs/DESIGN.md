@@ -205,7 +205,8 @@ and the limits are in [Addressing](Addressing.md).
 The engine counts each run's cycles, reads, writes, back-pressure stalls and ignored requests. Every
 owner registers them as SST statistics with one value per run, so a statistic's count is the number of
 runs. **Why per component** (`bambu_stats.enable`): enabling by component type, or for all components,
-produced an empty CSV with SST 16.0.
+produced an empty CSV with SST 16.0. Enabling them per component works, for the system's other components
+too (`bambu_stats.enable_component`: caches, memory), and they all go into the one CSV.
 
 ## Things that are easy to get wrong
 

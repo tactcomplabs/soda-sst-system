@@ -19,7 +19,7 @@ R-type, one of the four custom opcodes, with `funct3` split into three flags as 
 
 | Field | Meaning |
 |---|---|
-| opcode | custom-0 `0001011` (0x0b), custom-1 `0101011` (0x2b), custom-2 `1011011` (0x5b), custom-3 `1111011` (0x7b); selects the **device** |
+| opcode | custom-0 `0001011` (0x0b), custom-1 `0101011` (0x2b), custom-2 `1011011` (0x5b), custom-3 `1111011` (0x7b); selects the **device** (here: the coprocessor a command is for; not the kernel name that `--device` gives the configurations) |
 | funct7 | the **command**; its meaning belongs to the device |
 | xs1, xs2 | the device reads `rs1`, `rs2`: the core reads them at execute and hands the values over |
 | xd | the device answers, and the core writes the answer to `rd` |

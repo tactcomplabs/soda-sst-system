@@ -28,7 +28,7 @@ so this script always runs first, whichever core you use later.
 | `model/kernel_memory.json` | where the kernel's own memory is and how large it is (see [below](#the-kernels-own-memory)) | `bambu_check`, relocation, `kheap_size.py` |
 | `exp/output/bambu-devpanda-tb/baseline/` | bambu's testbench: the input image and the expected output (`--run-dir`) | the no-core run; `gen_driver.py` for the generic programs |
 | `build/<kernel>/package/` | a C header to call the kernel from your own program (`package_kernel.sh`) | your program |
-| `build/elements/` | this repository's SST element libraries (`sodakernel`, `sodarev`) | SST, through `SST_LIB_PATH` |
+| `build/elements/` | this repository's SST element libraries (`sodakernel`, `sodarev`, and `sodaexample` for `examples/rev_memcoproc`) | SST, through `SST_LIB_PATH` |
 
 **2. One engine, three owners.** `BambuKernelEngine` turns the kernel's native bambu memory ports into
 SST memory requests. The engine is the same in every setup. What changes is the component that *owns* it,

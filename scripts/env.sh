@@ -16,8 +16,10 @@ SODA_SYSTEM_ROOT="$(cd "$(dirname "$_ss_src")/.." && pwd)"
 SODA_ROOT="${SODA_ROOT:-$(dirname "$SODA_SYSTEM_ROOT")}"
 SST_HOME="${SST_HOME:-$HOME/SSTstable/sst16.0}"
 
-for d in "$SST_HOME/elements-install/bin" "$SST_HOME/core-install/bin"; do
-    [ -d "$d" ] && PATH="$d:$PATH"
+# SST_HOME is either laid out as core-install/, elements-install/ and elements-src/ (one directory per
+# part, as ~/SSTstable/sst16.0 is), or an ordinary install prefix with bin/
+for d in "$SST_HOME/elements-install/bin" "$SST_HOME/core-install/bin" "$SST_HOME/bin"; do
+    if [ -d "$d" ]; then PATH="$d:$PATH"; fi
 done
 REV_SRC="${REV_SRC:-$HOME/git/rev}"
 RVCC="${RVCC:-$HOME/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-elf-gcc}"

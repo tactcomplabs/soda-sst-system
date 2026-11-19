@@ -77,8 +77,8 @@ first:
 | Variable | Default | What it is |
 |---|---|---|
 | `SODA_ROOT` | the directory above this repository | where the repositories above are |
-| `SST_HOME` | `~/SSTstable/sst16.0` | the SST install (`sst`, `sst-config`) |
-| `SST_ELEMENTS_SRC` | `$SST_HOME/elements-src/sst-elements/src` | the sst-elements *source* tree: the build needs Vanadis's RoCC header from it, whichever core you use |
+| `SST_HOME` | `~/SSTstable/sst16.0` | the SST install: either `core-install/`, `elements-install/` and `elements-src/` under it (each part in its own directory), or an ordinary prefix with `bin/sst`; `env.sh` puts the `bin/` it finds on `PATH` |
+| `SST_ELEMENTS_SRC` | `$SST_HOME/elements-src/sst-elements/src` | the `src/` directory of the sst-elements *source* tree: the build needs Vanadis's RoCC header from it, whichever core you use. Set it if your source is elsewhere (with an ordinary install prefix, it is) |
 | `TORCH_MLIR_DIR` | `$SODA_ROOT/torch-mlir` | torch-mlir, whose venv runs the PyTorch side of the flow |
 | `REV_SRC` | `~/git/rev` | the Rev source tree (Rev only) |
 | `RVCC` | `~/git/riscv-tools/riscv-gnu-toolchain/install/bin/riscv64-unknown-elf-gcc` | Rev's newlib RISC-V compiler (Rev only) |
@@ -94,7 +94,10 @@ it up. A build that does not find Rev prints `Rev not found at ...` and skips th
   (its VPI accesses go to their own instance: [docs/Addressing.md](docs/Addressing.md)); one instance does not.
 * [soda-benchmarks](https://github.com/tdysart/soda-benchmarks/tree/tjd-verilator-sst) at commit 7873d84 or
   later (59bf4b8 or later for `BAMBU_BASE_ADDRESS`, the flow at another base; 6cafe63 or later for `vadd_relu`,
-  the example of a kernel of your own), with its toolchain (soda-opt, bambu, torch-mlir).
+  the example of a kernel of your own), with its toolchain (soda-opt, bambu, torch-mlir). How to install the
+  toolchain is soda-benchmarks' job: see its `docs/ModelConversionTools.md`. This repository needs torch-mlir
+  built in place (`$TORCH_MLIR_DIR/venv` and `$TORCH_MLIR_DIR/build/tools/torch-mlir/python_packages`), as that
+  guide builds it.
 * bambu: any version the soda-benchmarks flow uses. Optional: bambu from the
   [`spike/devpanda-macos-testbench`](https://github.com/tdysart/PandA-bambu/tree/spike/devpanda-macos-testbench)
   branch writes the kernel's memory addresses with a width. `scripts/build_kernel.sh` adds the width to an

@@ -51,7 +51,7 @@ target_link_options(sodakernel PRIVATE -undefined dynamic_lookup)
 
 # ---- Rev coprocessors. They need the Rev headers (declarations only; Rev's own library supplies
 # the code when SST loads it) and a Rev that forwards init/setup to its coprocessor (branch
-# coproc-init of the Rev repository) ----
+# coproc-ext of the Rev repository, which contains coproc-init) ----
 # REV_SRC: -DREV_SRC=..., else the REV_SRC environment variable, else ~/git/rev
 if(DEFINED ENV{REV_SRC} AND NOT "$ENV{REV_SRC}" STREQUAL "")
   set(_rev_default "$ENV{REV_SRC}")

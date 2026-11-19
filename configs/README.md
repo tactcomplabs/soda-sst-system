@@ -27,6 +27,35 @@ Why you would choose one core over another is in [Overview](../docs/Overview.md#
 
 For your own system, do not edit these: see [OwnSystem](../docs/OwnSystem.md) (Rev: import the helpers below; Vanadis: copy `system.py`).
 
+## What each configuration simulates
+
+The three kernel configurations were built at different times for different questions, so their memory
+systems differ, not only their cores. Read the cycle counts of [Results](../docs/Results.md) with this table:
+a difference between two columns is the whole system's difference, not the core's alone.
+
+| | `kernel.py` (no core) | `system.py` (Vanadis) | `rev_system.py` (Rev) |
+|---|---|---|---|
+| Core | none | Vanadis, out of order: 4-wide decode, issue and retire, 64-entry reorder buffer, 2.3 GHz (`--cpu-clock`) | Rev, 2.0 GHz (`--cpu-clock`); instructions are timed by Rev's per-instruction costs, not a pipeline model |
+| Where the kernel's port joins | its own L1 (or the memory, `--no-cache`) | the processor bus, in front of the data TLB | a bus in front of the core's L1 |
+| L1 | 16 KiB, 4-way, 2 cycles, at the kernel's clock | L1D and L1I 32 KB, 8-way, 2 cycles; 64-entry TLBs | 16 KiB, 4-way, 4 cycles, at the core's clock |
+| L2 and beyond | none | 1 MB L2, 16-way, 14 cycles; a router (1 GB/s links) and a directory | none |
+| Memory | `simpleMem`, 50 ns (`--mem-latency`); or the ideal memory (`--ideal-latency`) | `simpleMem`, 1 ns, 4 GiB | `simpleMem`, 50 ns (`--mem-latency`) |
+| Kernel clock | 1 GHz (`--clock`) | 1 GHz (`--kernel-clock`) | 1 GHz (`--kernel-clock`) |
+
+On Vanadis the cost is in the path, not the memory: every kernel request crosses the TLB, two cache
+levels, the router and the directory, and the first run also pays for the OS mapping each page. The
+parameters not in the table are in each file. To compare cores on equal terms, give them the same memory
+system in a configuration of your own ([OwnSystem](../docs/OwnSystem.md)).
+
+**The kernel's clock.** The flow synthesises each kernel with a 5 ns clock period (200 MHz) for the
+nangate45 library (`--clock_period 5 --device nangate45` in `scripts/polybench_host.sh`), and bambu's
+schedule, so its cycle count, is for that period. The configurations simulate the kernel at 1 GHz by
+default. The kernel's cycle count does not depend on its clock, but how many of its cycles a memory latency
+in nanoseconds costs does: at 200 MHz a 50 ns access is 10 kernel cycles, at 1 GHz it is 50. To model the
+synthesised design's timing, run with `--kernel-clock 200MHz` (`--clock` without a core). The 1 GHz default
+makes memory look relatively more expensive: gemm behind the 16 KiB L1 with 50 ns memory takes 286,132 kernel
+cycles at 1 GHz and 199,886 at 200 MHz.
+
 ## baseline.py
 
 ![baseline](../docs/img/topology/baseline.svg)
@@ -83,8 +112,9 @@ sst configs/system.py -- --exe <prog> --device gemm --model-dir <m> \
     --kernel symm:<symm model>:0x50000000 --kernel mvt:<mvt model>:0x51000000     # more units
 ```
 
-The program must be linked with each kernel's memory (`make -C sw KHEAP=...`; see
-[sw/README](../sw/README.md)); `bambu_check` stops the run if it is not. Other options:
+The program must be linked with each kernel's memory: `-Wl,--defsym=KHEAP=<address>` (and `KHEAP1` to `KHEAP3`
+for further kernels) with `sw/link.ld`, as in [HOWTO-Vanadis](../docs/HOWTO-Vanadis.md#3-call-the-kernel-from-your-own-program);
+`bambu_check` stops the run if it is not, and prints the flags. Other options:
 `--heap-target`, `--read-size`, `--cpu-clock`, `--kernel-clock`, `--stats-file`.
 
 ## rev_system.py

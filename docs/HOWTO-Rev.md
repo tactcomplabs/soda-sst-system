@@ -37,10 +37,12 @@ scripts/polybench_rev.sh gemm
 ```
 
 This builds `sw/rev/driver.c` with bambu's testbench data for the kernel, runs `configs/rev_system.py`
-and checks the result against bambu's. You should see the kernel's cycles per run and `PASSED`:
+and checks the result against bambu's. You should see the kernel's cycles per run (the kernel's clock, 1 GHz), how many of the bytes bambu's run left are wrong, and
+`PASSED`:
 
 ```text
-gemm on the kernel, kernel cycles per run: 351404 347470 346083
+kernel cycles per run: 352404 353805 352720
+0 of 28224 bytes wrong
 PASSED
 ```
 

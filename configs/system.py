@@ -28,7 +28,7 @@ parser.add_argument("--model-dir", help="build_kernel.sh work directory of the k
 parser.add_argument("--kernel", action="append", default=[],
                     help="another kernel, DEVICE:MODEL_DIR[:HEAP_TARGET], on the next RoCC unit (custom-1, then custom-2, custom-3; up to 3)")
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
-                    help="move the kernel's own memory (default 0x40000000) to this address at run time; link the program with make -C sw KHEAP=<address> (docs/Addressing.md)")
+                    help="move the kernel's own memory (default 0x40000000) to this address at run time; link the program with -Wl,--defsym=KHEAP=<address> and sw/link.ld (docs/Addressing.md)")
 parser.add_argument("--read-size", type=int, default=1, help="1 (default): the kernel reads the size it asks for; 0: the channel width (8 bytes), as bambu's testbench does")
 parser.add_argument("--cpu-clock", default="2.3GHz")
 parser.add_argument("--kernel-clock", default="1GHz")

@@ -1,6 +1,7 @@
 #!/bin/bash
-# Build the verilator-sst Direct model of a bambu kernel (no testbench), and install it into
-# <out>/lib so SST_LIB_PATH can point at it.
+# Build the verilator-sst Direct model of a bambu kernel (no testbench). The library lands in
+# <out>/build (libverilatorsst<name>Direct.dylib); the configurations and bambu_rev.add_kernel put that
+# directory on SST_LIB_PATH themselves.
 #
 #   scripts/build_kernel.sh <bambu_dir> <name> <out_dir>
 #
@@ -14,6 +15,7 @@
 set -e -o pipefail
 
 [ "$#" -eq 3 ] || { echo "Usage: $0 <bambu_dir> <name> <out_dir>" >&2; exit 1; }
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"     # SODA_ROOT, for the verilator-sst source
 VERILATOR_SST_SRC="${VERILATOR_SST_SRC:-$SODA_ROOT/verilator-sst}"
 [ -f "$VERILATOR_SST_SRC/CMakeLists.txt" ] || { echo "ERROR: set VERILATOR_SST_SRC" >&2; exit 1; }
 

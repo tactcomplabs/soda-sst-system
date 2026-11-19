@@ -5,7 +5,10 @@ results on moving the kernel's memory and running several kernels at once are in
 [Addressing](Addressing.md), next to the mechanism they test.
 
 **How the numbers were taken.** PolyBench MINI, float32, on PolyBench's own input data. "Kernel
-cycles" are counted by the engine in the kernel's clock (1 GHz) from START to done. "ideal" is the
+cycles" are counted by the engine in the kernel's clock (1 GHz) from START to done. The three paths differ in
+their whole memory system, not only the core: their settings are in
+[configs, "What each configuration simulates"](../configs/README.md#what-each-configuration-simulates), and the
+cross-path comparisons below compare those systems. "ideal" is the
 no-core path with `--ideal-latency 0`. "host + L1" is the no-core path behind a 16 KiB L1 with 50 ns
 memory. The core runs read the size the kernel asks for (`readSize` 1, their default) and run the
 kernel back to back, the first run with cold caches. Small changes to a program's code move the
