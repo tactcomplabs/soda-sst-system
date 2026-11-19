@@ -133,7 +133,7 @@ dir_nic.addParams({"network_bw": "25GB/s", "group": 2})
 
 memctrl = sst.Component("memory", "memHierarchy.MemController")
 memctrl.addParams({"clock": cpu_clock, "backend.mem_size": phys_mem, "backing": "malloc",
-                   "initBacking": 1, "addr_range_start": 0, "addr_range_end": 0xFFFFFFFF})
+                   "backing_init_zero": True, "addr_range_start": 0, "addr_range_end": 0xFFFFFFFF})
 mem_be = memctrl.setSubComponent("backend", "memHierarchy.simpleMem")
 mem_be.addParams({"mem_size": phys_mem, "access_time": "1 ns"})
 
