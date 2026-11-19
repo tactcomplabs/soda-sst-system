@@ -62,7 +62,10 @@ for n in $WANT; do
     echo "$n: no graph (the configuration failed before it was built):" >&2; grep -E "FATAL|rror|bambu_check|not found|No such" "$TMP/$n.log" | sort -u | head -3 >&2
     echo "  (build the kernels it uses first: see the top of this script)" >&2; rc=1; continue
   fi
-  "$HERE/scripts/dot_fold.py" "$TMP/$n.dot" "$TMP/$n.folded.dot" "$(title "$n")" || { rc=1; continue; }
+  # the Vanadis graphs are a long chain (core, TLB, L1, bus, L2, router, directory, memory): left to right
+  # they are too wide to read at a page's width, so they go top to bottom
+  case "$n" in vanadis*) dir=TB ;; *) dir=LR ;; esac
+  "$HERE/scripts/dot_fold.py" "$TMP/$n.dot" "$TMP/$n.folded.dot" "$(title "$n")" "$dir" || { rc=1; continue; }
   dot -Tsvg "$TMP/$n.folded.dot" -o "$OUT/$n.svg" && echo "$OUT/$n.svg"
 done
 exit $rc
