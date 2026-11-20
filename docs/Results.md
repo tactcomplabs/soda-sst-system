@@ -109,8 +109,8 @@ The ideal memory can add a fixed latency of L kernel cycles to every request (`-
 
 **Kernel cycles = 123,482 + 36,111 × L, exactly, for every L.** The run makes 39,091 requests (34,555 reads, 4,536
 writes), so 36,111 of them, 92%, have their latency fully exposed: the kernel waits for them. That follows from its
-memory interface ([DESIGN](DESIGN.md#every-array-access-is-a-memory-request-on-two-channels-with-a-short-queue)):
-no on-chip buffers, two channels and a short queue leave little to overlap.
+schedule ([DESIGN](DESIGN.md#every-array-access-is-a-memory-request-and-the-kernel-waits-for-each-answer)): no on-chip
+buffers, and a request on a channel waits for its answer before the next, so only the two channels overlap.
 
 With that slope, the average latency a setup adds to each exposed request is (first-run cycles − 123,482) /
 36,111. It is an average: in a real memory system the latency varies from request to request, and the slope was

@@ -56,7 +56,7 @@ are the objects of bambu's built-in `malloc`, which the IR calls for gemm's inte
 
 `P0..P5` are plain 64-bit values given at start, and the kernel adds offsets to them. They can point
 anywhere, including below 0x40000000. For gemm the order is A (600 floats), B (750), alpha, beta, C (500),
-result (500), as bambu derived it from first use; a run with alpha and beta swapped fails, which confirms it.
+result (500), as soda-opt's outlining pass (`-soda-outline-bambu-code`) derived it from first use; a run with alpha and beta swapped fails, which confirms it.
 
 bambu's testbench ignores requests below its base address, and so does `BambuKernelHost` (`baseAddr`).
 On the core paths `baseAddr` is 0, since the program's data can be anywhere.

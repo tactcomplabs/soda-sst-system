@@ -19,7 +19,8 @@ The header has, for a kernel called gemm,
     GEMM_<PARAM>_ELEMS                      the number of elements of each argument
 
 with the parameters in the order of the PyTorch module's forward(), the results last, which hides the
-order the kernel itself takes them in (bambu orders them by first use). See sw/rev/bambu_kernel.h
+order the kernel itself takes them in (soda-opt's -soda-outline-bambu-code orders them by first use;
+bambu keeps the order it is given). See sw/rev/bambu_kernel.h
 for what a program must keep to.
 """
 import importlib.util
@@ -92,7 +93,7 @@ def main():
         lines.append(f" *   {label(it):<12} {shape(it):<10} {'result' if it[0] == 'out' else 'input'}")
     lines += [
         " *",
-        " * The kernel takes its parameters in the order bambu found them first used, which is not the",
+        " * The kernel takes its parameters in the order soda-opt's outlining found them first used, which is not the",
         f" * order of forward(); these functions take them in the order of forward() (results last) and set",
         f" * the kernel's arguments, in its order: {td.call and [label(it) for it in td.call]}.",
         f" * Read sw/{'vanadis' if vanadis else 'rev'}/bambu_kernel.h for what the program must keep to.",

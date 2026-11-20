@@ -47,7 +47,8 @@ bk_wait();                                       /* ... and wait; bk_cycles() is
 
 The generated functions take the arguments in the order of the **PyTorch module's `forward()`**, the
 results last; the header lists the names, shapes and element counts (`GEMM_A_ELEMS`, ...). That hides
-the order the kernel itself takes its parameters in: bambu orders them by first use, which for gemm
+the order the kernel itself takes its parameters in: soda-opt's outlining pass (`-soda-outline-bambu-code`), which
+makes the function bambu synthesises, orders them by first use, which for gemm
 turns `(alpha, beta, C, A, B, out)` into `(A, B, alpha, beta, C, out)`. If you call the kernel through
 `bk_set_arg` yourself you need that order (the header comment gives it).
 

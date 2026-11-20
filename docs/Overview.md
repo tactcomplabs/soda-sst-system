@@ -14,6 +14,27 @@ This repository puts the same Verilog into an SST system. A core (or a stand-in 
 the data, starts the kernel and checks the result, and the kernel's memory requests go through a
 real memHierarchy.
 
+## SST in brief
+
+For readers from the hardware side who have not used SST. The terms in the order these docs use them:
+
+| Term | What it is here |
+|---|---|
+| SST | the Structural Simulation Toolkit: a discrete-event simulator. A simulation is a graph of components joined by links, built by a Python *configuration* and run with `sst config.py -- <its options>` |
+| component, subcomponent | a simulated object, a C++ class from an element library. A subcomponent sits in a named *slot* of a component: the kernel's Verilator model is a subcomponent in the slot `model` of its owner |
+| element library | a shared library of components (this repository builds `sodakernel`, `sodarev`, `sodaexample` into `build/elements`); SST finds them on `SST_LIB_PATH` and in its own install |
+| link, port, latency | a connection between two components' named ports, with a latency: a message on a `1ns` link arrives 1 ns later. In memHierarchy, `highlink` faces the core and `lowlink` faces memory |
+| memHierarchy | SST's library of caches and memory: `Cache`, `Bus` (joins several ports in front of one cache), `MemController` with a backend (`simpleMem`: a fixed access time), a directory for coherence |
+| StandardMem, `standardInterface` | memHierarchy's request interface (read, write, response) and the subcomponent that turns those requests into memHierarchy messages. The engine turns bambu's memory ports into StandardMem requests |
+| init, setup, run, complete, finish | a simulation's phases. In *init*, before time starts, components exchange messages and memory can be written without taking time: that is how bambu's image and a kernel's constants are loaded. *finish* is where results are printed |
+| statistic | a named counter a component registers (`kernel_cycles`, `CacheHits`); enabled per component and written to a CSV file |
+| Vanadis | a RISC-V core in sst-elements: out of order, with an emulated Linux (virtual memory, pages mapped on first touch, a program's output to `stdout-<pid>` files). It takes accelerators through *RoCC*, the custom-0 to custom-3 opcodes |
+| Rev | a RISC-V core for SST from Tactical Computing Labs: simpler timing (a cost per instruction), no MMU. It takes a coprocessor; this repository uses its `coproc-ext` branch (the `Xcoproc` extension and `RevMemCoProc`) |
+| owner | this repository's term: the component that holds the kernel and starts it (`BambuKernelHost`, `BambuKernelRoCC`, `BambuKernelRevCoProc`) |
+| Verilator "Direct" model | verilator-sst's subcomponent around the Verilated kernel that its owner drives through function calls (read and write a port), not through SST links; built by `scripts/build_kernel.sh` as `verilatorsst<kernel>Direct` |
+| Miranda, merlin | a memory-traffic generator (`configs/baseline.py`), and SST's network library (the router in the Vanadis system) |
+| `sst-info <library>.<Component>` | lists a component's parameters, ports and statistics |
+
 ## The pieces
 
 ![From a kernel to a system](img/flow_and_hosts.svg)
@@ -110,6 +131,38 @@ gets a `--heap-target` (`--kernel DEVICE:MODEL:TARGET` on Vanadis, `--target0`/`
 `kernel_pair.py`). Two instances of the *same* kernel also need a verilator-sst with the
 per-instance VPI fix (commit e422a36 or later).
 
+## The bambu side
+
+What the flow passes to bambu, where each setting is, how to change it, and what it does here. The settings reach
+bambu through soda-benchmarks' `scripts/c_to_verilog_devpanda_tb.sh`; those marked as environment variables can be
+set when you run `scripts/polybench_host.sh`, which passes them on. Build a kernel with other settings in a work
+directory of its own (`scripts/polybench_host.sh <kernel> <work_dir>`; `polybench_rev.sh` and
+`polybench_vanadis.sh` take the same second argument), since `build/<kernel>/` is reused as it is.
+
+| Setting | In this flow | How to change it | Effect here |
+|---|---|---|---|
+| clock period | 5 ns (200 MHz) | `BAMBU_CLOCK_PERIOD=<ns>` | bambu's schedule, so the kernel's cycle count. The simulation's kernel clock is separate (1 GHz by default): pass `--kernel-clock` (`--clock` without a core) to match ([configs](../configs/README.md#what-each-configuration-simulates)) |
+| target library | nangate45 | `BAMBU_DEVICE=<device>` | the delays bambu schedules with; nothing else here |
+| memory allocation | `NO_BRAM`: every array in the system's memory | `BAMBU_MEMPOLICY=<policy>` | every array access is a memory request ([DESIGN](DESIGN.md#every-array-access-is-a-memory-request-and-the-kernel-waits-for-each-answer)). With on-chip memory the kernel's own memory, `kernel_memory.json` and the checks follow bambu's output; not tried |
+| memory channels | 2 | edit `--channels-number` in soda-benchmarks' script | the engine reads the channel count from the kernel's ports (each up to 64 bits), so another count would load; not tried |
+| interface | `--generate-interface=INFER`: bambu's native memory ports | — | required: the engine drives `Mout_*`/`M_*`, `start_port`, `done_port` and `P0..Pn`. An AXI (`m_axi`) kernel has none of them, and the run stops with "the kernel has no port ..." |
+| architecture setup | `BAMBU-BALANCED-MP`; if bambu fails in mux binding, the script retries with `BAMBU-BALANCED` and prints a warning | `BAMBU_SETUP=<setup>` | the datapath, so the cycle count; check `bambu-log` for which one was used |
+| base address | 0x40000000 | `BAMBU_BASE_ADDRESS=<address>` | where the kernel's own memory is; moving it at run time instead is usually better ([Overview](#the-kernels-own-memory)) |
+| testbench | `--testbench-style=verilog`: `tb_init.mem`, `tb_expected.mem` | — | required (the bambu branch in the README): every no-core run and generic driver reads them |
+| testbench queue | `QUEUE_SIZE` 4, in bambu's generated testbench | `--queue-size` (the engine models the testbench's memory side) | none for these kernels: they wait for each answer, so the queue never fills |
+| dataset, data type | MINI, float32 | edit the `sb_cli init` line in `scripts/polybench_host.sh` | the kernel's sizes; float64 is the other type the test data supports, not tried |
+
+**Kernels that enter the flow:** PyTorch modules, through `sb_cli` and `torchscript.py`
+([Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)). C kernels (soda-benchmarks' C route needs `m_axi`
+pragmas, which this repository does not drive) and TensorFlow kernels do not. A bambu output directory of your own,
+made with the native ports and `--testbench-style=verilog`, can be used directly: `scripts/build_kernel.sh <bambu_dir>
+<name> <model_dir>` builds the model, `scripts/kernel_memory.py <bambu_dir> <model_dir>/kernel_memory.json` records its
+memory, and `configs/kernel.py -- --device <name> --run-dir <bambu_dir> --model-dir <model_dir>` runs it.
+
+**Two builds of one kernel** in one system do not work: both build `libverilatorsst<kernel>Direct`, SST loads one
+library for both, and the kernel that gets the other build's model never finishes (checked with gemm built at
+0x40000000 and at 0x50000000 in `kernel_pair.py`: each passes alone, together the run stops at the cycle limit).
+
 ## Smaller choices
 
 | Option | Default | Change it when |
@@ -136,6 +189,10 @@ docs link here instead of keeping lists of their own.
 
 ### Not supported
 
+- **Kernels that are not PyTorch modules, and AXI kernels.** C and TensorFlow kernels do not enter the flow, and the
+  engine needs bambu's native memory ports ([The bambu side](#the-bambu-side)).
+- **Per-channel or per-request detail.** The statistics are per run and summed over the channels; there is no
+  waveform or request trace (a statistic of your own: [Integrating](Integrating.md#statistics)).
 - **More than one kernel on a Rev core.** Rev takes one coprocessor per core, so two different kernels,
   or a second coprocessor next to a kernel, do not fit. Use a Vanadis core (up to four kernels) or the
   no-core path (two). The ways Rev could take several are an open question (below).

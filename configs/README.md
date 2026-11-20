@@ -122,7 +122,7 @@ sst configs/system.py -- --exe <prog> --device gemm --model-dir <m> \
 The program must be linked with each kernel's memory: `-Wl,--defsym=KHEAP=<address>` (and `KHEAP1` to `KHEAP3`
 for further kernels) with `sw/link.ld`, as in [HOWTO-Vanadis](../docs/HOWTO-Vanadis.md#3-call-the-kernel-from-your-own-program);
 `bambu_check` stops the run if it is not, and prints the flags. Other options:
-`--heap-target`, `--read-size`, `--cpu-clock`, `--kernel-clock`, `--stats-file`.
+`--heap-target`, `--read-size`, `--queue-size`, `--cpu-clock`, `--kernel-clock`, `--stats-file`.
 
 ## rev_system.py
 
@@ -137,7 +137,7 @@ kernel's memory port and the core's meet at one bus and one L1.
 sst configs/rev_system.py -- --exe sw/rev/gemm.exe --device gemm --model-dir build/gemm/model
 ```
 
-Options: `--cpu-clock`, `--kernel-clock`, `--mem-latency`, `--read-size`, `--max-cycles`, `--stats-file`,
+Options: `--cpu-clock`, `--kernel-clock`, `--mem-latency`, `--read-size`, `--queue-size`, `--max-cycles`, `--stats-file`,
 `--machine`; the kernel's memory: `--heap-target`, `--valid-range`, `--globals` (a kernel's constants); the
 memory system's extent: `--mem-size` (Rev's `memSize`), `--max-heap` (Rev's `maxHeapSize`, an address),
 `--mem-end` (the controller's last address) and `--backend-size`. A kernel memory above 2 GiB needs the last two
@@ -155,7 +155,7 @@ A Rev core on Rev's own memory, nothing else: `sst configs/rev_plain.py -- --exe
 To see how memory-system choices affect a kernel without a core, copy `kernel.py` into a configuration of
 your own and change its L1 and memory, rather than editing it: `kernel.py`'s cache size, associativity, latencies
 and links are fixed in the file (the table above), and the scripts and [Results](../docs/Results.md) rely on them.
-Only `--mem-latency`, `--ideal-latency`, `--no-cache`, `--clock` and `--read-size` are options. Keep what
+Only `--mem-latency`, `--ideal-latency`, `--no-cache`, `--clock`, `--read-size` and `--queue-size` are options. Keep what
 concerns the kernel: the `BambuKernelHost` component and its model, `bambu_check.check`, and the `validStart`/
 `validEnd` range; the rest is yours. With a core, the same goes for `rev_system.py` and `system.py`
 ([OwnSystem](../docs/OwnSystem.md)). `scripts/results.sh` shows how to run a set of settings and collect the

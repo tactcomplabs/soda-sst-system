@@ -28,7 +28,7 @@ int main(void) {
     for (int j = 0; j < NJ; j++)
       C[i * NJ + j] = (float)((i * j) % 4);
 
-  // forward_kernel(A, B, alpha, beta, C, result): the order bambu derived from first use
+  // forward_kernel(A, B, alpha, beta, C, result): the order soda-opt's outlining derived from first use
 #ifdef SWAP_ALPHA_BETA // a deliberately wrong run, to see that the comparison fails
   const void *args[6] = {A, B, &beta, &alpha, C, R};
 #else

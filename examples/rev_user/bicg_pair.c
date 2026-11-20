@@ -2,8 +2,8 @@
 //
 //     s = A^T * r        q = A * p
 //
-// bicg takes its parameters in a different order than forward(A, p, r) lists them (bambu orders them
-// by first use: A, r, p), and returns two tensors; the generated bicg_kernel.h hides both. The core
+// bicg takes its parameters in a different order than forward(A, p, r) lists them (soda-opt's outlining
+// pass orders them by first use: A, r, p), and returns two tensors; the generated bicg_kernel.h hides both. The core
 // computes the same thing and compares.
 //
 // Build: see scripts/example_user.sh

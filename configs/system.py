@@ -30,6 +30,8 @@ parser.add_argument("--kernel", action="append", default=[],
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
                     help="move the kernel's own memory (default 0x40000000) to this address at run time; link the program with -Wl,--defsym=KHEAP=<address> and sw/link.ld (docs/Addressing.md)")
 parser.add_argument("--read-size", type=int, default=1, help="1 (default): the kernel reads the size it asks for; 0: the channel width (8 bytes), as bambu's testbench does")
+parser.add_argument("--queue-size", type=int, default=4,
+                    help="requests a memory channel may have waiting (default 4, bambu's testbench QUEUE_SIZE): the memory side's model")
 parser.add_argument("--cpu-clock", default="2.3GHz")
 parser.add_argument("--kernel-clock", default="1GHz")
 parser.add_argument("--stop-at", default="0 ns", help="stop the simulation at this time (0 ns: when the program exits)")
@@ -187,7 +189,7 @@ for n, k in enumerate(kernels):
     if args.stats_file:
         bambu_stats.enable(rocc)
     rocc.addParams({"maxCycles": args.max_cycles, "max_instructions": 8,
-                    "readSize": args.read_size})
+                    "readSize": args.read_size, "queueSize": args.queue_size})
     # the kernel's requests are virtual addresses, 32 bits as the core's load/store queue masks them
     rocc.addParams({"validStart": 0, "validEnd": 0xFFFFFFFF})
     rocc.addParams(bambu_check.relocation_params(k["model_dir"], k["heap_target"]))

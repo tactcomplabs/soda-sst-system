@@ -29,7 +29,7 @@ data (`build/<kernel>/`) that the other scripts read. Kernel names are those sod
 | `polybench_vanadis.sh` | on a Vanadis core as a RoCC accelerator ([`configs/system.py`](../configs/README.md#systempy)) |
 | `polybench_vanadis_multi.sh` | two to four different kernels on one Vanadis core |
 | `overlap.sh` | the core works while the kernel runs: the work alone, the kernel alone, both |
-| `results.sh [kernel ...]` | every number of [Results](../docs/Results.md), with the commands above, into `build/results/`: the tables (`tables.md`, by `results_tables.py`), every run's log, and the commit and settings they came from. About an hour for the 13 kernels; it fails if any run does not pass or prints no result |
+| `results.sh [kernel ...]` | every number of [Results](../docs/Results.md), with the commands above, into `build/results/`: the tables (`tables.md`, by `results_tables.py`), every run's log, and the commit and settings they came from. About 20 minutes for the 13 kernels, about 50 with `FRESH=1` (rebuild them from PyTorch first); it fails if any run does not pass or prints no result |
 
 ## Using a kernel from your own program
 

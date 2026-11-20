@@ -35,6 +35,8 @@ parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cy
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
                     help="move the kernel's own memory (default 0x40000000) to this address at run time")
 parser.add_argument("--read-size", type=int, default=1, help="1 (default): the kernel reads the size it asks for; 0: the channel width (8 bytes), as bambu's testbench does")
+parser.add_argument("--queue-size", type=int, default=4,
+                    help="requests a memory channel may have waiting (default 4, bambu's testbench QUEUE_SIZE): the memory side's model")
 parser.add_argument("--valid-range", default="", help="FIRST,LAST: the addresses the kernel may access, in place of the memory's own range (to try the run-time check)")
 parser.add_argument("--mem-end", type=lambda s: int(s, 0), default=0x7FFFFFFF,
                     help="the memory controller's last address (raise it, and --backend-size, for a kernel memory above 2 GiB)")
@@ -86,7 +88,7 @@ cpu_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 
 cp_if = bambu_rev.add_kernel(cpu, args.device, args.model_dir, kernel_clock=args.kernel_clock,
                              globals_file=args.globals or None, verbose=args.verbose,
-                             max_cycles=args.max_cycles, stats=bool(args.stats_file), read_size=args.read_size,
+                             max_cycles=args.max_cycles, stats=bool(args.stats_file), read_size=args.read_size, queue_size=args.queue_size,
                              heap_target=args.heap_target,
                              valid_range=(tuple(int(x, 0) for x in args.valid_range.split(",")) if args.valid_range
                                           else bambu_check.valid_range(0, MEM_END, BACKEND_SIZE)))
