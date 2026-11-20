@@ -25,20 +25,7 @@ file. A prefix is put on every name in the header, for several kernels' data in 
 """
 import sys
 
-
-def load(path):
-    params, regions = {}, []
-    for line in open(path):
-        t = line.split()
-        if not t:
-            continue
-        if t[0] == "w":
-            params[int(t[2])] = int(t[4], 16)
-        elif t[0] == "m":
-            addr, size, hexs = int(t[3], 16), int(t[4]), t[5]
-            assert len(hexs) == 2 * size, line[:60]
-            regions.append((addr, bytes.fromhex(hexs)[::-1]))  # the hex string is most significant first
-    return params, regions
+from bambu_image import load   # bambu's image format, read in one place
 
 
 def main():

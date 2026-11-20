@@ -16,6 +16,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_image  # noqa: E402
+
 top = os.environ.get("TOP_FNAME", "forward_kernel")
 bambu_dir, out = sys.argv[1], sys.argv[2]
 
@@ -38,10 +41,7 @@ if objects:
     for name in ("tb_init.mem", "tb_expected.mem"):
         path = os.path.join(bambu_dir, name)
         if os.path.exists(path):
-            for line in open(path):
-                t = line.split()
-                if len(t) >= 5 and t[0] == "m":   # m <run> <id> <hex address> <size> <hex data>
-                    image_end = max(image_end, int(t[3], 16) + int(t[4]))
+            image_end = max(image_end, bambu_image.end(path))
     info["image_end"] = image_end
 with open(out, "w") as f:
     json.dump(info, f, indent=1)

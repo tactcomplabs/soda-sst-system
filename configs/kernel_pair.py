@@ -25,6 +25,9 @@ import sys
 
 import sst
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_model  # noqa: E402  (the kernel's defaults, the same as the C++'s)
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--device", required=True, help="device name the model was built with")
 parser.add_argument("--run-dir", required=True, help="bambu output directory of the kernel")
@@ -34,16 +37,15 @@ parser.add_argument("--run-dir1", help="bambu output directory of instance 1's k
 parser.add_argument("--model-dir1", help="build_kernel.sh work directory of instance 1's kernel")
 parser.add_argument("--target0", type=lambda s: int(s, 0), default=0x40000000, help="where instance 0's memory goes")
 parser.add_argument("--target1", type=lambda s: int(s, 0), default=0x50000000, help="where instance 1's memory goes")
-parser.add_argument("--clock", default="1GHz", help="kernel clock (default 1GHz)")
+parser.add_argument("--clock", default=bambu_model.KERNEL_CLOCK, help="kernel clock (default %s)" % bambu_model.KERNEL_CLOCK)
 parser.add_argument("--mem-latency", default="50ns", help="DRAM access time (default 50ns)")
 parser.add_argument("--runs", type=int, default=1, help="run each kernel this many times back to back")
-parser.add_argument("--max-cycles", type=int, default=200000000)
+parser.add_argument("--max-cycles", type=int, default=bambu_model.MAX_CYCLES)
 parser.add_argument("--verbose", type=int, default=0)
 args = parser.parse_args(sys.argv[1:])
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_check  # noqa: E402
-import bambu_model  # noqa: E402
 
 MEM_START, MEM_END, BACKEND_SIZE = 0x40000000, 0x7FFFFFFF, "1GiB"
 # instance 1 is the same kernel as instance 0 unless --device1 says otherwise
@@ -78,8 +80,8 @@ for i, (device, run_dir, model_dir, target) in enumerate(((args.device, args.run
         "expectedFile": os.path.join(run, "tb_expected.mem"),
         "maxCycles": args.max_cycles,
         "runs": args.runs,
-        "relocateTo": target,   # the window is all of the image, from the kernel's base
     })
+    host.addParams(bambu_check.relocation_params(model_dir, target, host=True))   # all of bambu's image
     host.addParams(dict(zip(("validStart", "validEnd"), bambu_check.valid_range(MEM_START, MEM_END, BACKEND_SIZE))))
     bambu_model.add_model(host, device, model_dir, args.clock)
     iface = host.setSubComponent("memory", "memHierarchy.standardInterface")

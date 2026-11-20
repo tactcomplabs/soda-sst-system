@@ -13,6 +13,12 @@
 
 import os
 
+# The kernel parameters' defaults on the Python side, for every configuration and bambu_rev. The C++ components
+# have the same values in src/BambuKernelEngine.h (BAMBU_KERNEL_DEFAULT_*); keep the two equal.
+KERNEL_CLOCK = "1GHz"
+MAX_CYCLES = 200000000
+QUEUE_SIZE = 4
+
 
 def add_library(model_dir):
     """Put the model's SST library (scripts/build_kernel.sh's <model_dir>/build) on SST_LIB_PATH."""

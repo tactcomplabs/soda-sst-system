@@ -48,13 +48,13 @@ public:
   )
 
   SST_ELI_DOCUMENT_PARAMS(
-    {"clockFreq",       "Kernel clock; must equal the model's clockFreq",                "1GHz"},
+    {"clockFreq",       "Kernel clock; must equal the model's clockFreq",                BAMBU_KERNEL_DEFAULT_CLOCK},
     {"max_instructions", "Most RoCC instructions queued",                                "8"},
-    {"queueSize",       "Requests a channel may have in flight (bambu's QUEUE_SIZE)",    "4"},
-    {"resetCycles",     "Cycles reset is held",                                          "4"},
+    {"queueSize",       "Requests a channel may have in flight (bambu's QUEUE_SIZE)",    BAMBU_KERNEL_STR(BAMBU_KERNEL_DEFAULT_QUEUE_SIZE)},
+    {"resetCycles",     "Cycles reset is held",                                          BAMBU_KERNEL_STR(BAMBU_KERNEL_DEFAULT_RESET_CYCLES)},
     {"readSize",        "Read size: 0 the channel width, 1 the size the kernel gives",   "0"},
     {"baseAddr",        "Requests below this address are ignored (the testbench ignores those below 0x40000000)", "0"},
-    {"maxCycles",       "Give up after this many kernel cycles",                         "200000000"},
+    {"maxCycles",       "Give up after this many kernel cycles",                         BAMBU_KERNEL_STR(BAMBU_KERNEL_DEFAULT_MAX_CYCLES)},
     {"relocateFrom", "Start of the window of the kernel's own addresses that is moved (relocation), default baseAddr", "baseAddr"},
     {"relocateSize", "Size of that window; 0 is no relocation. Required with relocateTo (bambu_check.relocation_params sets both from kernel_memory.json)", "0"},
     {"relocateTo",   "Where the window lands in the system; its offset from relocateFrom must be a multiple of the cache line size", "relocateFrom"},

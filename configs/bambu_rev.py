@@ -40,8 +40,8 @@ import bambu_model  # noqa: E402
 import bambu_stats  # noqa: E402
 
 
-def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, verbose=0,
-               max_cycles=200000000, queue_size=4, read_size=1, stats=False, heap_target=None, valid_range=None):
+def add_kernel(cpu, device, model_dir, kernel_clock=bambu_model.KERNEL_CLOCK, globals_file=None, verbose=0,
+               max_cycles=bambu_model.MAX_CYCLES, queue_size=bambu_model.QUEUE_SIZE, read_size=1, stats=False, heap_target=None, valid_range=None):
     """Make the bambu kernel `device` a coprocessor of the RevCPU component `cpu`.
 
     device        the kernel's name, as given to scripts/build_kernel.sh (gemm, atax, ...)

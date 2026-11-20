@@ -16,20 +16,23 @@ import sys
 
 import sst
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_model  # noqa: E402  (the kernel's defaults, the same as the C++'s)
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--device", required=True, help="device name the model was built with")
 parser.add_argument("--run-dir", required=True, help="bambu output directory of the kernel")
 parser.add_argument("--model-dir", required=True, help="build_kernel.sh work directory")
-parser.add_argument("--clock", default="1GHz", help="kernel clock (default 1GHz)")
+parser.add_argument("--clock", default=bambu_model.KERNEL_CLOCK, help="kernel clock (default %s)" % bambu_model.KERNEL_CLOCK)
 parser.add_argument("--no-cache", action="store_true", help="kernel straight on the memory controller")
 parser.add_argument("--mem-latency", default="50ns", help="DRAM access time (default 50ns)")
 parser.add_argument("--read-size", type=int, default=0, help="1: use the size the kernel gives for reads")
-parser.add_argument("--queue-size", type=int, default=4,
+parser.add_argument("--queue-size", type=int, default=bambu_model.QUEUE_SIZE,
                     help="requests a memory channel may have waiting (default 4, bambu's testbench QUEUE_SIZE): the memory side's model")
 parser.add_argument("--ideal-latency", type=int, default=-1,
                     help="serve memory from the host (ideal memory, no memory system); 0 is the timing of bambu's own testbench")
 parser.add_argument("--runs", type=int, default=1, help="run the kernel this many times back to back")
-parser.add_argument("--max-cycles", type=int, default=200000000)
+parser.add_argument("--max-cycles", type=int, default=bambu_model.MAX_CYCLES)
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
                     help="move all of bambu's memory image (the heap and the argument data, from 0x40000000) to this address")
 parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
@@ -38,7 +41,6 @@ args = parser.parse_args(sys.argv[1:])
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_check  # noqa: E402
-import bambu_model  # noqa: E402
 import bambu_stats  # noqa: E402
 
 if args.stats_file:
@@ -73,7 +75,7 @@ host.addParams({
 })
 host.addParams(dict(zip(("validStart", "validEnd"), bambu_check.valid_range(MEM_START, MEM_END, BACKEND_SIZE))))
 if args.heap_target is not None:
-    host.addParams({"relocateTo": args.heap_target})   # the window is all of the image, from KERNEL_BASE
+    host.addParams(bambu_check.relocation_params(args.model_dir, args.heap_target, host=True))   # all of the image
 bambu_model.add_model(host, args.device, args.model_dir, args.clock)
 host_mem = host.setSubComponent("memory", "memHierarchy.standardInterface")
 

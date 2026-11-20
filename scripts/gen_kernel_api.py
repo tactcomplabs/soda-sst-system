@@ -110,7 +110,7 @@ def main():
     setup, first = [], []
     if vanadis:
         # the kernel's own constants, written by the program into its (virtual) kernel memory, once
-        from gen_driver import load
+        from bambu_image import load
         _, init = load(f"{vanadis}/tb_init.mem")
         params_tb, _ = load(f"{vanadis}/tb_init.mem")
         base = min(a for a, _ in init)

@@ -244,9 +244,9 @@ the way out. Responses carry no address the kernel uses.
   `kernel_memory.json`. The program's argument pointers are outside the window and pass unchanged.
   `bambu_check` checks the moved range.
 * **No-core path:** the arguments live in bambu's image above the kernel's memory, so the window is the
-  whole image, from `baseAddr` to the end of its highest region (the host works this out).
-  `kernel.py --heap-target` sets it. `bambu_check` sees only the kernel's memory there, not the argument
-  data above it.
+  whole image, from the kernel's base to the end of its highest region (`image_end` in `kernel_memory.json`).
+  `bambu_check.relocation_params(..., host=True)` works it out, and `kernel.py --heap-target` and `kernel_pair.py`
+  pass it to the host; `bambu_check` checks the same window, so the check and the run cannot disagree.
 * **Several instances:** each gets its own target, and `bambu_check.check_instances` checks them (each
   against the system, none overlapping). `configs/kernel_pair.py` runs two instances of one model on one
   L1 and memory, at 0x40000000 and 0x50000000 by default.

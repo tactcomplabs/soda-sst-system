@@ -135,9 +135,10 @@ yours to choose: none of them is specific to the kernel.
 
 ## Statistics
 
-The kernel component registers five SST statistics, with one value added per run (so the count is
+The kernel component registers six SST statistics, with one value added per run (so the count is
 the number of runs, and sum, min and max are there too): `kernel_cycles`, `kernel_reads`,
-`kernel_writes`, `kernel_stalls` (requests held up by back pressure) and `kernel_ignored`
+`kernel_writes`, `kernel_stalls` (requests held up by back pressure, each counted once),
+`kernel_stall_cycles` (the cycles they waited, summed over the channels) and `kernel_ignored`
 (requests below `baseAddr`, the address below which bambu's testbench ignores requests; 0 on the cores, so
 always 0 there). In a config:
 

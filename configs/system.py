@@ -21,6 +21,9 @@ import sys
 
 import sst
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_model  # noqa: E402  (the kernel's defaults, the same as the C++'s)
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--exe", required=True, help="RISC-V (riscv64) static executable to run")
 parser.add_argument("--device", help="kernel device name (gemm): attaches the kernel as a RoCC accelerator")
@@ -30,19 +33,18 @@ parser.add_argument("--kernel", action="append", default=[],
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
                     help="move the kernel's own memory (default 0x40000000) to this address at run time; link the program with -Wl,--defsym=KHEAP=<address> and sw/link.ld (docs/Addressing.md)")
 parser.add_argument("--read-size", type=int, default=1, help="1 (default): the kernel reads the size it asks for; 0: the channel width (8 bytes), as bambu's testbench does")
-parser.add_argument("--queue-size", type=int, default=4,
+parser.add_argument("--queue-size", type=int, default=bambu_model.QUEUE_SIZE,
                     help="requests a memory channel may have waiting (default 4, bambu's testbench QUEUE_SIZE): the memory side's model")
 parser.add_argument("--cpu-clock", default="2.3GHz")
-parser.add_argument("--kernel-clock", default="1GHz")
+parser.add_argument("--kernel-clock", default=bambu_model.KERNEL_CLOCK)
 parser.add_argument("--stop-at", default="0 ns", help="stop the simulation at this time (0 ns: when the program exits)")
 parser.add_argument("--verbose", type=int, default=0, help="verbosity of the core and the OS")
-parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
+parser.add_argument("--max-cycles", type=int, default=bambu_model.MAX_CYCLES, help="kernel cycle limit")
 parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 args = parser.parse_args(sys.argv[1:])
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_check  # noqa: E402
-import bambu_model  # noqa: E402
 import bambu_stats  # noqa: E402
 
 if args.stats_file:

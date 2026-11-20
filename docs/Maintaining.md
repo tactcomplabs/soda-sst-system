@@ -57,12 +57,12 @@ Some responsibilities are implemented more than once. A change to one place must
 
 | Responsibility | Where | Kept in step by |
 |---|---|---|
-| bambu's image format (`w`/`m` lines of `tb_*.mem`) | `src/BambuImage.cpp`, `scripts/gen_driver.py` (also used by `gen_kernel_api.py`), `scripts/kernel_memory.py` | nothing |
+| bambu's image format (`w`/`m` lines of `tb_*.mem`) | `src/BambuImage.cpp` (C++) and `scripts/bambu_image.py` (Python: `gen_driver.py`, `gen_kernel_api.py`, `kernel_memory.py`) | one reader per language, each pointing at the other |
 | the kernel's constants (trmm, symm) into its memory | the Device (`globalsFile`, in init phase 0; no core and Rev), `sw/driver.c` (generic Vanadis driver), the generated `<kernel>_start` (Vanadis programs) | nothing |
-| the relocation window without a core (all of the image) | `BambuKernelHost.cpp` (the run) and `kernel_memory.py` / `bambu_check` with `host=True` (the static check) | nothing: if they differ, the check passes what the run does not do |
+| the relocation window without a core (all of the image) | `bambu_check.relocation_params(..., host=True)`, from `kernel_memory.json` | one place: the run gets the window as parameters, and the static check uses the same function's `window` |
 | the cache line size for relocation | `bambu_check.py` (64, fixed) and the engine (`setLineSize`, the memory interface's real one) | nothing |
 | the kernel's clock | the owner's `clockFreq` and the model's `clockFreq` | `configs/bambu_model.py`'s `add_model`, which every configuration uses, sets both from one value; a configuration that makes the model by hand must do the same (the C++ cannot check it) |
-| defaults: `maxCycles` 200,000,000, `queueSize` 4, the clock 1 GHz | the Engine's Config, the Device, the three components' parameter docs (ELI), `bambu_rev.py`, the four configs | nothing |
+| defaults: `maxCycles` 200,000,000, `queueSize` 4, the clock 1 GHz | `BAMBU_KERNEL_DEFAULT_*` in `src/BambuKernelEngine.h` (the Config, the Device, the parameter docs) and `KERNEL_CLOCK`, `MAX_CYCLES`, `QUEUE_SIZE` in `configs/bambu_model.py` (every configuration, `bambu_rev`) | one place per language, each pointing at the other |
 | the model subcomponent, its parameters and `SST_LIB_PATH` | `configs/bambu_model.py` (`add_model`, `add_library`) | one place: every configuration and `bambu_rev` use it |
 | the Vanadis compile flags | `sw/Makefile`, `polybench_vanadis.sh`, `polybench_vanadis_multi.sh`, `pageend_test.sh`, `example_user.sh` (`-O1`, the others `-O2`), `package_kernel.sh`'s `USE.txt` | nothing |
 | `REV_SRC` / `RVCC` defaults | `scripts/env.sh`, and again in the Rev scripts, `sw/rev/Makefile`, `CMakeLists.txt` | the same literal strings |
@@ -70,8 +70,11 @@ Some responsibilities are implemented more than once. A change to one place must
 
 ## The owner contract
 
-An owner is the SST (sub)component that holds a `BambuKernelDevice` and decides how the kernel is started. Each
-owner must:
+![Each owner holds a BambuKernelDevice, which creates the BambuKernelEngine; the engine drives the verilator-sst model and sends the kernel's requests through the memory interface](img/owners.svg)
+
+An owner is the SST (sub)component that holds a `BambuKernelDevice` and decides how the kernel is started. The
+Device holds what the three owners share, the engine is the kernel's side cycle by cycle, and the engine is the
+only layer that touches the model's ports and sends memory requests. Each owner must:
 
 1. **Register a clock at twice the kernel's** (`BambuKernelDevice::doubledClock(params)`), and **act only on odd
    cycles** (`if (!(cycle & 1)) return false;`): the engine acts halfway between two edges of the model, where the
@@ -125,7 +128,7 @@ that are wrong for them, in their constructors, with a message saying why:
 |---|---|---|---|
 | `idealLatency` (the engine's own memory) | yes | **no**: the status record would be written into the engine's memory and `bk_wait` would never see it | **no**: the program's data is in the system's memory, not the engine's |
 | `globalsFile` (constants in init phase 0) | yes | **no**: it writes physical memory at the kernel's addresses, which are virtual on Vanadis; the program writes the constants | yes |
-| `relocateTo` without `relocateSize` | the window becomes all of bambu's image | **no**: the window would be empty | **no** |
+| `relocateTo` without `relocateSize` | **no**: `bambu_check.relocation_params(..., host=True)` gives both | **no**: the window would be empty | **no** |
 
 A new Device parameter that is wrong for an owner gets a check there too.
 
@@ -207,11 +210,5 @@ read by eye.
 
 ## Known issues
 
-Found in a review of the code and not fixed yet:
-
-| Issue | Where | Effect |
-|---|---|---|
-| `kernel_stalls` counts episodes of back pressure per channel, not stalled cycles | `BambuKernelEngine.cpp` | the name suggests cycles; read it as "how often a request was held up" |
-| the relocation window without a core is computed in C++ for the run and in Python for the static check | `BambuKernelHost.cpp`, `kernel_memory.py` | if they ever differ, the check passes what the run does not do |
-| bambu's image format is parsed in three places | `BambuImage.cpp`, `gen_driver.py`, `kernel_memory.py` | a format change must be made three times |
-| the defaults (`maxCycles`, `queueSize`, the clock) are repeated in C++, the parameter docs and the configurations | see "Where each responsibility lives" | they can drift |
+None open from the code review: the issues it found are fixed, and the places where one thing still lives in two
+languages are listed in "Where each responsibility lives".

@@ -12,17 +12,16 @@ BambuKernelDevice::BambuKernelDevice(SST::Output &out, const SST::Params &params
                                      VerilatorSSTBase *model, StdMem *memory, const StatReg &stat,
                                      bool forwardMemory)
     : out(out), model(model), memory(memory), forwardMemory(forwardMemory) {
-  BambuKernelEngine::Config cfg;
-  cfg.queueSize = params.find<unsigned>("queueSize", 4);
-  cfg.resetCycles = params.find<unsigned>("resetCycles", 4);
+  BambuKernelEngine::Config cfg;   // its members start at the defaults (BambuKernelEngine.h)
+  cfg.queueSize = params.find<unsigned>("queueSize", cfg.queueSize);
+  cfg.resetCycles = params.find<unsigned>("resetCycles", cfg.resetCycles);
   cfg.readSizeFromPort = params.find<int>("readSize", 0) != 0;
   cfg.baseAddr = params.find<uint64_t>("baseAddr", defaultBaseAddr);
-  cfg.maxCycles = params.find<uint64_t>("maxCycles", 200000000);
+  cfg.maxCycles = params.find<uint64_t>("maxCycles", cfg.maxCycles);
   cfg.idealLatency = params.find<int>("idealLatency", -1);
   cfg.relocSize = params.find<uint64_t>("relocateSize", 0);
   cfg.relocFrom = params.find<uint64_t>("relocateFrom", cfg.baseAddr);
   cfg.relocTo = params.find<uint64_t>("relocateTo", cfg.relocFrom);
-  relocateTo = params.contains("relocateTo");
   if (params.contains("validStart") || params.contains("validEnd")) {
     cfg.validRange = true;
     cfg.validStart = params.find<uint64_t>("validStart", 0);
@@ -43,7 +42,7 @@ BambuKernelDevice::BambuKernelDevice(SST::Output &out, const SST::Params &params
 }
 
 std::string BambuKernelDevice::doubledClock(const SST::Params &params) {
-  UnitAlgebra twice(params.find<std::string>("clockFreq", "1GHz"));
+  UnitAlgebra twice(params.find<std::string>("clockFreq", BAMBU_KERNEL_DEFAULT_CLOCK));
   twice *= 2;
   return twice.toStringBestSI();
 }

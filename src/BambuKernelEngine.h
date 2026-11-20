@@ -33,6 +33,16 @@
 
 #include "verilatorSSTAPI.h"
 
+// The defaults of the kernel parameters, in one place for the C++: the Config below, BambuKernelDevice and the
+// components' parameter docs (SST_ELI_DOCUMENT_PARAMS) use these. configs/bambu_model.py holds the same values
+// for the Python side (KERNEL_CLOCK, MAX_CYCLES, QUEUE_SIZE); keep the two equal.
+#define BAMBU_KERNEL_DEFAULT_CLOCK "1GHz"
+#define BAMBU_KERNEL_DEFAULT_QUEUE_SIZE 4
+#define BAMBU_KERNEL_DEFAULT_RESET_CYCLES 4
+#define BAMBU_KERNEL_DEFAULT_MAX_CYCLES 200000000
+#define BAMBU_KERNEL_STR_(x) #x
+#define BAMBU_KERNEL_STR(x) BAMBU_KERNEL_STR_(x)
+
 namespace SST::SodaSystem {
 
 class BambuKernelEngine {
@@ -40,11 +50,11 @@ public:
   using StdMem = SST::Interfaces::StandardMem;
 
   struct Config {
-    unsigned queueSize = 4;        ///< requests a channel may have in flight (bambu's QUEUE_SIZE)
-    unsigned resetCycles = 4;      ///< cycles reset is held
+    unsigned queueSize = BAMBU_KERNEL_DEFAULT_QUEUE_SIZE;   ///< requests a channel may have in flight (bambu's QUEUE_SIZE)
+    unsigned resetCycles = BAMBU_KERNEL_DEFAULT_RESET_CYCLES; ///< cycles reset is held
     bool readSizeFromPort = false; ///< read the size the kernel gives instead of the channel width
     uint64_t baseAddr = 0x40000000; ///< requests below this are ignored, as in the testbench
-    uint64_t maxCycles = 200000000;  ///< give up on a kernel that runs longer
+    uint64_t maxCycles = BAMBU_KERNEL_DEFAULT_MAX_CYCLES;    ///< give up on a kernel that runs longer
     /// >= 0: serve memory from the engine's own byte map (see preload) instead of the memory
     /// interface, answering a request this many cycles after the earliest cycle it can be answered
     /// in. 0 is the timing of bambu's own testbench: the cycle counts match it (gemm: 123,482 against
@@ -66,7 +76,7 @@ public:
   /// each when a run ends, so count, sum, min and max over the runs are all available.
   struct Stats {
     SST::Statistics::Statistic<uint64_t> *cycles = nullptr, *reads = nullptr, *writes = nullptr,
-                                         *stalls = nullptr, *ignored = nullptr;
+                                         *stalls = nullptr, *stallCycles = nullptr, *ignored = nullptr;
   };
 
   BambuKernelEngine(SST::Output &out, VerilatorSST::VerilatorSSTBase *model, StdMem *memory,
@@ -76,14 +86,15 @@ public:
   /// Register the statistics below through reg(name) (the owner's registerStatistic<uint64_t>).
   template <class Reg> static Stats makeStats(Reg reg) {
     return {reg("kernel_cycles"), reg("kernel_reads"), reg("kernel_writes"), reg("kernel_stalls"),
-            reg("kernel_ignored")};
+            reg("kernel_stall_cycles"), reg("kernel_ignored")};
   }
   /// For the owner's SST_ELI_DOCUMENT_STATISTICS
 #define BAMBU_KERNEL_ELI_STATISTICS \
     {"kernel_cycles",  "Cycles of a kernel run (one value per run)",                            "cycles",   1}, \
     {"kernel_reads",   "Memory reads a run issued",                                             "requests", 1}, \
     {"kernel_writes",  "Memory writes a run issued",                                            "requests", 1}, \
-    {"kernel_stalls",  "Requests a run held up by back pressure",                               "requests", 1}, \
+    {"kernel_stalls",  "Requests a run held up by back pressure (each counted once)",           "requests", 1}, \
+    {"kernel_stall_cycles", "Cycles requests waited on back pressure, summed over the channels", "cycles",   1}, \
     {"kernel_ignored", "Requests of a run below the base address, which were ignored",          "requests", 1}
   void setLineSize(uint64_t n);
   /// The address of the kernel's `a` in the system (see Config::relocFrom).
@@ -121,6 +132,8 @@ public:
   uint64_t cycles() const { return doneCycle - startCycle; }
   /// requests of the current (or last) run
   uint64_t reads = 0, writes = 0, ignored = 0, stalls = 0;
+  /// cycles a request waited on back pressure, summed over the channels (stalls counts the requests)
+  uint64_t stallCycles = 0;
 
 private:
   enum class State { Idle, Reset, Run, Finished };

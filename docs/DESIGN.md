@@ -65,7 +65,7 @@ whose `QUEUE_SIZE` (4) is a parameter of the generated testbench, not of the ker
 (`--queue-size`, `bambu_rev.add_kernel(queue_size=)`) is how many requests a channel may have waiting before the
 engine raises back pressure. Since the kernel never has a second request waiting on a channel, the queue never
 fills: gemm, atax and trmm take the same cycles with `queueSize` 1, 2, 4 or 8, with or without a cache, and their
-back-pressure count (`kernel_stalls`) is 0. It would matter only for a kernel that pipelines its memory requests.
+back-pressure counts (`kernel_stalls`, `kernel_stall_cycles`) are 0. It would matter only for a kernel that pipelines its memory requests.
 
 So the kernel's sensitivity to the memory system is the product of bambu's choices; to study a kernel that hides
 latency, change bambu's options or the kernel, not the system.
@@ -81,6 +81,8 @@ can write back pressure and responses and then read the requests they cause, in 
 direct variable access the outputs it reads would be stale.
 
 ### One engine, three owners
+
+![Each owner holds a BambuKernelDevice, which creates the BambuKernelEngine; the engine drives the verilator-sst model and sends the kernel's requests through the memory interface](img/owners.svg)
 
 The engine is the same everywhere. The component that *owns* it decides who starts the kernel:
 

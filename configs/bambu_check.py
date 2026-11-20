@@ -82,16 +82,18 @@ def moved(heap_range, heap_target):
     return (base, end) if heap_target is None else (heap_target, heap_target + end - base)
 
 
-def relocation_params(model_dir, heap_target):
+def relocation_params(model_dir, heap_target, host=False):
     """The relocateFrom/Size/To parameters of a kernel component that move the kernel's memory to
-    heap_target, from <model_dir>/kernel_memory.json; {} if heap_target is None."""
+    heap_target, from <model_dir>/kernel_memory.json; {} if heap_target is None. With host=True (BambuKernelHost)
+    the window is all of bambu's image, the heap and the argument data above it, as window(host=True) gives: the
+    static checks and the run then use the same window, computed here only."""
     if heap_target is None:
         return {}
-    h = heap(model_dir)
-    if h is None:
+    w = window(model_dir, host)
+    if w is None:
         sys.exit("bambu_check: relocation needs %s/kernel_memory.json (rebuild the model with "
                  "scripts/build_kernel.sh)" % model_dir)
-    return {"relocateFrom": h[0], "relocateSize": h[1] - h[0], "relocateTo": heap_target}
+    return {"relocateFrom": w[0], "relocateSize": w[1] - w[0], "relocateTo": heap_target}
 
 
 def problems(heap_range, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, rev_exe=None, rev_max_heap=None):
