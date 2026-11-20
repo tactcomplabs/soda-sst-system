@@ -41,6 +41,7 @@ core (an MMU and OS, up to four kernels) or a Rev core (a simple core, one kerne
 | move the kernel's memory, or understand its address checks | [docs/Addressing.md](docs/Addressing.md) |
 | write programs for the cores | [sw/](sw/README.md) |
 | understand why it is built the way it is | [docs/DESIGN.md](docs/DESIGN.md) |
+| change it: the layers, the owner contract, what it relies on outside, how to check a change | [docs/Maintaining.md](docs/Maintaining.md) |
 | see what was measured (cycles, errors against PyTorch) | [docs/Results.md](docs/Results.md) |
 
 ## Layout
@@ -52,7 +53,7 @@ core (an MMU and OS, up to four kernels) or a Rev core (a simple core, one kerne
 | [`sw/`](sw/README.md) | programs for the Vanadis and Rev cores, and the kernel C API |
 | [`scripts/`](scripts/README.md) | the flow: PyTorch to Verilog to SST, packaging, tests |
 | [`examples/`](examples/) | [`rev_user`](examples/rev_user/README.md) (a kernel from your own program, on either core) and [`rev_memcoproc`](examples/rev_memcoproc/README.md) (your own coprocessor on Rev) |
-| [`docs/`](docs/) | [`Overview.md`](docs/Overview.md) (start here), `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md) (the decisions and why), [`Results.md`](docs/Results.md), [`Integrating.md`](docs/Integrating.md), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md); `img/` has the pictures |
+| [`docs/`](docs/) | [`Overview.md`](docs/Overview.md) (start here), `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md) (the decisions and why), [`Maintaining.md`](docs/Maintaining.md) (for changing it), [`Results.md`](docs/Results.md), [`Integrating.md`](docs/Integrating.md), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md); `img/` has the pictures |
 | [`tests/`](tests/) | checks of specific behaviour (relocation, page boundaries, Rev's heap and stack limits); not needed to use a kernel |
 
 ## Needs

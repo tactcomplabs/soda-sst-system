@@ -1,7 +1,9 @@
 # Design
 
 Why the system is built the way it is: each decision, what it was chosen over, and the reason. What
-was measured is in [Results](Results.md). How to use it is in [Overview](Overview.md) and the HOWTOs.
+was measured is in [Results](Results.md). How to use it is in [Overview](Overview.md) and the HOWTOs. Where the
+decisions live in the code, the contract every owner follows, what the code relies on outside this repository and
+how to check a change are in [Maintaining](Maintaining.md).
 
 ## Goal
 
