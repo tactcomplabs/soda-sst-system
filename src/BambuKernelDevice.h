@@ -70,9 +70,6 @@ private:
   std::unique_ptr<BambuKernelEngine> eng;
   std::vector<BambuImage::Region> globals;
 
-public:
-  /// relocateTo was given (the host then sizes the window from its image if relocateSize was not)
-  bool relocateTo = false;
 };
 
 } // namespace SST::SodaSystem

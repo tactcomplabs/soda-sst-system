@@ -5,7 +5,7 @@
 //   LIMIT_MMAP   rev_mmap 16 MiB at a time until Rev stops it
 //   LIMIT_STACK  recurse with 1000-byte frames until the stack runs out
 //
-// Run with scripts/rev_limits.sh (configs/rev_plain.py: a Rev core and no memory system).
+// Run with tests/rev_limits.sh (configs/rev_plain.py: a Rev core and no memory system).
 
 #include <stdint.h>
 #include <string.h>

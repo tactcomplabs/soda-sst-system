@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="630" viewBox="0 0 760 630" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<title>The model, the engine, the device and the owners</title>
+<desc>Each of three owners (BambuKernelHost with no core, BambuKernelRoCC in a Vanadis core, BambuKernelRevCoProc in a Rev core) holds a BambuKernelDevice, which creates and configures the BambuKernelEngine. The engine drives the verilator-sst model of the kernel through its ports and sends the kernel's memory requests through the memory interface into memHierarchy.</desc>
+<rect width="760" height="630" fill="#FFFFFF"/>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#444441" stroke-width="1.5"/></marker></defs>
+
+<!-- where each owner lives -->
+<text x="135" y="45" text-anchor="middle" font-size="12" fill="#888780">no core</text>
+<text x="380" y="45" text-anchor="middle" font-size="12" fill="#888780">in a Vanadis core's rocc slot</text>
+<text x="625" y="45" text-anchor="middle" font-size="12" fill="#888780">in a Rev core's co_proc slot</text>
+
+<!-- the owners -->
+<rect x="20" y="58" width="230" height="120" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="135" y="78" text-anchor="middle" font-size="14" font-weight="500" fill="#3C3489">BambuKernelHost</text>
+<text x="135" y="96" text-anchor="middle" fill="#534AB7">SST Component, no core</text>
+<text x="32" y="118" fill="#3C3489">starts the kernel from bambu's</text>
+<text x="32" y="134" fill="#3C3489">image, runs it N times, checks</text>
+<text x="32" y="150" fill="#3C3489">tb_expected, ends the simulation;</text>
+<text x="32" y="166" fill="#3C3489">ignores requests below its base</text>
+
+<rect x="265" y="58" width="230" height="120" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="380" y="78" text-anchor="middle" font-size="14" font-weight="500" fill="#3C3489">BambuKernelRoCC</text>
+<text x="380" y="96" text-anchor="middle" fill="#534AB7">Vanadis RoCC unit, custom-0..3</text>
+<text x="277" y="118" fill="#3C3489">SETARG, START, SETSTATUS;</text>
+<text x="277" y="134" fill="#3C3489">a status record in memory;</text>
+<text x="277" y="150" fill="#3C3489">sets up on its first tick</text>
+<text x="277" y="166" fill="#3C3489">(Vanadis forwards only init)</text>
+
+<rect x="510" y="58" width="230" height="120" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="625" y="78" text-anchor="middle" font-size="14" font-weight="500" fill="#3C3489">BambuKernelRevCoProc</text>
+<text x="625" y="96" text-anchor="middle" fill="#534AB7">Rev RevMemCoProc, Xcoproc</text>
+<text x="522" y="118" fill="#3C3489">SETARG, START, STATUS, CYCLES;</text>
+<text x="522" y="134" fill="#3C3489">START waits for the core's</text>
+<text x="522" y="150" fill="#3C3489">stores: a fence, then a read</text>
+<text x="522" y="166" fill="#3C3489">of address 0</text>
+
+<!-- each owner holds a device -->
+<line x1="135" y1="178" x2="135" y2="223" stroke="#444441" stroke-width="1.2" marker-end="url(#ar)"/>
+<line x1="380" y1="178" x2="380" y2="223" stroke="#444441" stroke-width="1.2" marker-end="url(#ar)"/>
+<line x1="625" y1="178" x2="625" y2="223" stroke="#444441" stroke-width="1.2" marker-end="url(#ar)"/>
+<text x="392" y="193" font-size="11" fill="#888780">each holds one, and passes it the model,</text>
+<text x="392" y="206" font-size="11" fill="#888780">the memory interface, its parameters and</text>
+<text x="392" y="219" font-size="11" fill="#888780">a function that registers statistics</text>
+
+<!-- the device -->
+<rect x="20" y="225" width="720" height="110" rx="4" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+<text x="380" y="245" text-anchor="middle" font-size="14" font-weight="500" fill="#2C2C2A">BambuKernelDevice</text>
+<text x="380" y="263" text-anchor="middle" fill="#5F5E5A">what the owners share; a helper object, not a base class, since their SST base classes differ</text>
+<text x="36" y="287" fill="#444441">SST parameters → the engine's Config</text>
+<text x="36" y="304" fill="#444441">the clock: twice the model's clockFreq</text>
+<text x="36" y="321" fill="#444441">globalsFile → memory, in init phase 0</text>
+<text x="396" y="287" fill="#444441">init, setup, finish → the model and the memory</text>
+<text x="396" y="304" fill="#444441">(on Rev, RevMemCoProc forwards the memory's)</text>
+<text x="396" y="321" fill="#444441">statistics, registered through the owner</text>
+
+<!-- the device makes the engine -->
+<line x1="380" y1="335" x2="380" y2="373" stroke="#444441" stroke-width="1.2" marker-end="url(#ar)"/>
+<text x="390" y="358" font-size="11" fill="#888780">creates and configures</text>
+
+<!-- the engine -->
+<rect x="20" y="375" width="720" height="110" rx="4" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.8"/>
+<text x="380" y="395" text-anchor="middle" font-size="14" font-weight="500" fill="#633806">BambuKernelEngine</text>
+<text x="380" y="413" text-anchor="middle" fill="#854F0B">the kernel's side, cycle by cycle: the owner's clock (twice the model's) calls step() on its odd edges</text>
+<text x="36" y="437" fill="#633806">the reset and start sequence, the arguments</text>
+<text x="36" y="454" fill="#633806">bambu's memory ports ⇄ StandardMem requests</text>
+<text x="36" y="471" fill="#633806">back pressure; each channel answered in order</text>
+<text x="396" y="437" fill="#633806">relocation (translate) and the range check</text>
+<text x="396" y="454" fill="#633806">the ideal memory (no-core path only)</text>
+<text x="396" y="471" fill="#633806">per-run counts → the owner's statistics</text>
+
+<!-- what the engine drives -->
+<line x1="195" y1="485" x2="195" y2="533" stroke="#444441" stroke-width="1.2" marker-end="url(#ar)"/>
+<text x="205" y="513" font-size="11" fill="#888780">readPort / writePort on bambu's ports (VPI)</text>
+<line x1="565" y1="487" x2="565" y2="533" stroke="#444441" stroke-width="1.2" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="575" y="513" font-size="11" fill="#888780">requests / handleMem</text>
+
+<rect x="20" y="535" width="350" height="80" rx="4" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="195" y="555" text-anchor="middle" font-size="14" font-weight="500" fill="#085041">verilator-sst model</text>
+<text x="36" y="577" fill="#085041">VerilatorSST&lt;kernel&gt;Direct: the Verilated kernel</text>
+<text x="36" y="595" fill="#085041">in the owner's slot model; useVPI, clockFreq</text>
+
+<rect x="390" y="535" width="350" height="80" rx="4" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.8"/>
+<text x="565" y="555" text-anchor="middle" font-size="14" font-weight="500" fill="#0C447C">memory interface</text>
+<text x="406" y="577" fill="#0C447C">memHierarchy.standardInterface, into the caches</text>
+<text x="406" y="595" fill="#0C447C">in the slot memory (memory_interface on Vanadis)</text>
+</svg>

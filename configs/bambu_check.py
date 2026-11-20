@@ -28,8 +28,8 @@
 # valid_range(ctrl_start, ctrl_end, backend_size) is the same system's served range for the kernel's
 # own check at run time (the argument pointers, which this static check cannot see).
 #
-# Errors stop the run (SystemExit); a warning is printed and the run goes on. A model built before
-# kernel_memory.json existed gets a notice and no check. What it cannot see: the argument pointers
+# Errors stop the run (SystemExit); a warning is printed and the run goes on. A model without
+# kernel_memory.json (rebuild it with scripts/build_kernel.sh) gets a notice and no check. What it cannot see: the argument pointers
 # (the program chooses them) and the program's own layout. docs/Addressing.md, "Where the heap can go".
 #
 
@@ -82,16 +82,18 @@ def moved(heap_range, heap_target):
     return (base, end) if heap_target is None else (heap_target, heap_target + end - base)
 
 
-def relocation_params(model_dir, heap_target):
+def relocation_params(model_dir, heap_target, host=False):
     """The relocateFrom/Size/To parameters of a kernel component that move the kernel's memory to
-    heap_target, from <model_dir>/kernel_memory.json; {} if heap_target is None."""
+    heap_target, from <model_dir>/kernel_memory.json; {} if heap_target is None. With host=True (BambuKernelHost)
+    the window is all of bambu's image, the heap and the argument data above it, as window(host=True) gives: the
+    static checks and the run then use the same window, computed here only."""
     if heap_target is None:
         return {}
-    h = heap(model_dir)
-    if h is None:
+    w = window(model_dir, host)
+    if w is None:
         sys.exit("bambu_check: relocation needs %s/kernel_memory.json (rebuild the model with "
                  "scripts/build_kernel.sh)" % model_dir)
-    return {"relocateFrom": h[0], "relocateSize": h[1] - h[0], "relocateTo": heap_target}
+    return {"relocateFrom": w[0], "relocateSize": w[1] - w[0], "relocateTo": heap_target}
 
 
 def problems(heap_range, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, rev_exe=None, rev_max_heap=None):
@@ -151,30 +153,24 @@ def check_instances(model_dir, targets, ctrl_start, ctrl_end, backend_size, rev_
     h = heap(model_dir)
     if h is None:
         return
-    window = h
-    if host:
-        try:
-            with open(os.path.join(model_dir, "kernel_memory.json")) as f:
-                window = (h[0], json.load(f).get("image_end", h[1]))
-        except OSError:
-            pass
+    win = window(model_dir, host)   # the same window relocation_params gives the run
     errors, warnings, spans = [], [], []
     for i, t in enumerate(targets):
         label = "instance %d: " % i if len(targets) > 1 else ""
-        e, w = problems(moved(window, t), ctrl_start, ctrl_end, backend_size, rev_mem_size, rev_exe, rev_max_heap)
+        e, w = problems(moved(win, t), ctrl_start, ctrl_end, backend_size, rev_mem_size, rev_exe, rev_max_heap)
         if t is not None and (t - h[0]) % 64:
             e.append("the relocation offset 0x%X is not a multiple of the cache line size (64)"
                      % ((t - h[0]) % (1 << 64)))
         errors += [label + x for x in e]
         warnings += [label + x for x in w]
-        spans.append(moved(window, t))
+        spans.append(moved(win, t))
     for i in range(len(spans)):
         for j in range(i + 1, len(spans)):
             if spans[i][0] < spans[j][1] and spans[j][0] < spans[i][1]:
                 errors.append("instances %d and %d overlap: 0x%X-0x%X and 0x%X-0x%X (the kernel's memory is "
                               "0x%X bytes); move them at least that far apart"
                               % (i, j, spans[i][0], spans[i][1] - 1, spans[j][0], spans[j][1] - 1,
-                                 window[1] - window[0]))
+                                 win[1] - win[0]))
     for w in warnings:
         print("bambu_check: warning: " + w, file=sys.stderr)
     if errors:
@@ -210,10 +206,11 @@ def load_segments(exe):
     return merged
 
 
-def check_program(model_dir, exe, heap_target=None):
+def check_program(model_dir, exe, heap_target=None, unit=0):
     """For a core whose memory is mapped by the program (Vanadis): the program must map the kernel's
     own memory (where it is, or at heap_target) in its ELF segments, or the kernel's first access is to
-    an unmapped page. Exit with the address and the link flag if it does not (sw/link.ld)."""
+    an unmapped page. Exit with the address and the link flags if it does not (sw/link.ld). unit is the
+    kernel's RoCC unit: its memory is KHEAP (unit 0) or KHEAP1 to KHEAP3 in sw/link.ld."""
     h = heap(model_dir)
     if h is None:
         return
@@ -224,11 +221,13 @@ def check_program(model_dir, exe, heap_target=None):
         print("bambu_check: cannot read the program's segments: %s" % e, file=sys.stderr)
         return
     if not any(lo <= base and end <= hi for lo, hi in segs):
+        sym = "KHEAP" if unit == 0 else "KHEAP%d" % unit
         sys.exit("bambu_check: the program %s does not map the kernel's memory 0x%X-0x%X (it maps %s).\n"
-                 "bambu_check: link it with the kernel's memory there: make -C sw KHEAP=0x%X KHEAP_SIZE=0x%X "
-                 "(sw/link.ld); a kernel with constants (trmm, symm) needs more than the default 0x61000"
+                 "bambu_check: link it with sw/link.ld and the kernel's memory there: "
+                 "-Wl,--defsym=%s=0x%X -Wl,--defsym=%s_SIZE=0x%X (for a program in sw/: make -C sw %s=0x%X %s_SIZE=0x%X)"
                  % (os.path.basename(exe), base, end - 1,
-                    ", ".join("0x%X-0x%X" % (lo, hi - 1) for lo, hi in segs) or "nothing", base, end - base))
+                    ", ".join("0x%X-0x%X" % (lo, hi - 1) for lo, hi in segs) or "nothing",
+                    sym, base, sym, end - base, sym, base, sym, end - base))
 
 
 # Vanadis's virtual address space (vanadis/os/vnodeos.cc, virtMemMap.cc): addresses 0x1000 to
@@ -255,7 +254,7 @@ def vanadis_phdr_address(exe):
     if phdr + 0x1000 + VANADIS_MIN_STACK > VANADIS_STACK_TOP:
         sys.exit("bambu_check: the program's highest segment ends at 0x%X; Vanadis puts a 256 MiB heap after it and "
                  "the program headers and the stack above that (up to 0x%X), which does not fit: link the "
-                 "kernel's memory lower (make -C sw KHEAP=..., at most about 0x%X)"
+                 "kernel's memory lower (-Wl,--defsym=KHEAP=..., at most about 0x%X)"
                  % (end, VANADIS_STACK_TOP, VANADIS_STACK_TOP - VANADIS_MIN_STACK - 0x1000 - VANADIS_BRK_HEAP))
     return phdr
 

@@ -1,0 +1,203 @@
+# Results
+
+Every number here comes from one run of `scripts/results.sh`, which uses the commands the other docs give
+and records how it ran. The reasons behind the setup are in [DESIGN](DESIGN.md). The results on moving the
+kernel's memory and on several kernels at once are in [Addressing](Addressing.md), next to the mechanism they
+test.
+
+## How to reproduce them
+
+```bash
+FRESH=1 scripts/results.sh       # rebuild the 13 kernels from PyTorch, then measure everything (about 50 minutes)
+scripts/results.sh               # the same on the kernels already built (about 20 minutes)
+```
+
+It writes `build/results/`: `tables.md` (the tables below, made by `scripts/results_tables.py`), `results.tsv`
+(every value), `logs/` (every run's output) and `meta.txt`. A run that does not pass, or prints no result,
+fails the script, and so does a kernel whose ideal-memory cycles are not bambu's less 2. The runs are
+deterministic: separate runs give the same cycle counts. This page's numbers come from the run below, written by
+`results.sh` into `meta.txt` exactly as shown. Its kernels were built from PyTorch by an earlier `FRESH=1` run, which
+gave the same value in every row:
+
+```text
+commit: e7f2a55
+date: 2026-11-20 15:05 EST
+sst: SST-Core Version (16.0.0)
+verilator: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+host: Darwin arm64
+RUNS: 3
+kernels: atax bicg doitgen gemm gemver gesummv mvt symm syr2k syrk threemm trmm twomm
+kernels rebuilt from PyTorch for this run: no
+soda-benchmarks: 6cafe63
+verilator-sst: e422a36
+bambu: PandA 2026.06 - Revision cada41ee272743938bc753571b8d94f6559be762-spike/devpanda-macos-testbench
+torch-mlir: 4350672
+rev: 2184867 (coproc-ext)
+```
+
+## What is measured
+
+* **Kernels:** the 13 PolyBench kernels, MINI dataset, float32, on PolyBench's own input data
+  (`init_array`), synthesised by the soda-benchmarks flow (bambu, nangate45, 5 ns clock period).
+* **Kernel cycles** are counted by the engine in the kernel's clock: from the cycle after the start pulse until
+  the kernel raises `done_port`. They leave out the reset and start handshake (2 cycles against bambu's
+  testbench), the requests still in flight when the kernel signals done, and everything the core does around
+  the kernel (SETARG, START, polling). They are the kernel's time, not the program's.
+* **Clocks:** the kernel runs at 1 GHz in every setup, not the 200 MHz it was synthesised for
+  ([configs, "The kernel's clock"](../configs/README.md#what-each-configuration-simulates)).
+* **Setups:** the three paths have different memory systems, not only different cores. Their settings are in
+  [configs, "What each configuration simulates"](../configs/README.md#what-each-configuration-simulates); read every
+  comparison between paths as a comparison of whole systems.
+
+| Setup | Command | Read size | Program |
+|---|---|---|---|
+| bambu | bambu's own testbench, in Verilator (`07_results.txt`) | 8 bytes | bambu's |
+| ideal | `configs/kernel.py --ideal-latency 0 --runs 3` | 8 bytes | none |
+| no core, L1 | `configs/kernel.py --mem-latency 50ns --runs 3` | 8 bytes | none |
+| Rev core | `scripts/polybench_rev.sh <kernel>` (`RUNS=3`) | the kernel's | the generic driver, `sw/rev/driver.c` |
+| Vanadis core | `scripts/polybench_vanadis.sh <kernel>` (`RUNS=3`) | the kernel's | the generic driver, `sw/driver.c` |
+
+**What the first run is.** Each setup runs the kernel three times back to back, and the first run differs for a
+different reason on each path. Without a core the caches start cold. On a Rev core the generic driver writes the
+kernel's data just before each run, so the data is already in the L1 even for the first run. On a Vanadis core the
+same is true of the data, but the first run also pays for the OS mapping each page on first touch and for a cold
+TLB.
+
+## Correctness
+
+Every kernel is checked along one chain, on the same input data:
+
+PyTorch = bambu's native run of the lowered LLVM IR = the Verilog in Verilator = the Verilog in SST (no core,
+ideal memory and behind an L1) = the Verilog on a Rev core = the Verilog on a Vanadis core.
+
+The last three links are exact: every SST run compares the kernel's output memory byte for byte with what bambu's
+native run left (`tb_expected.mem`), and passes only with 0 bytes wrong. The first link is within a tolerance:
+`scripts/check_golden.py` compares bambu's native run with PyTorch element by element, with the error
+`|bambu - PyTorch| / max(1, |PyTorch|)` (absolute below 1, relative above) against a tolerance of 1e-3.
+
+| Kernel | Largest error | Kernel | Largest error | Kernel | Largest error |
+|---|---|---|---|---|---|
+| atax | 1.46e-07 | gesummv | 2.17e-07 | syr2k | 2.05e-07 |
+| bicg | 2.09e-07 | mvt | 1.91e-07 | syrk | 2.31e-07 |
+| doitgen | 1.32e-07 | symm | 2.18e-07 | threemm | 1.19e-07 |
+| gemm | 2.34e-07 | | | trmm | 2.07e-07 |
+| gemver | 2.06e-07 | | | twomm | 1.41e-07 |
+
+Outside `results.sh`, checked once: the checks can fail (corrupting one expected value gives MISMATCH, exit status
+1, in `check_golden.py` and FAILED in the drivers), and `vadd_relu`, a kernel that is not from PolyBench, passes the
+same chain (`scripts/example_user.sh` and the `polybench_*.sh` scripts).
+
+## The engine against bambu's testbench
+
+**With ideal memory the engine's cycle count is bambu's minus 2, for all 13 kernels**: the 2 cycles are the reset
+and start handshake that kernel cycles leave out. So the engine adds no timing of its own, and the extra cycles
+in the other setups are what the system around the kernel costs.
+
+| Kernel | bambu | ideal | | Kernel | bambu | ideal |
+|---|---|---|---|---|---|---|
+| atax | 26,929 | 26,927 | | mvt | 27,813 | 27,811 |
+| bicg | 27,166 | 27,164 | | symm | 161,286 | 161,284 |
+| doitgen | 99,092 | 99,090 | | syr2k | 367,049 | 367,047 |
+| gemm | 123,484 | 123,482 | | syrk | 191,833 | 191,831 |
+| gemver | 73,612 | 73,610 | | threemm | 188,661 | 188,659 |
+| gesummv | 10,758 | 10,756 | | trmm | 149,762 | 149,760 |
+| | | | | twomm | 134,668 | 134,666 |
+
+## How latency-bound a kernel is (gemm)
+
+The ideal memory can add a fixed latency of L kernel cycles to every request (`--ideal-latency L`). For gemm:
+
+| L | 0 | 1 | 2 | 5 | 10 | 20 |
+|---|---|---|---|---|---|---|
+| Kernel cycles | 123,482 | 159,593 | 195,704 | 304,037 | 484,592 | 845,702 |
+
+**Kernel cycles = 123,482 + 36,111 × L, exactly, for every L.** The run makes 39,091 requests (34,555 reads, 4,536
+writes), so 36,111 of them, 92%, have their latency fully exposed: the kernel waits for them. That follows from its
+schedule ([DESIGN](DESIGN.md#every-array-access-is-a-memory-request-and-the-kernel-waits-for-each-answer)): no on-chip
+buffers, and a request on a channel waits for its answer before the next, so only the two channels overlap.
+
+With that slope, the average latency a setup adds to each exposed request is (first-run cycles − 123,482) /
+36,111. It is an average: in a real memory system the latency varies from request to request, and the slope was
+measured with the same latency on every request.
+
+| Setup (gemm, first run) | Kernel cycles | Average added latency (kernel cycles) |
+|---|---|---|
+| no core, L1, 50 ns memory | 286,132 | 4.5 |
+| no core, no cache, 50 ns memory (`--no-cache`) | 2,006,472 | 52.1 |
+| Rev core | 352,404 | 6.3 |
+| Vanadis core | 455,286 | 9.2 |
+
+The differences between these rows are the differences between the whole systems: memory latency, links, clocks,
+read width, the TLB and L2 on Vanadis, and the core's own traffic. They were not measured hop by hop.
+
+## gemm in every setup
+
+| Setup | Kernel cycles per run |
+|---|---|
+| ideal memory | 123,482 123,416 123,426 |
+| no core, L1, 50 ns, read size 0 (the default) | 286,132 273,417 272,327 |
+| no core, L1, 50 ns, read size 1 (`--read-size 1`) | 286,278 273,343 272,327 |
+| no core, L1, 50 ns, kernel and L1 at 200 MHz (`--clock 200MHz`) | 199,886 |
+| no core, no cache, 50 ns | 2,006,472 |
+| Rev core, read size 1 (the default) | 352,404 353,805 352,720 |
+| Rev core, read size 0 (`--read-size 0`) | 354,333 355,804 354,719 |
+| Vanadis core, read size 1 (the default) | 455,286 426,068 425,993 |
+| Vanadis core, read size 0 (`--read-size 0`) | 455,305 426,089 426,066 |
+
+* **Ideal memory differs between runs too**, by a few cycles, and later runs make slightly fewer requests (34,542
+  reads against 34,555): the kernel's own `malloc` state stays in its memory between runs, so later runs take a
+  different path through the allocator. Only the first run starts from a fresh heap and matches bambu's testbench.
+* **Read width** changes little: under 1% on every path.
+* **The 200 MHz row** slows the L1 with the kernel (without a core the L1 runs at the kernel's clock), so it is not
+  the kernel's clock alone. A 50 ns access costs a fifth as many kernel cycles at 200 MHz.
+* **Moving the kernel's memory** (`--heap-target`) changes none of these numbers ([Addressing](Addressing.md)).
+
+## All 13 kernels
+
+Kernel cycles of three runs back to back.
+
+| Kernel | bambu | ideal | no core, L1, per run | Rev core, per run | Vanadis core, per run |
+|---|---|---|---|---|---|
+| atax | 26,929 | 26,927 | 70,627 55,011 55,011 | 81,481 81,351 81,277 | 128,005 83,341 83,312 |
+| bicg | 27,166 | 27,164 | 71,012 63,170 64,349 | 83,002 83,284 84,769 | 127,756 124,133 123,875 |
+| doitgen | 99,092 | 99,090 | 232,566 223,103 223,229 | 288,130 288,206 288,280 | 364,315 362,170 362,215 |
+| gemm | 123,484 | 123,482 | 286,132 273,417 272,327 | 352,404 353,805 352,720 | 455,286 426,068 425,993 |
+| gemver | 73,612 | 73,610 | 201,499 190,184 192,778 | 249,621 250,918 248,974 | 362,853 279,390 280,203 |
+| gesummv | 10,758 | 10,756 | 29,942 20,534 20,445 | 28,341 28,320 28,299 | 36,253 31,735 31,351 |
+| mvt | 27,813 | 27,811 | 73,603 65,021 65,625 | 84,893 85,421 86,302 | 131,757 126,550 126,619 |
+| symm | 161,286 | 161,284 | 368,238 359,931 358,566 | 462,732 461,602 462,417 | 594,759 549,146 549,888 |
+| syr2k | 367,049 | 367,047 | 753,887 751,176 751,241 | 972,849 972,612 971,817 | 1,165,811 1,102,530 1,102,203 |
+| syrk | 191,833 | 191,831 | 408,897 402,710 404,794 | 526,234 526,709 527,222 | 662,540 598,003 597,603 |
+| threemm | 188,661 | 188,659 | 418,263 405,319 405,373 | 518,203 517,935 517,907 | 648,759 628,205 627,739 |
+| trmm | 149,762 | 149,760 | 339,310 331,932 331,202 | 426,056 426,448 427,586 | 540,218 523,138 512,166 |
+| twomm | 134,668 | 134,666 | 304,290 292,454 290,642 | 374,591 374,868 375,732 | 480,997 462,872 452,333 |
+
+* **Against ideal memory**, the first run takes 2.05 (syr2k) to 2.78 (gesummv) times as many cycles without a core
+  behind the L1, 2.63 (gesummv) to 3.39 (gemver) on a Rev core and 3.18 (syr2k) to 4.93 (gemver) on a Vanadis core.
+* **The first run on the no-core path** is the cold one: the third run is 0.4% (syr2k) to 32% (gesummv) faster. gesummv's first run is even
+  slower there than on a Rev core (29,942 against 28,341), because on Rev the driver has just written the data into
+  the L1; its later runs on the no-core path (20,534) are much faster than Rev's.
+* **On a Vanadis core the first run** is much slower for some kernels (atax 128,005 against 83,341): page mapping
+  and a cold TLB, which a Rev core, with no MMU, does not have.
+* **Cycle counts do not depend on the data:** with soda-opt's default all-ones testbench data they are the same
+  (checked by hand, not by `results.sh`), since these kernels' control flow does
+  not depend on the values.
+
+## The core works while the kernel runs
+
+`sw/rev/overlap.c` (`scripts/overlap.sh`) on a Rev core with the gemm kernel. Times are **core cycles** (`rdcycle`,
+the core at 2.0 GHz; the kernel at 1 GHz, so a kernel cycle is two core cycles). It times some work alone, the
+kernel alone (warm), and start + work + wait, for two kinds of work: `alu` (registers only) and `mem` (streams a
+4 KiB array of its own through the L1 the kernel also uses). The test fails if the overlapped time is more than 15%
+above the longer of the two; a version that waits before working fails it.
+
+| Work | work alone | kernel alone | sum | overlapped |
+|---|---|---|---|---|
+| alu, shorter than the kernel | 240,217 | 699,402 | 939,619 | 695,948 |
+| mem, shorter than the kernel | 286,975 | 702,675 | 989,650 | 714,408 |
+| alu, longer than the kernel | 720,217 | 699,402 | 1,419,619 | 720,494 |
+| mem, longer than the kernel | 946,515 | 702,675 | 1,649,190 | 947,684 |
+
+* The overlapped time is the longer of the two, to within a few cycles: whichever is shorter is hidden.
+* Sharing the L1 costs about 1.7% when the kernel is the longer one (714,408 against 702,675), because the work's
+  lines and the kernel's compete for 16 KiB.

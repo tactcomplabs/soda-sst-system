@@ -3,7 +3,9 @@ project(soda-sst-system CXX)
 
 # SST elements of the system. Configure with:
 #   cmake -S . -B build/elements -DVERILATOR_SST_SRC=../verilator-sst
-# and put build/elements on SST_LIB_PATH (scripts/env.sh does).
+# and put build/elements on SST_LIB_PATH (the scripts do; by hand, SST_LIB_PATH=build/elements sst ...).
+# It needs the sst-elements source tree (SST_ELEMENTS_SRC, for Vanadis's RoCC header) and, for the Rev
+# coprocessors, the Rev source tree (REV_SRC).
 
 set(VERILATOR_SST_SRC "" CACHE PATH "verilator-sst source tree (for verilatorSSTAPI.h)")
 if(NOT EXISTS "${VERILATOR_SST_SRC}/verilator-sst-element/verilatorSSTAPI.h")
@@ -17,7 +19,13 @@ execute_process(COMMAND ${SST_CONFIG} --ELEMENT_CXXFLAGS OUTPUT_VARIABLE SST_CXX
 separate_arguments(SST_CXXFLAGS)
 
 # the Vanadis headers (the RoCC interface) come from the SST elements source
-set(SST_ELEMENTS_SRC "$ENV{SST_HOME}/elements-src/sst-elements/src" CACHE PATH "sst-elements source tree (src/)")
+# SST_ELEMENTS_SRC: -DSST_ELEMENTS_SRC=..., else the environment variable, else under SST_HOME
+if(DEFINED ENV{SST_ELEMENTS_SRC} AND NOT "$ENV{SST_ELEMENTS_SRC}" STREQUAL "")
+  set(_elements_default "$ENV{SST_ELEMENTS_SRC}")
+else()
+  set(_elements_default "$ENV{SST_HOME}/elements-src/sst-elements/src")
+endif()
+set(SST_ELEMENTS_SRC "${_elements_default}" CACHE PATH "sst-elements source tree (src/)")
 if(NOT EXISTS "${SST_ELEMENTS_SRC}/sst/elements/vanadis/rocc/vroccinterface.h")
   message(FATAL_ERROR "set SST_ELEMENTS_SRC to the src/ directory of an sst-elements source tree")
 endif()
@@ -43,11 +51,16 @@ target_link_options(sodakernel PRIVATE -undefined dynamic_lookup)
 
 # ---- Rev coprocessors. They need the Rev headers (declarations only; Rev's own library supplies
 # the code when SST loads it) and a Rev that forwards init/setup to its coprocessor (branch
-# coproc-init of the Rev repository) ----
-set(REV_SRC "$ENV{HOME}/git/rev" CACHE PATH "Rev source tree")
-if(EXISTS "${REV_SRC}/include/RevCoProc.h")
+# coproc-ext of the Rev repository, which contains coproc-init) ----
+# REV_SRC: -DREV_SRC=..., else the REV_SRC environment variable, else ~/git/rev
+if(DEFINED ENV{REV_SRC} AND NOT "$ENV{REV_SRC}" STREQUAL "")
+  set(_rev_default "$ENV{REV_SRC}")
+else()
+  set(_rev_default "$ENV{HOME}/git/rev")
+endif()
+set(REV_SRC "${_rev_default}" CACHE PATH "Rev source tree")
+if(EXISTS "${REV_SRC}/include/RevMemCoProc.h")   # coproc-ext: plain Rev has RevCoProc.h but not this
   add_library(sodarev SHARED $<TARGET_OBJECTS:bambu_engine>
-    src/rev/RevSpikeCoProc.cpp src/rev/RevSpikeCoProc.h
     src/rev/BambuKernelRevCoProc.cpp src/rev/BambuKernelRevCoProc.h)
   set_property(TARGET sodarev PROPERTY CXX_STANDARD 17)
   target_include_directories(sodarev PRIVATE src src/rev ${VERILATOR_SST_SRC}/verilator-sst-element
@@ -64,5 +77,5 @@ if(EXISTS "${REV_SRC}/include/RevCoProc.h")
   target_compile_options(sodaexample PRIVATE ${SST_CXXFLAGS} -frounding-math -ftrapping-math)
   target_link_options(sodaexample PRIVATE -undefined dynamic_lookup)
 else()
-  message(STATUS "Rev not found at ${REV_SRC}: not building the Rev coprocessors")
+  message(STATUS "Rev not found at ${REV_SRC} (or not its coproc-ext branch: no include/RevMemCoProc.h): not building the Rev coprocessors")
 endif()

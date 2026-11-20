@@ -26,6 +26,8 @@ python3 "$HERE/scripts/gen_driver.py" "$RUN" "$WORK/kernel_data.h" "$WORK/kernel
 export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 mkdir -p "$WORK/rev_run"
 echo "== $KERNEL on a Rev core (bambu testbench: $(cat "$RUN/07_results.txt" | tr '\t' ' '))"
+. "$HERE/scripts/judge.sh"
 (cd "$WORK/rev_run" &&
-  sst "$HERE/configs/rev_system.py" -- --exe "$WORK/driver_rev.exe" --device "$KERNEL" --model-dir "$WORK/model" --globals "$WORK/kernel_globals.mem" |
-    grep -E "per run|wrong|PASSED|FAILED|FATAL|Simulation is complete")
+  sst "$HERE/configs/rev_system.py" -- --exe "$WORK/driver_rev.exe" --device "$KERNEL" --model-dir "$WORK/model" --globals "$WORK/kernel_globals.mem" 2>&1 |
+    grep -E "per run|wrong|PASSED|FAILED|FATAL|Simulation is complete") | judged "$KERNEL on a Rev core" || true
+judged_exit

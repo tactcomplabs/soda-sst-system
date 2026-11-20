@@ -38,6 +38,8 @@ mkdir -p "$WORK/vanadis_run"
 # kernel's addresses, which are virtual here
 export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 echo "== $KERNEL on a Vanadis core (kernel memory $KHEAP_SIZE${HEAP_TARGET:+ at $HEAP_TARGET})"
+. "$HERE/scripts/judge.sh"
 (cd "$WORK/vanadis_run" && rm -f stdout-* stderr-* &&
-  sst "$HERE/configs/system.py" -- --exe driver_vanadis.exe --device "$KERNEL" --model-dir "$WORK/model" $TARGET_ARGS |
-    grep -E "bambu_check|FATAL|Simulation is complete" && cat stdout-*)
+  sst "$HERE/configs/system.py" -- --exe driver_vanadis.exe --device "$KERNEL" --model-dir "$WORK/model" $TARGET_ARGS 2>&1 |
+    grep -E "bambu_check|FATAL|Simulation is complete" && cat stdout-*) | judged "$KERNEL on a Vanadis core" || true
+judged_exit

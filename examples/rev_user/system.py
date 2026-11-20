@@ -20,13 +20,17 @@ import sst
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "configs"))
 import bambu_check  # noqa: E402
 import bambu_rev  # noqa: E402
+import bambu_stats  # noqa: E402
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--exe", required=True)
 parser.add_argument("--device", required=True)
 parser.add_argument("--model-dir", required=True)
 parser.add_argument("--globals", default="", help="the kernel's constants, if it has some (<kernel>_globals.mem)")
+parser.add_argument("--stats-file", default="", help="write the statistics of the kernel, the L1 and the memory to this CSV file")
 args = parser.parse_args(sys.argv[1:])
+if args.stats_file:
+    bambu_stats.output(args.stats_file)        # before the components are made
 
 CORE_CLOCK = "1.5GHz"
 MEM_SIZE = 1 << 30        # Rev's memSize
@@ -48,7 +52,7 @@ core_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 
 # the kernel, a coprocessor of the core with a memory interface of its own
 kernel_if = bambu_rev.add_kernel(cpu, args.device, args.model_dir, kernel_clock="500MHz",
-                                 globals_file=args.globals or None,
+                                 globals_file=args.globals or None, stats=bool(args.stats_file),
                                  valid_range=bambu_check.valid_range(0, MEM_END, BACKEND_SIZE))
 
 # both interfaces on one bus, in front of one L1: what the core writes is what the kernel reads
@@ -69,3 +73,9 @@ sst.Link("core_bus").connect((core_if, "lowlink", "1ns"), (bus, "highlink0", "1n
 sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))
 sst.Link("bus_l1").connect((bus, "lowlink0", "1ns"), (l1, "highlink", "1ns"))
 sst.Link("l1_mem").connect((l1, "lowlink", "10ns"), (mem, "highlink", "10ns"))
+
+# statistics of the other components go in the same CSV, enabled per component (by type or for all
+# components gives an empty file with SST 16.0)
+if args.stats_file:
+    bambu_stats.enable_component(l1, ["CacheHits", "CacheMisses"])
+    bambu_stats.enable_component(mem)

@@ -5,7 +5,7 @@
 #
 #   sst configs/rev_plain.py -- --exe sw/rev/limits_stack.exe [--memsize 0x40000000] [--max-heap 0x4000000]
 #
-# For what a program does by itself (sw/rev/limits.c, scripts/rev_limits.sh).
+# For what a program does by itself (sw/rev/limits.c, tests/rev_limits.sh).
 #
 import argparse, sst
 p = argparse.ArgumentParser(); p.add_argument("--exe", required=True); p.add_argument("--memsize", type=lambda s: int(s, 0), default=1 << 30)

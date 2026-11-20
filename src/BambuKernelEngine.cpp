@@ -68,7 +68,8 @@ void BambuKernelEngine::start(const std::vector<uint64_t> &a) {
   done = false;
   c = 0;
   startCycle = doneCycle = 0; // a second run must not see the first one's
-  reads = writes = ignored = stalls = 0; // counted per run
+  reads = writes = ignored = stalls = stallCycles = 0; // counted per run
+  lastStall.assign(nch, false);          // and so is the stall state: a run must not inherit the last one's
 }
 
 void BambuKernelEngine::setLineSize(uint64_t n) {
@@ -245,6 +246,7 @@ void BambuKernelEngine::step() {
       if (stats.reads) stats.reads->addData(reads);
       if (stats.writes) stats.writes->addData(writes);
       if (stats.stalls) stats.stalls->addData(stalls);
+      if (stats.stallCycles) stats.stallCycles->addData(stallCycles);
       if (stats.ignored) stats.ignored->addData(ignored);
     }
   }
@@ -289,6 +291,7 @@ void BambuKernelEngine::takeRequests() {
     if (!isRead && !isWrite)
       continue;
     if ((lastBp >> i) & 1) {
+      stallCycles++;
       if (!lastStall[i])
         stalls++;
       lastStall[i] = true;

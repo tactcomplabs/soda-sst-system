@@ -65,15 +65,19 @@ python3 "$HERE/scripts/check_golden.py" "$RUN" "$EXP/output/testdata.h"
 
 # 2. the kernel's verilator-sst model, 3. the SST elements
 [ -f "$WORK/model/build/libverilatorsst${KERNEL}Direct.dylib" ] || "$HERE/scripts/build_kernel.sh" "$RUN" "$KERNEL" "$WORK/model"
-cmake -S "$HERE" -B "$HERE/build/elements" -DVERILATOR_SST_SRC="$SODA_ROOT/verilator-sst" > /dev/null
+# say so if Rev was not found (its coprocessors are then not built), instead of failing later
+cmake_out="$(cmake -S "$HERE" -B "$HERE/build/elements" -DVERILATOR_SST_SRC="$SODA_ROOT/verilator-sst")"
+grep "Rev not found" <<< "$cmake_out" || true
 cmake --build "$HERE/build/elements" > /dev/null
 export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 
 # 4. SST
 run() {
   echo "== $*"
-  sst "$HERE/configs/kernel.py" -- --device "$KERNEL" --run-dir "$RUN" --model-dir "$WORK/model" "$@" |
-    grep -E "PASSED|FAILED|wrong|per run|Simulation is complete|FATAL"
+  sst "$HERE/configs/kernel.py" -- --device "$KERNEL" --run-dir "$RUN" --model-dir "$WORK/model" "$@" 2>&1 |
+    grep -E "PASSED|FAILED|wrong|per run|Simulation is complete|FATAL" | judged "$KERNEL $*" || true
 }
+. "$HERE/scripts/judge.sh"
 run --ideal-latency 0
 run --mem-latency 50ns --runs "$RUNS"
+judged_exit

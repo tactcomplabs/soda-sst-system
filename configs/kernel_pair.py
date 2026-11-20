@@ -12,7 +12,7 @@
 #
 # The model must be one whose VPI accesses go to its own instance (a verilator-sst that sets
 # Verilated::threadContextp(ContextP) before them); with the plain one both instances drive one model.
-# scripts/relocate_test.sh compares each instance's request counts with a single run's.
+# tests/relocate_test.sh compares each instance's request counts with a single run's.
 #
 # --run-dir and --model-dir are those of configs/kernel.py. Each instance's window is all of bambu's
 # memory image (the heap and the argument data), so the two do not touch each other's data. Without
@@ -25,6 +25,9 @@ import sys
 
 import sst
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_model  # noqa: E402  (the kernel's defaults, the same as the C++'s)
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--device", required=True, help="device name the model was built with")
 parser.add_argument("--run-dir", required=True, help="bambu output directory of the kernel")
@@ -34,10 +37,10 @@ parser.add_argument("--run-dir1", help="bambu output directory of instance 1's k
 parser.add_argument("--model-dir1", help="build_kernel.sh work directory of instance 1's kernel")
 parser.add_argument("--target0", type=lambda s: int(s, 0), default=0x40000000, help="where instance 0's memory goes")
 parser.add_argument("--target1", type=lambda s: int(s, 0), default=0x50000000, help="where instance 1's memory goes")
-parser.add_argument("--clock", default="1GHz", help="kernel clock (default 1GHz)")
+parser.add_argument("--clock", default=bambu_model.KERNEL_CLOCK, help="kernel clock (default %s)" % bambu_model.KERNEL_CLOCK)
 parser.add_argument("--mem-latency", default="50ns", help="DRAM access time (default 50ns)")
 parser.add_argument("--runs", type=int, default=1, help="run each kernel this many times back to back")
-parser.add_argument("--max-cycles", type=int, default=200000000)
+parser.add_argument("--max-cycles", type=int, default=bambu_model.MAX_CYCLES)
 parser.add_argument("--verbose", type=int, default=0)
 args = parser.parse_args(sys.argv[1:])
 
@@ -56,34 +59,31 @@ else:
         bambu_check.check(md, MEM_START, MEM_END, BACKEND_SIZE, heap_target=t, host=True)
     bambu_check.check_disjoint([(args.model_dir, args.target0), (model_dir1, args.target1)], host=True)
 
-libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
 for md in (args.model_dir, model_dir1):
-    for sub_dir in (("build",), ("build", "verilator-sst-element")):
-        p = os.path.join(os.path.abspath(md), *sub_dir)
-        if p not in libs:
-            libs.append(p)
-os.environ["SST_LIB_PATH"] = ":".join(libs)
+    bambu_model.add_library(md)
 
 
 bus = sst.Component("bus", "memHierarchy.Bus")
 bus.addParams({"bus_frequency": args.clock})
 
-for i, (device, run_dir, target) in enumerate(((args.device, args.run_dir, args.target0),
-                                               (device1, run_dir1, args.target1))):
+for i, (device, run_dir, model_dir, target) in enumerate(((args.device, args.run_dir, args.model_dir, args.target0),
+                                                          (device1, run_dir1, model_dir1, args.target1))):
     run = os.path.abspath(run_dir)
+    # where the kernel was built (--base-address; 0x40000000 by default): its requests below it are
+    # ignored, and its window starts there
+    heap = bambu_check.heap(model_dir)
     host = sst.Component("kernel%d" % i, "sodakernel.BambuKernelHost")
     host.addParams({
         "verbose": args.verbose,
-        "clockFreq": args.clock,
+        "baseAddr": heap[0] if heap else 0x40000000,
         "imageFile": os.path.join(run, "tb_init.mem"),
         "expectedFile": os.path.join(run, "tb_expected.mem"),
         "maxCycles": args.max_cycles,
         "runs": args.runs,
-        "relocateTo": target,   # the window is all of the image, from 0x40000000
     })
+    host.addParams(bambu_check.relocation_params(model_dir, target, host=True))   # all of bambu's image
     host.addParams(dict(zip(("validStart", "validEnd"), bambu_check.valid_range(MEM_START, MEM_END, BACKEND_SIZE))))
-    model = host.setSubComponent("model", f"verilatorsst{device}Direct.VerilatorSST{device}Direct")
-    model.addParams({"clockPort": "clock", "clockFreq": args.clock, "useVPI": 1})
+    bambu_model.add_model(host, device, model_dir, args.clock)
     iface = host.setSubComponent("memory", "memHierarchy.standardInterface")
     sst.Link("kernel%d_bus" % i).connect((iface, "lowlink", "1ns"), (bus, "highlink%d" % i, "1ns"))
 
@@ -99,7 +99,8 @@ l1.addParams({
     "coherence_protocol": "MESI",
 })
 mem = sst.Component("memory0", "memHierarchy.MemController")
-mem.addParams({"clock": "1GHz", "addr_range_start": MEM_START, "addr_range_end": MEM_END, "backing": "malloc"})
+mem.addParams({"clock": "1GHz", "addr_range_start": MEM_START, "addr_range_end": MEM_END, "backing": "malloc",
+               "backing_init_zero": True})
 mem.setSubComponent("backend", "memHierarchy.simpleMem").addParams({"access_time": args.mem_latency, "mem_size": BACKEND_SIZE})
 
 sst.Link("bus_l1").connect((bus, "lowlink0", "1ns"), (l1, "highlink", "1ns"))

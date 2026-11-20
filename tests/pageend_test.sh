@@ -3,7 +3,7 @@
 # exactly at a page boundary with an unmapped page after it, and the kernel runs with --read-size 1 (the size it
 # asks for) and --read-size 0 (the channel width, 8 bytes; a read of the last 4-byte value crosses the boundary).
 #
-#   scripts/pageend_test.sh <kernel>...      (needs scripts/polybench_host.sh <kernel> run first)
+#   tests/pageend_test.sh <kernel>...      (needs scripts/polybench_host.sh <kernel> run first)
 set -e -o pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$HERE/scripts/env.sh"

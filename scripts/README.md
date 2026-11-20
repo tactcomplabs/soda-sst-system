@@ -1,0 +1,58 @@
+# scripts/
+
+`source scripts/env.sh` once for `sst` (16.0) and the soda-benchmarks tools on `PATH`; every
+script that needs it sources it itself.
+
+## Start here
+
+| I want to… | Run |
+|---|---|
+| see the whole flow once, on gemm (about 3 minutes) | `scripts/gemm_mini.sh` |
+| take any PolyBench kernel from PyTorch to Verilog and run it without a core | `scripts/polybench_host.sh <kernel>` |
+| then run it on a Rev core | `scripts/polybench_rev.sh <kernel>` |
+| or on a Vanadis core | `scripts/polybench_vanadis.sh <kernel>` |
+| several different kernels on one Vanadis core | `scripts/polybench_vanadis_multi.sh <k1> <k2> [<k3> [<k4>]]` |
+| call a kernel from my own C program | `scripts/package_kernel.sh <kernel>` ([Integrating](../docs/Integrating.md)), then `scripts/example_user.sh` for worked examples |
+| regenerate the topology pictures | `scripts/gen_topology.sh` |
+| regenerate every number in docs/Results.md | `scripts/results.sh` (after `polybench_host.sh` for each kernel) |
+
+`polybench_host.sh` comes first for any kernel: it makes the Verilog, the model and the testbench
+data (`build/<kernel>/`) that the other scripts read. Kernel names are those soda-benchmarks lists ([README, Needs](../README.md#needs)).
+
+## Running a kernel in SST
+
+| Script | Runs |
+|---|---|
+| `gemm_mini.sh` | gemm end to end: PyTorch, Verilog, verilator-sst model, then SST with no core, on a Vanadis core and a Rev core |
+| `polybench_host.sh` | one kernel: PyTorch to Verilog, checked against bambu's own testbench and PyTorch, then in SST with no core ([`configs/kernel.py`](../configs/README.md#kernelpy)) on an ideal memory and behind an L1 |
+| `polybench_rev.sh` | on a Rev core, with a generic driver program generated from bambu's testbench ([`configs/rev_system.py`](../configs/README.md#rev_systempy)) |
+| `polybench_vanadis.sh` | on a Vanadis core as a RoCC accelerator ([`configs/system.py`](../configs/README.md#systempy)) |
+| `polybench_vanadis_multi.sh` | two to four different kernels on one Vanadis core |
+| `overlap.sh` | the core works while the kernel runs: the work alone, the kernel alone, both |
+| `results.sh [kernel ...]` | every number of [Results](../docs/Results.md), with the commands above, into `build/results/`: the tables (`tables.md`, by `results_tables.py`), every run's log, and the commit and settings they came from. About 20 minutes for the 13 kernels, about 50 with `FRESH=1` (rebuild them from PyTorch first); it fails if any run does not pass or prints no result |
+
+## Using a kernel from your own program
+
+| Script | Does |
+|---|---|
+| `package_kernel.sh` | gathers what you need in `build/<kernel>/package/`: the generated header `<kernel>_kernel.h`, `bambu_kernel.h` (Rev) and `USE.txt`, and `package/vanadis/` with the same for a Vanadis core |
+| `example_user.sh` | builds and runs every program in [`examples/rev_user/`](../examples/rev_user/README.md): three on Rev, and on Vanadis (if `riscv64-elf-gcc` is present) those three plus trmm/symm and two kernels at once |
+| `example_memcoproc.sh` | `examples/rev_memcoproc/`: a coprocessor of your own on Rev's `RevMemCoProc`, no bambu |
+
+## Checks and tests
+
+These are in [`tests/`](../tests/README.md). You do not need them to use a kernel.
+
+## Building blocks (called by the scripts above)
+
+| File | Does |
+|---|---|
+| `build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel and installs it where `SST_LIB_PATH` can find it |
+| `kernel_memory.py`, `kheap_size.py` | where the kernel's own memory is (`kernel_memory.json`), and how much a Vanadis program must reserve for it |
+| `gen_bambu_tb.py`, `testdata.py`, `check_golden.py` | the testbench bambu runs on PolyBench's real inputs, and the check of PyTorch's result against bambu's native run |
+| `gen_driver.py` | turns bambu's testbench image into the data of the generic driver program (`sw/driver.c`, `sw/rev/driver.c`) |
+| `gen_kernel_api.py` | writes the C header a program uses to call a kernel (Rev; Vanadis with a fourth argument) |
+| `dot_fold.py`, `gen_topology.sh` | the topology pictures in `docs/img/topology/` |
+| `judge.sh` | sourced by the scripts that show a run's output through a filter: makes them exit 1, naming the runs, if a run printed FAILED, FATAL, MISMATCH or no PASSED |
+| `check_doc_links.py` | checks that every relative link in the Markdown resolves, sections included |
+| `env.sh` | the environment: `sst` (16.0) and the soda-benchmarks tools (soda-opt, bambu) on `PATH`, and the defaults of `SODA_ROOT`, `SST_HOME`, `REV_SRC` and `RVCC` ([README, Needs](../README.md#needs)) |

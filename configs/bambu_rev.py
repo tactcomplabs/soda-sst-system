@@ -22,7 +22,7 @@ What the system around it must provide:
     to the coprocessor); the core's `machine` must include Xcoproc (RV64GC_Xcoproc),
     enableCoProc and enableMemH set on the RevCPU;
   * a memory controller whose range covers the kernel's own memory, which bambu places at 0x40000000
-    and up (about 390 KiB; another address if the kernel was synthesised with bambu's --base-address),
+    and up (about 386 KiB for gemm; another address if the kernel was synthesised with bambu's --base-address),
     with zeroed backing ("backing_init_zero": True); the memory backend's mem_size must reach the
     end of that memory, and Rev's memSize must not (the heap above it, so the program's stack stays
     clear; docs/Addressing.md, "Where the heap can go");
@@ -36,11 +36,12 @@ import sst
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_check  # noqa: E402  (relocation parameters)
+import bambu_model  # noqa: E402
 import bambu_stats  # noqa: E402
 
 
-def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, verbose=0,
-               max_cycles=200000000, queue_size=4, read_size=1, stats=False, heap_target=None, valid_range=None):
+def add_kernel(cpu, device, model_dir, kernel_clock=bambu_model.KERNEL_CLOCK, globals_file=None, verbose=0,
+               max_cycles=bambu_model.MAX_CYCLES, queue_size=bambu_model.QUEUE_SIZE, read_size=1, stats=False, heap_target=None, valid_range=None):
     """Make the bambu kernel `device` a coprocessor of the RevCPU component `cpu`.
 
     device        the kernel's name, as given to scripts/build_kernel.sh (gemm, atax, ...)
@@ -49,7 +50,8 @@ def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, v
     globals_file  the kernel's constants (trmm and symm have some) in bambu's testbench image format;
                   scripts/package_kernel.sh writes it when the kernel needs one
     max_cycles    stop the simulation if a run takes longer
-    queue_size    requests a memory channel may have in flight (bambu's QUEUE_SIZE for the kernel)
+    queue_size    requests a memory channel may have waiting: back pressure once queue_size - 1 are (models bambu's
+                  testbench QUEUE_SIZE; no effect on these kernels, which wait for each answer: docs/DESIGN.md)
     read_size     1 (default): reads are the size the kernel asks for, which keeps a read of the last
                   element of a buffer from touching the next page; 0: as wide as the channel (8 bytes), as
                   in bambu's testbench
@@ -66,23 +68,18 @@ def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, v
     Returns the kernel's memory interface subcomponent: connect its "lowlink" to the memory system.
     """
     md = os.path.abspath(model_dir)
-    libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
-    for d in (os.path.join(md, "build"), os.path.join(md, "build", "verilator-sst-element")):
-        if d not in libs:
-            libs.append(d)
-    os.environ["SST_LIB_PATH"] = ":".join(libs)
+    bambu_model.add_library(md)
 
     cpu.addParams({"enableCoProc": 1})
     cp = cpu.setSubComponent("co_proc", "sodarev.BambuKernelRevCoProc")
     if stats:  # after bambu_stats.output(file)
         bambu_stats.enable(cp)
-    cp.addParams({"verbose": verbose, "clockFreq": kernel_clock, "maxCycles": max_cycles,
+    cp.addParams({"verbose": verbose, "maxCycles": max_cycles,
                   "queueSize": queue_size, "readSize": read_size})
     cp.addParams(bambu_check.relocation_params(md, heap_target))
     if valid_range:
         cp.addParams({"validStart": valid_range[0], "validEnd": valid_range[1]})
     if globals_file:
         cp.addParams({"globalsFile": os.path.abspath(globals_file)})
-    model = cp.setSubComponent("model", f"verilatorsst{device}Direct.VerilatorSST{device}Direct")
-    model.addParams({"clockPort": "clock", "clockFreq": kernel_clock, "useVPI": 1})
+    bambu_model.add_model(cp, device, md, kernel_clock)
     return cp.setSubComponent("memory", "memHierarchy.standardInterface")

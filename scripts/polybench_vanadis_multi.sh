@@ -7,7 +7,7 @@
 #                                                   needs scripts/polybench_host.sh for each first
 #
 # Every kernel was built for the memory at 0x40000000: the first stays there, the others are moved to T1, T2,
-# T3 (defaults 0x50000000, 0x51000000, 0x52000000; B_TARGET is T1): the program is linked with each one's memory
+# T3 (defaults 0x50000000, 0x51000000, 0x52000000): the program is linked with each one's memory
 # there (sw/link.ld KHEAP1 to KHEAP3) and the unit relocates the kernel. RUNS (default 3). Needs riscv64-elf-gcc.
 
 set -e -o pipefail
@@ -19,7 +19,7 @@ RUNS="${RUNS:-3}"
 CC="${CC:-riscv64-elf-gcc}"
 NK=$#
 KERNELS=("$@")
-TARGETS=("" "${T1:-${B_TARGET:-0x50000000}}" "${T2:-0x51000000}" "${T3:-0x52000000}")
+TARGETS=("" "${T1:-0x50000000}" "${T2:-0x51000000}" "${T3:-0x52000000}")
 OUT="$HERE/build/multi_$(IFS=_; echo "${KERNELS[*]}")"
 mkdir -p "$OUT"
 
@@ -48,7 +48,9 @@ done
 
 export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 echo "== ${KERNELS[*]} on one Vanadis core (units 0 to $((NK - 1)))"
+. "$HERE/scripts/judge.sh"
 (cd "$OUT" && rm -f stdout-* stderr-* &&
   sst "$HERE/configs/system.py" -- --exe drivern.exe --device "${KERNELS[0]}" --model-dir "$HERE/build/${KERNELS[0]}/model" \
-      "${KARGS[@]}" |
-    grep -E "bambu_check|FATAL|Simulation is complete" && cat stdout-*)
+      "${KARGS[@]}" 2>&1 |
+    grep -E "bambu_check|FATAL|Simulation is complete" && cat stdout-*) | judged "${KERNELS[*]} on one Vanadis core" || true
+judged_exit

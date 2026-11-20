@@ -21,20 +21,25 @@ import sys
 
 import sst
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_model  # noqa: E402  (the kernel's defaults, the same as the C++'s)
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--exe", required=True, help="Rev (riscv64) static executable")
 parser.add_argument("--device", required=True, help="kernel device name (gemm)")
 parser.add_argument("--model-dir", required=True, help="build_kernel.sh work directory of the kernel")
 parser.add_argument("--machine", default="RV64GC_Xcoproc", help="the core's extensions (RV64GC_Zicntr_Xcoproc for a program that reads rdcycle)")
 parser.add_argument("--cpu-clock", default="2.0GHz")
-parser.add_argument("--kernel-clock", default="1GHz")
+parser.add_argument("--kernel-clock", default=bambu_model.KERNEL_CLOCK)
 parser.add_argument("--mem-latency", default="50ns", help="DRAM access time")
 parser.add_argument("--globals", default="", help="the kernel's constants, in bambu's testbench image format (gen_driver.py writes it)")
 parser.add_argument("--verbose", type=int, default=0, help="verbosity of the coprocessor")
-parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
+parser.add_argument("--max-cycles", type=int, default=bambu_model.MAX_CYCLES, help="kernel cycle limit")
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
                     help="move the kernel's own memory (default 0x40000000) to this address at run time")
 parser.add_argument("--read-size", type=int, default=1, help="1 (default): the kernel reads the size it asks for; 0: the channel width (8 bytes), as bambu's testbench does")
+parser.add_argument("--queue-size", type=int, default=bambu_model.QUEUE_SIZE,
+                    help="requests a memory channel may have waiting (default 4, bambu's testbench QUEUE_SIZE): the memory side's model")
 parser.add_argument("--valid-range", default="", help="FIRST,LAST: the addresses the kernel may access, in place of the memory's own range (to try the run-time check)")
 parser.add_argument("--mem-end", type=lambda s: int(s, 0), default=0x7FFFFFFF,
                     help="the memory controller's last address (raise it, and --backend-size, for a kernel memory above 2 GiB)")
@@ -56,7 +61,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_check  # noqa: E402  (the kernel's memory against the system's, before the run)
 import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
 
-# The kernel's heap (0x40000000 and up, 388 KiB, unless it was synthesised with another
+# The kernel's heap (0x40000000 and up, 0x61000 bytes for gemm rounded to pages, unless it was synthesised with another
 # --base-address) must be above Rev's memSize and inside both MEM_END and the backend's mem_size
 # below; docs/Addressing.md, "Where the heap can go".
 MEM_END = args.mem_end
@@ -86,7 +91,7 @@ cpu_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 
 cp_if = bambu_rev.add_kernel(cpu, args.device, args.model_dir, kernel_clock=args.kernel_clock,
                              globals_file=args.globals or None, verbose=args.verbose,
-                             max_cycles=args.max_cycles, stats=bool(args.stats_file), read_size=args.read_size,
+                             max_cycles=args.max_cycles, stats=bool(args.stats_file), read_size=args.read_size, queue_size=args.queue_size,
                              heap_target=args.heap_target,
                              valid_range=(tuple(int(x, 0) for x in args.valid_range.split(",")) if args.valid_range
                                           else bambu_check.valid_range(0, MEM_END, BACKEND_SIZE)))

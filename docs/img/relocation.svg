@@ -45,7 +45,7 @@
 <text x="40" y="472" text-anchor="start" dominant-baseline="central" font-size="12" fill="#444441">    and above Rev&#x27;s memSize, or clear of its stack and heap segment (bambu_check, before the run).</text>
 <text x="40" y="492" text-anchor="start" dominant-baseline="central" font-size="12" fill="#444441">The run-time check (validStart / validEnd) names any request outside the memory.</text>
 <text x="40" y="512" text-anchor="start" dominant-baseline="central" font-size="12" fill="#444441">Only addresses move: the pointers the kernel keeps in its heap stay in its own space.</text>
-<text x="40" y="532" text-anchor="start" dominant-baseline="central" font-size="12" fill="#444441">Vanadis: link the program with the memory at the target (make KHEAP=...).</text>
-<text x="40" y="552" text-anchor="start" dominant-baseline="central" font-size="12" fill="#444441">Host path: the window is all of bambu&#x27;s image, arguments included.</text>
+<text x="40" y="532" text-anchor="start" dominant-baseline="central" font-size="12" fill="#444441">Vanadis: link the program with the memory at the target (-Wl,--defsym=KHEAP=...).</text>
+<text x="40" y="552" text-anchor="start" dominant-baseline="central" font-size="12" fill="#444441">No-core path: the window is all of bambu&#x27;s image, arguments included.</text>
 <text x="40" y="580" text-anchor="start" dominant-baseline="central" font-size="11" fill="#888780">configs/rev_system.py --heap-target 0x50000000   (docs/Addressing.md, &quot;Relocating the kernel&#x27;s memory&quot;)</text>
 </svg>

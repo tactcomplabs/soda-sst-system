@@ -21,6 +21,9 @@ import sys
 
 import sst
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bambu_model  # noqa: E402  (the kernel's defaults, the same as the C++'s)
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--exe", required=True, help="RISC-V (riscv64) static executable to run")
 parser.add_argument("--device", help="kernel device name (gemm): attaches the kernel as a RoCC accelerator")
@@ -28,13 +31,15 @@ parser.add_argument("--model-dir", help="build_kernel.sh work directory of the k
 parser.add_argument("--kernel", action="append", default=[],
                     help="another kernel, DEVICE:MODEL_DIR[:HEAP_TARGET], on the next RoCC unit (custom-1, then custom-2, custom-3; up to 3)")
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
-                    help="move the kernel's own memory (default 0x40000000) to this address at run time; link the program with make -C sw KHEAP=<address> (docs/Addressing.md)")
+                    help="move the kernel's own memory (default 0x40000000) to this address at run time; link the program with -Wl,--defsym=KHEAP=<address> and sw/link.ld (docs/Addressing.md)")
 parser.add_argument("--read-size", type=int, default=1, help="1 (default): the kernel reads the size it asks for; 0: the channel width (8 bytes), as bambu's testbench does")
+parser.add_argument("--queue-size", type=int, default=bambu_model.QUEUE_SIZE,
+                    help="requests a memory channel may have waiting (default 4, bambu's testbench QUEUE_SIZE): the memory side's model")
 parser.add_argument("--cpu-clock", default="2.3GHz")
-parser.add_argument("--kernel-clock", default="1GHz")
+parser.add_argument("--kernel-clock", default=bambu_model.KERNEL_CLOCK)
 parser.add_argument("--stop-at", default="0 ns", help="stop the simulation at this time (0 ns: when the program exits)")
 parser.add_argument("--verbose", type=int, default=0, help="verbosity of the core and the OS")
-parser.add_argument("--max-cycles", type=int, default=200000000, help="kernel cycle limit")
+parser.add_argument("--max-cycles", type=int, default=bambu_model.MAX_CYCLES, help="kernel cycle limit")
 parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
 args = parser.parse_args(sys.argv[1:])
 
@@ -54,18 +59,14 @@ for spec in args.kernel:
     kernels.append({"device": f[0], "model_dir": f[1], "heap_target": int(f[2], 0) if len(f) > 2 and f[2] else None})
 if len(kernels) > 4:
     sys.exit("a Vanadis core has four RoCC units (custom-0 to custom-3): at most four kernels")
-for k in kernels:
+for unit, k in enumerate(kernels):
     if not k["model_dir"]:
         sys.exit("--model-dir is needed with --device (and DEVICE:MODEL_DIR with --kernel)")
     # the program must map the kernel's memory, where it is or where relocation puts it (sw/link.ld)
-    bambu_check.check_program(k["model_dir"], args.exe, k["heap_target"])
+    bambu_check.check_program(k["model_dir"], args.exe, k["heap_target"], unit)
 bambu_check.check_disjoint([(k["model_dir"], k["heap_target"]) for k in kernels])
-libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
 for k in kernels:
-    md = os.path.abspath(k["model_dir"])
-    libs += [p for p in (os.path.join(md, "build"), os.path.join(md, "build", "verilator-sst-element")) if p not in libs]
-if kernels:
-    os.environ["SST_LIB_PATH"] = ":".join(libs)
+    bambu_model.add_library(k["model_dir"])
 
 cpu_clock = args.cpu_clock
 protocol = "MESI"
@@ -133,7 +134,7 @@ dir_nic.addParams({"network_bw": "25GB/s", "group": 2})
 
 memctrl = sst.Component("memory", "memHierarchy.MemController")
 memctrl.addParams({"clock": cpu_clock, "backend.mem_size": phys_mem, "backing": "malloc",
-                   "initBacking": 1, "addr_range_start": 0, "addr_range_end": 0xFFFFFFFF})
+                   "backing_init_zero": True, "addr_range_start": 0, "addr_range_end": 0xFFFFFFFF})
 mem_be = memctrl.setSubComponent("backend", "memHierarchy.simpleMem")
 mem_be.addParams({"mem_size": phys_mem, "access_time": "1 ns"})
 
@@ -189,14 +190,12 @@ for n, k in enumerate(kernels):
     rocc = cpu.setSubComponent("rocc", "sodakernel.BambuKernelRoCC", n)
     if args.stats_file:
         bambu_stats.enable(rocc)
-    rocc.addParams({"clockFreq": args.kernel_clock, "maxCycles": args.max_cycles, "max_instructions": 8,
-                    "readSize": args.read_size})
+    rocc.addParams({"maxCycles": args.max_cycles, "max_instructions": 8,
+                    "readSize": args.read_size, "queueSize": args.queue_size})
     # the kernel's requests are virtual addresses, 32 bits as the core's load/store queue masks them
     rocc.addParams({"validStart": 0, "validEnd": 0xFFFFFFFF})
     rocc.addParams(bambu_check.relocation_params(k["model_dir"], k["heap_target"]))
-    d = k["device"]
-    model = rocc.setSubComponent("model", f"verilatorsst{d}Direct.VerilatorSST{d}Direct")
-    model.addParams({"clockPort": "clock", "clockFreq": args.kernel_clock, "useVPI": 1})
+    bambu_model.add_model(rocc, k["device"], k["model_dir"], args.kernel_clock)
     rocc_ifs.append(rocc.setSubComponent("memory_interface", "memHierarchy.standardInterface"))
 
 def link(name, a, b, lat="1ns"):

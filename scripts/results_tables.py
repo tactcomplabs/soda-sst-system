@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Make the tables of docs/Results.md from scripts/results.sh's output.
+
+    scripts/results_tables.py build/results/results.tsv build/results/meta.txt > tables.md
+
+results.tsv has one row per kernel and setup: kernel, setup, status, values. The values are the kernel
+cycles of each run (space-separated), and for the no-core rows also "reads writes" of the first run.
+"""
+import re
+import sys
+
+KERNELS = ["atax", "bicg", "doitgen", "gemm", "gemver", "gesummv", "mvt", "symm", "syr2k", "syrk",
+           "threemm", "trmm", "twomm"]
+
+rows = {}
+for line in open(sys.argv[1]):
+    f = line.rstrip("\n").split("\t")
+    f += [""] * (5 - len(f))
+    rows.setdefault((f[0], f[1]), []).append(f[2:])
+meta = open(sys.argv[2]).read().strip()
+
+
+def get(k, setup):
+    """The cycles of each run of a setup (a list of ints), or [] if there is none or it did not pass."""
+    r = rows.get((k, setup))
+    if not r or r[0][0] != "PASSED":
+        return []
+    return [int(x) for x in r[0][1].split()]
+
+
+def first(k, setup):
+    c = get(k, setup)
+    return c[0] if c else None
+
+
+def runs(k, setup):
+    c = get(k, setup)
+    return " ".join("{:,}".format(x) for x in c) if c else "—"
+
+
+def n(x):
+    return "{:,}".format(x) if x is not None else "—"
+
+
+kernels = [k for k in KERNELS if (k, "bambu") in rows] + sorted({k for k, _ in rows if k not in KERNELS})
+out = ["<!-- made by scripts/results_tables.py from scripts/results.sh's output -->", "", "```text", meta, "```", ""]
+
+out += ["## Correctness", "", "| Kernel | Largest error against PyTorch | Tolerance |", "|---|---|---|"]
+for k in kernels:
+    r = rows.get((k, "golden"))
+    err, tol = (r[0][1].split() + ["", ""])[:2] if r else ("—", "")
+    out.append("| %s | %s | %s |" % (k, err or "—", tol))
+out.append("")
+
+out += ["## The engine against bambu's testbench", "",
+        "| Kernel | bambu | ideal memory, first run | difference |", "|---|---|---|---|"]
+for k in kernels:
+    b, i = first(k, "bambu"), first(k, "ideal")
+    out.append("| %s | %s | %s | %s |" % (k, n(b), n(i), n(i - b) if b and i else "—"))
+out.append("")
+
+sweep = [(lat, first("gemm", "sweep%d" % lat)) for lat in (0, 1, 2, 5, 10, 20)]
+sweep = [(lat, c) for lat, c in sweep if c is not None]
+if len(sweep) >= 2:
+    (l0, c0), (l1, c1) = sweep[0], sweep[-1]
+    slope = (c1 - c0) / (l1 - l0)
+    exact = all(c == c0 + slope * (lat - l0) for lat, c in sweep)
+    reads_writes = (rows.get(("gemm", "sweep0")) or [["", "", ""]])[0][2]
+    out += ["## gemm: extra memory latency on ideal memory", "",
+            "| Extra latency L (kernel cycles) | Kernel cycles |", "|---|---|"]
+    out += ["| %d | %s |" % (lat, n(c)) for lat, c in sweep]
+    out += ["", "Kernel cycles = %s + %s x L%s. Requests of the run (reads writes): %s." %
+            (n(c0), n(int(slope)) if slope == int(slope) else "%.1f" % slope,
+             " exactly, for every L" if exact else " (not exact: see the table)", reads_writes or "—"), ""]
+    out += ["Extra latency per latency-bound request, (first-run cycles - %s) / %s:" % (n(c0), n(int(slope))), "",
+            "| Setup | First run | Extra latency (cycles) |", "|---|---|---|"]
+    for label, setup in (("no core, L1, 50 ns", "l1"), ("no core, L1, 50 ns, read size 1", "l1_readsize1"),
+                         ("no core, no cache, 50 ns", "nocache"), ("Rev core", "rev"), ("Vanadis core", "vanadis")):
+        c = first("gemm", setup)
+        out.append("| %s | %s | %s |" % (label, n(c), "%.1f" % ((c - c0) / slope) if c else "—"))
+    out.append("")
+
+gemm_setups = []
+for label, setup in (("ideal memory", "ideal"), ("no core, L1, 50 ns (read size 0)", "l1"),
+                     ("no core, L1, 50 ns, read size 1", "l1_readsize1"),
+                     ("no core, L1, 50 ns, kernel and L1 at 200 MHz", "l1_200MHz"),
+                     ("no core, no cache, 50 ns", "nocache"),
+                     ("Rev core (read size 1)", "rev"), ("Rev core, read size 0", "rev_readsize0"),
+                     ("Vanadis core (read size 1)", "vanadis"), ("Vanadis core, read size 0", "vanadis_readsize0")):
+    if ("gemm", setup) in rows:
+        gemm_setups.append("| %s | %s |" % (label, runs("gemm", setup)))
+if gemm_setups:
+    out += ["## gemm in every setup", "", "| Setup | Kernel cycles per run |", "|---|---|"] + gemm_setups + [""]
+
+out += ["## All kernels", "",
+        "| Kernel | bambu | ideal | no core, L1, per run | Rev core, per run | Vanadis core, per run |",
+        "|---|---|---|---|---|---|"]
+for k in kernels:
+    out.append("| %s | %s | %s | %s | %s | %s |" % (k, n(first(k, "bambu")), n(first(k, "ideal")),
+                                                     runs(k, "l1"), runs(k, "rev"), runs(k, "vanadis")))
+out.append("")
+ratios = {}
+for setup in ("l1", "rev", "vanadis"):
+    rs = [(first(k, setup) / first(k, "ideal"), k) for k in kernels if first(k, setup) and first(k, "ideal")]
+    if rs:
+        lo, hi = min(rs), max(rs)
+        ratios[setup] = "%.2f (%s) to %.2f (%s)" % (lo[0], lo[1], hi[0], hi[1])
+out += ["First run against ideal memory: " + "; ".join("%s %s" % (s, r) for s, r in ratios.items()), ""]
+
+ov = rows.get(("gemm", "overlap"))
+if ov:
+    out += ["## The core works while the kernel runs (gemm, Rev core, core cycles)", "", "```text"]
+    out += [r[1] for r in ov] + ["```", ""]
+
+bad = [(k, s, r[0]) for (k, s), rs in rows.items() for r in rs if r[0] != "PASSED"]
+out += ["## Status", "", "All rows passed." if not bad else
+        "Did not pass: " + ", ".join("%s %s (%s)" % b for b in sorted(bad))]
+print("\n".join(out))

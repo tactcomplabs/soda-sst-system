@@ -79,7 +79,8 @@ In the program (C, for a Rev core: riscv64-unknown-elf-gcc -march=rv64gc -static
 
     #include "${KERNEL}_kernel.h"
     ... ${KERNEL}_run(...) or ${KERNEL}_start(...) then bk_wait() ...
-    compile with:  -I$PKG   -I$HERE/sw/rev   (bambu_kernel.h is in both)
+    compile with:  -I$PKG   -I$HERE/sw/rev   -I$REV_SRC/common/syscalls
+                   (bambu_kernel.h is in the first two; syscalls.h, for rev_write, in Rev's source)
 
 In the SST configuration (Python), after the RevCPU and its memory port are made (the RevCPU needs
 "enableCoProc": 1, "enableMemH": 1 and "machine": "[0:RV64GC_Xcoproc]", a Rev with branch coproc-ext):

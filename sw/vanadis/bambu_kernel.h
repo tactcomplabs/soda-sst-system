@@ -16,7 +16,7 @@
  *    beforehand; a result buffer left untouched worked in every run so far (gemm_chain).
  *  - BK_UNIT (0..3, default 0): which RoCC unit, custom-0 to custom-3, the kernel is attached to
  *    (configs/system.py --device is unit 0, --kernel the next ones); its memory is __kheap<unit>_start.
- *  - The kernel's memory is where the program was linked with it (make -C sw KHEAP=...) and the SST
+ *  - The kernel's memory is where the program was linked with it (-Wl,--defsym=KHEAP=...) and the SST
  *    configuration relocates the kernel to (configs/system.py --heap-target): docs/Addressing.md.
  */
 #ifndef BAMBU_KERNEL_H
