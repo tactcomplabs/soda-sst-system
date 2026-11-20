@@ -12,8 +12,9 @@ configure yourself. Which parts apply to which core:
 | [In your SST configuration](#in-your-sst-configuration-rev) | yes | no: see [OwnSystem](OwnSystem.md#on-a-vanadis-core) |
 | [On a Vanadis core](#on-a-vanadis-core) | no | yes |
 
-Everything here is exercised by `scripts/example_user.sh` on the programs in
-[`examples/rev_user/`](../examples/rev_user/README.md), which build for either core: on Rev in a system of
+The programs and calls here are exercised by `scripts/example_user.sh` on the programs in
+[`examples/rev_user/`](../examples/rev_user/README.md) (the statistics and the error messages are not: see
+[Maintaining](Maintaining.md#checking-a-change)), which build for either core: on Rev in a system of
 your own (`examples/rev_user/system.py`, unlike the flow's `configs/rev_system.py`), on Vanadis in
 `configs/system.py`. Each compares its result with the same computation on the core, and fails if it
 differs.
@@ -26,7 +27,7 @@ differs.
 | a header to call it from C | `scripts/package_kernel.sh <kernel>`: `build/<kernel>/package/<kernel>_kernel.h` and `bambu_kernel.h` |
 | the kernel's constants, if it has any (trmm, symm) | the same step: `<kernel>_globals.mem` |
 | the SST elements (`sodarev`) | built by CMake (`cmake -S . -B build/elements -DVERILATOR_SST_SRC=...`; the scripts do it) |
-| a Rev with the `coproc-ext` branch | `tactcomplabs/rev`, branch `coproc-ext` (contains `coproc-init`): the Xcoproc extension, and Rev forwarding init, setup, finish and complete to its coprocessor |
+| a Rev with the `coproc-ext` branch | `tactcomplabs/rev`, branch `coproc-ext`: the Xcoproc extension, and Rev forwarding init, setup, finish and complete to its coprocessor |
 
 `package/USE.txt` has the paths filled in for the kernel.
 
@@ -120,7 +121,7 @@ yours to choose: none of them is specific to the kernel.
 ## How it behaves
 
 * Reads and writes of the kernel go through its port into your memory system with its real latencies;
-  with an ideal memory the kernel takes exactly what bambu's own testbench says ([Results](Results.md#the-engine-against-bambus-testbench)).
+  with an ideal memory the kernel takes bambu's own testbench count less the 2 cycles of the reset/start handshake ([Results](Results.md#the-engine-against-bambus-testbench)).
 * The kernel sees the data the program has just written: on Rev, `START` first waits, inside the
   coprocessor, for every store the core has queued; on Vanadis, `bk_start` puts a `fence` before it.
 * The core does not stall while the kernel runs. `bk_wait` polls; there is no interrupt.
@@ -162,7 +163,7 @@ bambu_stats.enable_component(memctrl)                              # all of the 
 ```
 
 [`examples/rev_user/system.py`](../examples/rev_user/system.py) does this for its L1 and memory with
-`--stats-file`, which gives rows such as:
+`--stats-file`, which gives rows such as these (one run of `gemm_chain.c`, by hand):
 
 ```text
 ComponentName,StatisticName,...,Sum.u64,...,Count.u64
@@ -235,10 +236,10 @@ To add a kernel of your own, copy that one:
    dataset table of its own). `python -m sb_cli list` (README, [Needs](../README.md#needs)) then shows it; nothing else is registered.
 2. `scripts/polybench_host.sh <name>`: it passes `--dataset MINI --dtype float32 --device nangate45 --clock_period 5
    --flow baseline` to `sb_cli init`, so the kernel needs a `MINI` entry and float32 (float64 is the other type the test
-   data supports; others are not tried). These are fixed in the script: for another dataset size, data type, target
-   library or clock period, edit that `sb_cli init` line, and use a work directory of its own (the script's second
-   argument), since `build/<name>/` is reused. The clock period sets the kernel's schedule
-   ([configs, "The kernel's clock"](../configs/README.md#what-each-configuration-simulates)).
+   data supports; others are not tried). For another dataset size or data type, edit that `sb_cli init` line; the
+   clock period, target library and bambu's other settings are set with environment variables
+   ([Overview, "The bambu side"](Overview.md#the-bambu-side)). Use a work directory of its own (the script's second
+   argument) for a variant, since `build/<name>/` is reused.
 3. `scripts/package_kernel.sh <name>` and [HOWTO-Rev](HOWTO-Rev.md) or [HOWTO-Vanadis](HOWTO-Vanadis.md) as for any kernel.
 
 Which kinds of kernel have not been tried yet is in [Overview, "Limits and open work"](Overview.md#limits-and-open-work),

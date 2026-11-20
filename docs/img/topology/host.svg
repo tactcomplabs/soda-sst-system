@@ -9,7 +9,7 @@
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 109.12)">
 <title>sst_simulation</title>
 <polygon fill="white" stroke="none" points="-4,4 -4,-109.12 621.25,-109.12 621.25,4 -4,4"/>
-<text text-anchor="middle" x="308.62" y="-89.72" font-family="Helvetica,sans-Serif" font-size="12.00">configs/kernel.py: a kernel as a stand&#45;alone host (BambuKernelHost)</text>
+<text text-anchor="middle" x="308.62" y="-89.72" font-family="Helvetica,sans-Serif" font-size="12.00">configs/kernel.py: a kernel without a core (BambuKernelHost)</text>
 <!-- 0 -->
 <g id="node1" class="node">
 <title>0</title>

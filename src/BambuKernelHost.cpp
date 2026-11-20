@@ -29,6 +29,10 @@ BambuKernelHost::BambuKernelHost(SST::ComponentId_t id, const SST::Params &param
                                         new StdMem::Handler<BambuKernelHost, &BambuKernelHost::handleMem>(this));
   if (!memory)
     out.fatal(CALL_INFO, -1, "no subcomponent in the memory slot\n");
+  // the kernel's constants come with bambu's image (imageFile), so globalsFile is for the core paths
+  if (!params.find<std::string>("globalsFile", "").empty())
+    out.fatal(CALL_INFO, -1, "globalsFile is for a core's coprocessor: without a core the constants are in bambu's image "
+                             "(imageFile)\n");
   dev = std::make_unique<BambuKernelDevice>(out, params, 0x40000000, model, memory,
                                             [this](const char *n) { return registerStatistic<uint64_t>(n); });
   engine = dev->engine();

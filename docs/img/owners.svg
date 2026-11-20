@@ -16,7 +16,7 @@
 <text x="32" y="118" fill="#3C3489">starts the kernel from bambu's</text>
 <text x="32" y="134" fill="#3C3489">image, runs it N times, checks</text>
 <text x="32" y="150" fill="#3C3489">tb_expected, ends the simulation;</text>
-<text x="32" y="166" fill="#3C3489">ignores requests below 0x40000000</text>
+<text x="32" y="166" fill="#3C3489">ignores requests below its base</text>
 
 <rect x="265" y="58" width="230" height="120" rx="4" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
 <text x="380" y="78" text-anchor="middle" font-size="14" font-weight="500" fill="#3C3489">BambuKernelRoCC</text>

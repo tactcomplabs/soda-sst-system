@@ -64,6 +64,9 @@ done
   echo "kernels rebuilt from PyTorch for this run: $( [ "${FRESH:-0}" = 1 ] && echo yes || echo no)"
   echo "soda-benchmarks: $(git -C "$SODA_ROOT/soda-benchmarks" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   echo "verilator-sst: $(git -C "$SODA_ROOT/verilator-sst" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  echo "bambu: $( (bambu --version 2>&1 || true) | sed -n 's/^Version: //p' | head -1)"
+  tm="${TORCH_MLIR_DIR:-$SODA_ROOT/torch-mlir}"
+  echo "torch-mlir: $(git -C "$tm/torch-mlir" rev-parse --short HEAD 2>/dev/null || git -C "$tm" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   echo "rev: $(git -C "$REV_SRC" rev-parse --short HEAD 2>/dev/null || echo unknown) ($(git -C "$REV_SRC" rev-parse --abbrev-ref HEAD 2>/dev/null))"
 } > "$OUT/meta.txt"
 

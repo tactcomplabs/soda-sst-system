@@ -16,7 +16,7 @@ make -C sw KHEAP=0x50000000   # the kernel's memory elsewhere: link it there (an
 
 | File | Is |
 |---|---|
-| `gemm.c`, `gemm2.c` | the first programs: one gemm kernel, and two instances |
+| `gemm.c`, `gemm2.c` | hand-written gemm programs: one kernel, and two instances (`gemm_mini.sh`, `tests/relocate_test.sh`) |
 | `driver.c` | the generic driver of any kernel: runs it on the data of bambu's testbench and checks the result; `scripts/polybench_vanadis.sh` builds it |
 | `drivern.c` | the same for two to four different kernels (`scripts/polybench_vanadis_multi.sh`) |
 | `link.ld`, `crt0.S`, `rt.h` | the linker script (it reserves the kernel's memory at `KHEAP`, and `KHEAP1` to `KHEAP3` for further kernels), startup code, and a tiny runtime (output, cycles) |
@@ -32,7 +32,7 @@ Newlib RISC-V programs, built with Rev's toolchain (`RVCC`): `make -C sw/rev`.
 
 | File | Is |
 |---|---|
-| `gemm.c` | the first Rev program: gemm on the coprocessor |
+| `gemm.c` | a hand-written gemm program (`gemm_mini.sh`, `tests/relocate_test.sh`) |
 | `driver.c` | the generic driver (`scripts/polybench_rev.sh`) |
 | `bambu_kernel.h` | the C API for a kernel on Rev's `Xcoproc` instructions |
 | `overlap.c` | the core works while the kernel runs (`scripts/overlap.sh`) |

@@ -32,7 +32,7 @@ NAMES="baseline host host_pair vanadis vanadis_4kernels rev rev_plain"
 title() {
   case "$1" in
     baseline)         echo "configs/baseline.py: a memory system and no accelerator" ;;
-    host)             echo "configs/kernel.py: a kernel as a stand-alone host (BambuKernelHost)" ;;
+    host)             echo "configs/kernel.py: a kernel without a core (BambuKernelHost)" ;;
     host_pair)        echo "configs/kernel_pair.py: two kernels on one memory" ;;
     vanadis)          echo "configs/system.py: a Vanadis core with a kernel as a RoCC accelerator" ;;
     vanadis_4kernels) echo "configs/system.py: four kernels on RoCC units custom-0 to custom-3" ;;

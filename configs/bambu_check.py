@@ -28,8 +28,8 @@
 # valid_range(ctrl_start, ctrl_end, backend_size) is the same system's served range for the kernel's
 # own check at run time (the argument pointers, which this static check cannot see).
 #
-# Errors stop the run (SystemExit); a warning is printed and the run goes on. A model built before
-# kernel_memory.json existed gets a notice and no check. What it cannot see: the argument pointers
+# Errors stop the run (SystemExit); a warning is printed and the run goes on. A model without
+# kernel_memory.json (rebuild it with scripts/build_kernel.sh) gets a notice and no check. What it cannot see: the argument pointers
 # (the program chooses them) and the program's own layout. docs/Addressing.md, "Where the heap can go".
 #
 
@@ -153,30 +153,24 @@ def check_instances(model_dir, targets, ctrl_start, ctrl_end, backend_size, rev_
     h = heap(model_dir)
     if h is None:
         return
-    window = h
-    if host:
-        try:
-            with open(os.path.join(model_dir, "kernel_memory.json")) as f:
-                window = (h[0], json.load(f).get("image_end", h[1]))
-        except OSError:
-            pass
+    win = window(model_dir, host)   # the same window relocation_params gives the run
     errors, warnings, spans = [], [], []
     for i, t in enumerate(targets):
         label = "instance %d: " % i if len(targets) > 1 else ""
-        e, w = problems(moved(window, t), ctrl_start, ctrl_end, backend_size, rev_mem_size, rev_exe, rev_max_heap)
+        e, w = problems(moved(win, t), ctrl_start, ctrl_end, backend_size, rev_mem_size, rev_exe, rev_max_heap)
         if t is not None and (t - h[0]) % 64:
             e.append("the relocation offset 0x%X is not a multiple of the cache line size (64)"
                      % ((t - h[0]) % (1 << 64)))
         errors += [label + x for x in e]
         warnings += [label + x for x in w]
-        spans.append(moved(window, t))
+        spans.append(moved(win, t))
     for i in range(len(spans)):
         for j in range(i + 1, len(spans)):
             if spans[i][0] < spans[j][1] and spans[j][0] < spans[i][1]:
                 errors.append("instances %d and %d overlap: 0x%X-0x%X and 0x%X-0x%X (the kernel's memory is "
                               "0x%X bytes); move them at least that far apart"
                               % (i, j, spans[i][0], spans[i][1] - 1, spans[j][0], spans[j][1] - 1,
-                                 window[1] - window[0]))
+                                 win[1] - win[0]))
     for w in warnings:
         print("bambu_check: warning: " + w, file=sys.stderr)
     if errors:

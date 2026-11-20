@@ -20,7 +20,9 @@ run() {   # run <label> <extra cflags>
   echo "== $1"
   (cd "$WORK/overlap_run" &&
     sst "$HERE/configs/rev_system.py" -- --exe overlap.exe --device gemm --model-dir "$WORK/model" \
-      --machine RV64GC_Zicntr_Xcoproc | grep -E "^alu|^mem|the work|wrong|PASSED|FAILED")
+      --machine RV64GC_Zicntr_Xcoproc 2>&1 | grep -E "^alu|^mem|the work|wrong|PASSED|FAILED|FATAL") | judged "$1" || true
 }
+. "$HERE/scripts/judge.sh"
 run "work shorter than the kernel" ""
 run "work longer than the kernel" "-DALU_ITERS=120000 -DMEM_PASSES=40"
+judged_exit

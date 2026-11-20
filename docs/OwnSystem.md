@@ -38,7 +38,7 @@ sets the kernel's parameters.
 import sys; sys.path.insert(0, "<soda-sst-system>/configs")   # where the helpers are
 import bambu_rev, bambu_check
 bambu_check.check(model_dir, ctrl_start=0, ctrl_end=MEM_END, backend_size=BACKEND_SIZE,
-                  rev_mem_size=MEM_SIZE, rev_exe=exe)                       # 2, and 3 for the program's image
+                  rev_mem_size=MEM_SIZE, rev_exe=exe)                       # 2, and the program's own image (rev_exe)
 cpu = sst.Component("cpu", "revcpu.RevCPU")           # "machine" with _Xcoproc, "enableMemH": 1
 ...                                                   # the core's memory interface, core_if, as usual
 kernel_if = bambu_rev.add_kernel(cpu, "gemm", model_dir,

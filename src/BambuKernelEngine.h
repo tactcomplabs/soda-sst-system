@@ -50,7 +50,7 @@ public:
   using StdMem = SST::Interfaces::StandardMem;
 
   struct Config {
-    unsigned queueSize = BAMBU_KERNEL_DEFAULT_QUEUE_SIZE;   ///< requests a channel may have in flight (bambu's QUEUE_SIZE)
+    unsigned queueSize = BAMBU_KERNEL_DEFAULT_QUEUE_SIZE;   ///< back pressure once a channel has queueSize - 1 requests waiting (models bambu's testbench QUEUE_SIZE)
     unsigned resetCycles = BAMBU_KERNEL_DEFAULT_RESET_CYCLES; ///< cycles reset is held
     bool readSizeFromPort = false; ///< read the size the kernel gives instead of the channel width
     uint64_t baseAddr = 0x40000000; ///< requests below this are ignored, as in the testbench
@@ -100,10 +100,6 @@ public:
   /// The address of the kernel's `a` in the system (see Config::relocFrom).
   uint64_t translate(uint64_t a) const {
     return cfg.relocSize && a - cfg.relocFrom < cfg.relocSize ? a - cfg.relocFrom + cfg.relocTo : a;
-  }
-  /// Set the relocation after construction (before setup); the host sizes its window from its image.
-  void setRelocation(uint64_t from, uint64_t size, uint64_t to) {
-    cfg.relocFrom = from; cfg.relocSize = size; cfg.relocTo = to;
   }
   unsigned numArgs() const { return nParams; }
 

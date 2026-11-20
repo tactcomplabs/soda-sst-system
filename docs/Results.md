@@ -175,8 +175,8 @@ Kernel cycles of three runs back to back.
   the L1; its later runs on the no-core path (20,534) are much faster than Rev's.
 * **On a Vanadis core the first run** is much slower for some kernels (atax 128,005 against 83,341): page mapping
   and a cold TLB, which a Rev core, with no MMU, does not have.
-* **Cycle counts do not depend on the data:** with soda-opt's default all-ones testbench data they were the same
-  (checked once, when the flow moved to real data; not part of `results.sh`), since these kernels' control flow does
+* **Cycle counts do not depend on the data:** with soda-opt's default all-ones testbench data they are the same
+  (checked by hand, not by `results.sh`), since these kernels' control flow does
   not depend on the values.
 
 ## The core works while the kernel runs

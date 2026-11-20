@@ -19,7 +19,7 @@ Why you would choose one core over another is in [Overview](../docs/Overview.md#
 | I want to… | Use | Core | Kernel is |
 |---|---|---|---|
 | check the SST install and have a reference for memory latency | [`baseline.py`](#baselinepy) | none (a traffic generator) | none |
-| check a kernel's RTL on a memory system, no core | [`kernel.py`](#kernelpy) | none | a stand-alone component |
+| check a kernel's RTL on a memory system, no core | [`kernel.py`](#kernelpy) | none | `BambuKernelHost`, a component of its own |
 | run two kernels at once on one memory | [`kernel_pair.py`](#kernel_pairpy) | none | two stand-alone components |
 | run a program on a RISC-V core that calls the kernel | [`system.py`](#systempy) | Vanadis | a RoCC accelerator (1 to 4) |
 | the same on Rev | [`rev_system.py`](#rev_systempy) | Rev | the core's coprocessor (1) |
@@ -29,8 +29,8 @@ For your own system, do not edit these: see [OwnSystem](../docs/OwnSystem.md) (R
 
 ## What each configuration simulates
 
-The three kernel configurations were built at different times for different questions, so their memory
-systems differ, not only their cores. Read the cycle counts of [Results](../docs/Results.md) with this table:
+The three kernel configurations answer different questions, so their memory systems differ, not only their
+cores. Read the cycle counts of [Results](../docs/Results.md) with this table:
 a difference between two columns is the whole system's difference, not the core's alone.
 
 | | `kernel.py` (no core) | `system.py` (Vanadis) | `rev_system.py` (Rev) |
@@ -53,13 +53,12 @@ parameters not in the table are in each file. To compare cores on equal terms, g
 system in a configuration of your own ([OwnSystem](../docs/OwnSystem.md)).
 
 **The kernel's clock.** The flow synthesises each kernel with a 5 ns clock period (200 MHz) for the
-nangate45 library (`--clock_period 5 --device nangate45` in `scripts/polybench_host.sh`), and bambu's
+nangate45 library (to change it: [Overview, "The bambu side"](../docs/Overview.md#the-bambu-side)), and bambu's
 schedule, so its cycle count, is for that period. The configurations simulate the kernel at 1 GHz by
 default. The kernel's cycle count does not depend on its clock, but how many of its cycles a memory latency
 in nanoseconds costs does: at 200 MHz a 50 ns access is 10 kernel cycles, at 1 GHz it is 50. To model the
 synthesised design's timing, run with `--kernel-clock 200MHz` (on the core paths, where the caches keep the
-core's clock). The 1 GHz default, chosen when the system was first built and kept so the numbers stay comparable,
-makes memory look relatively more expensive than the synthesised design would see. Without a core `--clock` also
+core's clock). The 1 GHz default, kept so the published numbers stay comparable, makes memory look relatively more expensive than the synthesised design would see. Without a core `--clock` also
 sets the L1's clock, so a change there changes the cache's speed as well as the kernel's
 ([Results](../docs/Results.md) has gemm both ways).
 
@@ -122,7 +121,8 @@ sst configs/system.py -- --exe <prog> --device gemm --model-dir <m> \
 The program must be linked with each kernel's memory: `-Wl,--defsym=KHEAP=<address>` (and `KHEAP1` to `KHEAP3`
 for further kernels) with `sw/link.ld`, as in [HOWTO-Vanadis](../docs/HOWTO-Vanadis.md#3-call-the-kernel-from-your-own-program);
 `bambu_check` stops the run if it is not, and prints the flags. Other options:
-`--heap-target`, `--read-size`, `--queue-size`, `--cpu-clock`, `--kernel-clock`, `--stats-file`.
+`--kernel DEVICE:MODEL_DIR[:TARGET]` (a further kernel, on the next RoCC unit), `--heap-target`, `--read-size`,
+`--queue-size`, `--cpu-clock`, `--kernel-clock`, `--max-cycles`, `--stats-file`, `--stop-at`, `--verbose`.
 
 ## rev_system.py
 
@@ -168,6 +168,6 @@ cycles.
 | `bambu_model.py` | `add_model(owner, device, model_dir, clock)` makes the kernel's model in an owner's `model` slot with the owner and model at one clock (they must match), and puts its library on `SST_LIB_PATH`; every configuration uses it |
 | `bambu_rev.py` | `add_kernel(cpu, device, model_dir=...)` makes the kernel a coprocessor of a Rev core you built and returns its memory interface to connect to your memory ([Integrating](../docs/Integrating.md)) |
 | `bambu_check.py` | `check(model_dir, ...)`: before the run, checks the kernel's memory lies where the system serves memory, and that the program maps it |
-| `bambu_stats.py` | `output("stats.csv")` / `enable(component)`: the kernel's per-run statistics (cycles, reads, writes, stalls) to CSV |
+| `bambu_stats.py` | `output("stats.csv")` / `enable(component)`: the kernel's per-run statistics to CSV ([Integrating](../docs/Integrating.md#statistics) lists them), and `enable_component` for any other component's |
 
 Regenerate the pictures after changing a configuration: `scripts/gen_topology.sh`.

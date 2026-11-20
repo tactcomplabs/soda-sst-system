@@ -49,7 +49,7 @@ public:
   SST_ELI_DOCUMENT_PARAMS(
     {"verbose",     "Verbosity",                                                      "0"},
     {"clockFreq",   "Kernel clock; must equal the model's clockFreq",                  BAMBU_KERNEL_DEFAULT_CLOCK},
-    {"queueSize",   "Requests a channel may have in flight (bambu's QUEUE_SIZE)",      BAMBU_KERNEL_STR(BAMBU_KERNEL_DEFAULT_QUEUE_SIZE)},
+    {"queueSize",   "Requests a channel may have waiting; back pressure once queueSize - 1 are (models bambu's testbench QUEUE_SIZE)",      BAMBU_KERNEL_STR(BAMBU_KERNEL_DEFAULT_QUEUE_SIZE)},
     {"resetCycles", "Cycles reset is held",                                            BAMBU_KERNEL_STR(BAMBU_KERNEL_DEFAULT_RESET_CYCLES)},
     {"readSize",    "Read size: 0 the channel width, 1 the size the kernel gives",     "0"},
     {"baseAddr",    "Requests below this address are ignored",                         "0"},

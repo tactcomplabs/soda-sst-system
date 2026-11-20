@@ -75,7 +75,8 @@ $SODA_ROOT/
   torch-mlir/        with its venv/ and build/ (TORCH_MLIR_DIR to put it elsewhere)
 ```
 
-`source scripts/env.sh` sets up the rest; every script does it itself. Override any of these by exporting it
+`source scripts/env.sh` sets `SODA_ROOT`, `SST_HOME` (and `sst` on `PATH`), `REV_SRC` and `RVCC`; every script sources
+it itself. `SST_ELEMENTS_SRC` defaults in the build and `TORCH_MLIR_DIR` in the flow scripts. Override any of these by exporting it
 first:
 
 | Variable | Default | What it is |
@@ -147,7 +148,7 @@ gemm on the kernel, kernel cycles per run: 351404 347470 346083
 PASSED
 ```
 
-The core programs here are the first, hand-written gemm programs (`sw/gemm.c`, `sw/rev/gemm.c`), so their cycles
+The core programs here are hand-written gemm programs (`sw/gemm.c`, `sw/rev/gemm.c`), so their cycles
 differ slightly from those in [docs/Results.md](docs/Results.md), which uses the generic driver on every kernel.
 `scripts/results.sh` regenerates every number there.
 

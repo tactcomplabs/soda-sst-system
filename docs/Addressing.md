@@ -39,8 +39,9 @@ are the objects of bambu's built-in `malloc`, which the IR calls for gemm's inte
 * **The system must provide that memory with those initial values.** For gemm they are all zero, so
   zeroed memory is enough.
 * **Constant tables are nonzero there.** trmm and symm keep two 20x20 float tables at 0x40060c00 and
-  0x40061400. bambu's image (`tb_init.mem`) carries them. On the no-core path and on Rev the owner loads
-  them in the init phase (`globalsFile`). On Vanadis the program writes them
+  0x40061400. bambu's image (`tb_init.mem`) carries them. On the no-core path they come with that image, which the
+  host loads in the init phase; on Rev the coprocessor loads them in the init phase (`globalsFile`, a file
+  `gen_driver.py` cuts from the image). On Vanadis the program writes them
   ([Relocating on Vanadis](#relocating-on-vanadis)).
 * **The kernel stores absolute addresses in this memory** (`freep` holds 0x40000400). So the region
   cannot be moved by the program. It moves either at synthesis (below) or by translating the kernel's
@@ -122,7 +123,7 @@ Checked with gemm on `configs/rev_system.py` (controller range 0 to 0x7FFFFFFF, 
 | 0x80000000, 0x100000000, 0x1FFF00000 | the same system, the default model relocated there | passes |
 | 0x40000000 | backend 1 GiB | fatal |
 | 0x50000000 | backend 1 GiB or 1280 MiB | fatal |
-| 0x40000000 | backend 256 MiB | fatal (the stack, at 0x3FFFFB00, is above it) |
+| 0x40000000 | backend 256 MiB | fatal (Rev's stack, ending at 0x3FFFFC00, is above it) |
 
 ### The checks
 
@@ -325,10 +326,11 @@ file virtMemMap.cc`; `bambu_check` reports it first (`system.py` runs it). A pro
 at 0x80000000 or above does not link: `relocation truncated to fit: R_RISCV_HI20` (with `-mcmodel=medany`,
 `R_RISCV_PCREL_HI20`), since the program, at 0x10000, cannot address a symbol that far up.
 
-Checked (`tests/relocate_test.sh`): gemm linked at 0x50000000 with the kernel relocated there gives the
-cycles of the unrelocated run, and so does 0x68000000 (with the program headers moved to 0x78061000). At
-0x70000000 the check stops the run, and so it does when the kernel is relocated but the program not linked
-there. trmm, symm, bicg and syrk relocated to 0x50000000 also give exactly their unrelocated cycles.
+Checked by `tests/relocate_test.sh`: gemm linked at 0x50000000 with the kernel relocated there gives the cycles
+of the unrelocated run, and the static check stops a run whose kernel is relocated but whose program is not linked
+there. Checked by hand: gemm at 0x68000000 (with the program headers moved to 0x78061000) gives the same cycles, the
+check stops one at 0x70000000, and trmm, symm, bicg and syrk relocated to 0x50000000 give exactly their unrelocated
+cycles.
 
 ### Several kernels on one Vanadis core
 
@@ -342,7 +344,8 @@ reserves `KHEAP1` to `KHEAP3` (with `KHEAPn_SIZE`) for the second to fourth kern
 `scripts/polybench_vanadis_multi.sh <A> <B> [<C> [<D>]]` (`sw/drivern.c`) runs two to four kernels at once:
 A on custom-0 where it was built, the others on custom-1 to custom-3 moved to 0x50000000, 0x51000000 and
 0x52000000 (`T1` to `T3`), each with its own data from bambu's testbench (`gen_driver.py` with a name
-prefix), arena and constants. All pass, every result right (checked):
+prefix), arena and constants. All pass, every result right (checked by hand; two gemm instances, atax + gesummv
+and atax + gesummv + bicg are also in `tests/relocate_test.sh`):
 
 | Kernels | Notes |
 |---|---|

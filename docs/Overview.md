@@ -31,6 +31,7 @@ For readers from the hardware side who have not used SST. The terms in the order
 | Vanadis | a RISC-V core in sst-elements: out of order, with an emulated Linux (virtual memory, pages mapped on first touch, a program's output to `stdout-<pid>` files). It takes accelerators through *RoCC*, the custom-0 to custom-3 opcodes |
 | Rev | a RISC-V core for SST from Tactical Computing Labs: simpler timing (a cost per instruction), no MMU. It takes a coprocessor; this repository uses its `coproc-ext` branch (the `Xcoproc` extension and `RevMemCoProc`) |
 | owner | this repository's term: the component that holds the kernel and starts it (`BambuKernelHost`, `BambuKernelRoCC`, `BambuKernelRevCoProc`) |
+| "device" | several things: the kernel's name in the configurations (`--device gemm`, the model's library name); bambu's target library (`BAMBU_DEVICE`, nangate45); the `BambuKernelDevice` helper class; and, in [Extension](Extension.md), the coprocessor a custom opcode selects. The text says which |
 | Verilator "Direct" model | verilator-sst's subcomponent around the Verilated kernel that its owner drives through function calls (read and write a port), not through SST links; built by `scripts/build_kernel.sh` as `verilatorsst<kernel>Direct` |
 | Miranda, merlin | a memory-traffic generator (`configs/baseline.py`), and SST's network library (the router in the Vanadis system) |
 | `sst-info <library>.<Component>` | lists a component's parameters, ports and statistics |
@@ -64,8 +65,8 @@ meaning the component that starts the kernel and passes its arguments:
 The engine is shared, so a difference in cycles between the setups comes from the system around the kernel,
 not from the kernel model. That system differs in more than the core: memory, links, clocks and read width
 all differ between the configurations ([configs](../configs/README.md#what-each-configuration-simulates)), so a
-cross-path comparison compares whole systems. With ideal memory the engine matches bambu's own cycle count to
-within 2 cycles on all 13 PolyBench kernels ([Results](Results.md#the-engine-against-bambus-testbench)).
+cross-path comparison compares whole systems. With ideal memory the engine takes bambu's own cycle count less the
+2 cycles of the reset/start handshake, on all 13 PolyBench kernels ([Results](Results.md#the-engine-against-bambus-testbench)).
 
 ## Choose a path
 
@@ -109,7 +110,9 @@ On both, `*_start` returns at once, so the core can do other work while the kern
 Most of the addressing machinery exists because of this one fact. **A bambu kernel keeps its own data
 at a fixed address chosen at synthesis**: bambu's `malloc` pool and any constant tables, at 0x40000000
 and up, about 386 KiB for gemm. The program does not own that memory and cannot see it. The
-system has to provide it anyway. That leads to:
+system has to provide it anyway. (The options call it the "heap": `--heap-target` and `heap_target` move the
+kernel's own memory, its `malloc` heap and constant tables; without a core they move all of bambu's image, the
+argument data included.) That leads to:
 
 | Mechanism | Why it exists | When you meet it |
 |---|---|---|
@@ -179,8 +182,8 @@ library for both, and the kernel that gets the other build's model never finishe
   kernel. Use it to check that a kernel works on a core. The `polybench_*` scripts use it.
 - **Your own program** with the header from `package_kernel.sh`. Use it when the kernel is part of a larger
   computation. `examples/rev_user/` has worked examples for both cores.
-- `sw/gemm.c` and `sw/rev/gemm.c` are the first hand-written gemm programs. `gemm_mini.sh` and the
-  relocation test still use them, but they are not a template. Start from `examples/rev_user/` instead.
+- `sw/gemm.c` and `sw/rev/gemm.c` are hand-written gemm programs that `gemm_mini.sh` and the relocation test
+  use; they are not a template. Start from `examples/rev_user/` instead.
 
 ## Limits and open work
 

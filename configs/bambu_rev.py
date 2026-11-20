@@ -50,7 +50,8 @@ def add_kernel(cpu, device, model_dir, kernel_clock=bambu_model.KERNEL_CLOCK, gl
     globals_file  the kernel's constants (trmm and symm have some) in bambu's testbench image format;
                   scripts/package_kernel.sh writes it when the kernel needs one
     max_cycles    stop the simulation if a run takes longer
-    queue_size    requests a memory channel may have in flight (bambu's QUEUE_SIZE for the kernel)
+    queue_size    requests a memory channel may have waiting: back pressure once queue_size - 1 are (models bambu's
+                  testbench QUEUE_SIZE; no effect on these kernels, which wait for each answer: docs/DESIGN.md)
     read_size     1 (default): reads are the size the kernel asks for, which keeps a read of the last
                   element of a buffer from touching the next page; 0: as wide as the channel (8 bytes), as
                   in bambu's testbench

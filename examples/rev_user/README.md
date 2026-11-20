@@ -1,7 +1,7 @@
 # examples/rev_user: a kernel from your own program
 
 Programs that call a kernel through the header `scripts/package_kernel.sh` generates, as a program of your own
-would. Despite the directory's name (it started with Rev), the programs build for both cores from the same
+would. Despite the directory's name, the programs build for both cores from the same
 source: Rev with Rev's newlib compiler, Vanadis with `riscv64-elf-gcc`. `scripts/example_user.sh` builds the
 kernels it needs, then builds and runs every program here. Each program compares its result with the same
 computation on the core, and fails if they differ.

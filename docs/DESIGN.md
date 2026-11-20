@@ -64,7 +64,7 @@ How memory-bound a kernel is here is set by bambu, not by the system: two of its
 whose `QUEUE_SIZE` (4) is a parameter of the generated testbench, not of the kernel: `queueSize`
 (`--queue-size`, `bambu_rev.add_kernel(queue_size=)`) is how many requests a channel may have waiting before the
 engine raises back pressure. Since the kernel never has a second request waiting on a channel, the queue never
-fills: gemm, atax and trmm take the same cycles with `queueSize` 1, 2, 4 or 8, with or without a cache, and their
+fills: gemm, atax and trmm take the same cycles with `queueSize` 1, 2, 4 or 8 (measured by hand with `--queue-size`), with or without a cache, and their
 back-pressure counts (`kernel_stalls`, `kernel_stall_cycles`) are 0. It would matter only for a kernel that pipelines its memory requests.
 
 So the kernel's sensitivity to the memory system is the product of bambu's choices; to study a kernel that hides
@@ -158,8 +158,8 @@ reads it.
 decodes custom-0..3 itself, reads the source registers at execute, passes the command to
 `RevCoProc::Command()` and writes `rd` with the answer, so the core's own hazard checks apply. The
 alternative, the coprocessor taking the raw instruction (`IssueInst`), meant capturing registers
-itself, which read stale values, and stalling the hart by hand. Both versions give the same cycle
-counts; the extension removes the fragile parts. One limit remains: the answer is taken at execute,
+itself, which read stale values, and stalling the hart by hand. The two give the same cycle counts; the
+extension leaves out the fragile parts. One limit remains: the answer is taken at execute,
 so a device that cannot answer at once would need more support from the core.
 
 **Why `RevMemCoProc`:** it gives a coprocessor a memory interface, its clock and the init/setup/finish
@@ -191,7 +191,8 @@ run left. Adding a kernel then needs no new program, and the core paths use the 
 no-core path.
 
 **Kernel constants.** trmm and symm keep constant tables in the kernel's own memory, which the program
-cannot reach. On the no-core path and on Rev the owner loads them in the init phase (`globalsFile`).
+cannot reach. On the no-core path they come with bambu's image, which the host loads in the init phase; on Rev the
+coprocessor loads them in the init phase (`globalsFile`).
 On Vanadis this does not work: init-phase writes go to memory behind the cache at the kernel's
 addresses, which on Vanadis are virtual and map to other physical pages. There the program writes the
 constants itself (the generated `<kernel>_start` does it).
@@ -235,7 +236,8 @@ and the limits are in [Addressing](Addressing.md).
 
 ### Statistics are enabled per component
 
-The engine counts each run's cycles, reads, writes, back-pressure stalls and ignored requests. Every
+The engine counts each run's cycles, reads, writes, back pressure and ignored requests (the six statistics are in
+[Integrating](Integrating.md#statistics)). Every
 owner registers them as SST statistics with one value per run, so a statistic's count is the number of
 runs. **Why per component** (`bambu_stats.enable`): enabling by component type, or for all components,
 produced an empty CSV with SST 16.0. Enabling them per component works, for the system's other components
@@ -243,7 +245,7 @@ too (`bambu_stats.enable_component`: caches, memory), and they all go into the o
 
 ## Things that are easy to get wrong
 
-Found while bringing up gemm; each one broke a run until it was handled.
+Each of these breaks a run if it is not handled.
 
 - **`tb_init.mem` format.** Lines are `w <run> <id> <element> <value>` (argument `P<id>`) and
   `m <run> <id> <addr> <bytes> <hex>` (hex most significant byte first). Reading the element as the
@@ -251,8 +253,8 @@ Found while bringing up gemm; each one broke a run until it was handled.
 - **The first request comes with `start_port`.** Memory must be served from that cycle on.
 - **`M_Rdata_ram` is wider than 64 bits with two channels.** Build the response per channel; a 64-bit
   integer loses channel 1 (NaNs whenever both channels answer in one cycle).
-- **Requests below `baseAddr`.** bambu's testbench ignores requests below 0x40000000, and so does the
-  no-core path. With a core the data is wherever the program put it, so `baseAddr` is 0 there.
+- **Requests below `baseAddr`.** bambu's testbench ignores requests below its base address (0x40000000 unless the
+  kernel was built elsewhere), and so does the no-core path. With a core the data is wherever the program put it, so `baseAddr` is 0 there.
 - **Uninitialised registers.** Verilator must initialise them (`--x-initial unique`); `fast` leaves
   whatever was in the heap.
 - **Cache-line crossings.** A request that crosses a cache line is split at the boundary and joined again.

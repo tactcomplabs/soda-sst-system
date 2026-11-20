@@ -71,8 +71,8 @@ the text above:
   `RevCoProcCmd` (the command, the flags, the source values, the hart, the memory object).
 * An opcode with no device answering (`Command()` returns false, or the core has no coprocessor)
   stops the simulation with an error.
-* Before this, `IssueInst` took the raw instruction (replaced by a NOP), read the registers late
-  and stalled the hart itself, and ignored the flag bits.
+* The alternative, a coprocessor taking the raw instruction through `IssueInst`, is why the extension exists
+  ([DESIGN](DESIGN.md#on-rev-a-coprocessor-driven-by-the-xcoproc-extension)).
 
 ### For the Rev discussion on several coprocessors
 
@@ -108,10 +108,10 @@ So `funct3` is `011` for `bk_set_arg`, `100` for `bk_status` and `bk_cycles`, `0
 * Nothing blocks while the kernel runs; the program polls `bk_status`.
 * The kernel's own memory (heap, constants) is at fixed addresses from 0x40000000 (bambu's base
   address); two kernels in one system each need their own, which relocation gives without rebuilding
-  ([Addressing](Addressing.md#relocating-the-kernels-memory)). On Rev this is moot for now: a core takes
-  one coprocessor.
-* `sw/rev/bambu_kernel.h` emits exactly the encodings above. Programs built before the extension
-  (all four with `funct3` = 0) must be rebuilt: with `xd` clear, `bk_status` would not write `rd`.
+  ([Addressing](Addressing.md#relocating-the-kernels-memory)). On Rev it does not arise: a core takes one
+  coprocessor.
+* `sw/rev/bambu_kernel.h` emits exactly the encodings above. A program must use them: with `funct3` = 0 (`xd` clear),
+  `bk_status` would not write `rd`.
 
 ## 3. On a Vanadis core: the RoCC command set
 
