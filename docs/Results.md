@@ -14,20 +14,24 @@ scripts/results.sh               # the same on the kernels already built (about 
 
 It writes `build/results/`: `tables.md` (the tables below, made by `scripts/results_tables.py`), `results.tsv`
 (every value), `logs/` (every run's output) and `meta.txt`. A run that does not pass, or prints no result,
-fails the script. The runs are deterministic: separate runs give the same cycle counts. This page's numbers
-come from the run below, on the committed tree, with the kernels rebuilt from PyTorch (`FRESH=1`) by the run just
-before it, which gave the same value for every one of the 93 rows:
+fails the script, and so does a kernel whose ideal-memory cycles are not bambu's less 2. The runs are
+deterministic: separate runs give the same cycle counts. This page's numbers come from the run below, written by
+`results.sh` into `meta.txt` exactly as shown. Its kernels were built from PyTorch by an earlier `FRESH=1` run, which
+gave the same value in every row:
 
 ```text
-commit: b3d9927
-date: 2026-11-19 17:47 EST
+commit: e7f2a55
+date: 2026-11-20 15:05 EST
 sst: SST-Core Version (16.0.0)
 verilator: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 host: Darwin arm64
 RUNS: 3
 kernels: atax bicg doitgen gemm gemver gesummv mvt symm syr2k syrk threemm trmm twomm
+kernels rebuilt from PyTorch for this run: no
 soda-benchmarks: 6cafe63
 verilator-sst: e422a36
+bambu: PandA 2026.06 - Revision cada41ee272743938bc753571b8d94f6559be762-spike/devpanda-macos-testbench
+torch-mlir: 4350672
 rev: 2184867 (coproc-ext)
 ```
 
