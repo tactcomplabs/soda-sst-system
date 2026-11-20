@@ -61,9 +61,9 @@ Some responsibilities are implemented more than once. A change to one place must
 | the kernel's constants (trmm, symm) into its memory | the Device (`globalsFile`, in init phase 0; no core and Rev), `sw/driver.c` (generic Vanadis driver), the generated `<kernel>_start` (Vanadis programs) | nothing |
 | the relocation window without a core (all of the image) | `BambuKernelHost.cpp` (the run) and `kernel_memory.py` / `bambu_check` with `host=True` (the static check) | nothing: if they differ, the check passes what the run does not do |
 | the cache line size for relocation | `bambu_check.py` (64, fixed) and the engine (`setLineSize`, the memory interface's real one) | nothing |
-| the kernel's clock | the owner's `clockFreq` and the model's `clockFreq`, set separately by every config | nothing checks they are equal |
+| the kernel's clock | the owner's `clockFreq` and the model's `clockFreq` | `configs/bambu_model.py`'s `add_model`, which every configuration uses, sets both from one value; a configuration that makes the model by hand must do the same (the C++ cannot check it) |
 | defaults: `maxCycles` 200,000,000, `queueSize` 4, the clock 1 GHz | the Engine's Config, the Device, the three components' parameter docs (ELI), `bambu_rev.py`, the four configs | nothing |
-| the model subcomponent, its parameters and `SST_LIB_PATH` | `bambu_rev.py`, `kernel.py`, `kernel_pair.py`, `system.py` | nothing (only Rev has a helper) |
+| the model subcomponent, its parameters and `SST_LIB_PATH` | `configs/bambu_model.py` (`add_model`, `add_library`) | one place: every configuration and `bambu_rev` use it |
 | the Vanadis compile flags | `sw/Makefile`, `polybench_vanadis.sh`, `polybench_vanadis_multi.sh`, `pageend_test.sh`, `example_user.sh` (`-O1`, the others `-O2`), `package_kernel.sh`'s `USE.txt` | nothing |
 | `REV_SRC` / `RVCC` defaults | `scripts/env.sh`, and again in the Rev scripts, `sw/rev/Makefile`, `CMakeLists.txt` | the same literal strings |
 | the 13 kernel names | `results.sh`, `results_tables.py`, README | nothing |
@@ -118,17 +118,16 @@ delivers after every earlier store. This relies on Rev's ordering of `FenceMem`,
 (`src/rev/BambuKernelRevCoProc.cpp`, `ClockTick`). On Vanadis the program does the same with a `fence` before
 START.
 
-**Parameters each owner accepts.** The Device reads every parameter for every owner. Some are wrong for some owners,
-and nothing rejects them yet:
+**Parameters each owner accepts.** The Device reads every parameter for every owner, so the owners reject the ones
+that are wrong for them, in their constructors, with a message saying why:
 
 | Parameter | No core | Vanadis | Rev |
 |---|---|---|---|
 | `idealLatency` (the engine's own memory) | yes | **no**: the status record would be written into the engine's memory and `bk_wait` would never see it | **no**: the program's data is in the system's memory, not the engine's |
 | `globalsFile` (constants in init phase 0) | yes | **no**: it writes physical memory at the kernel's addresses, which are virtual on Vanadis; the program writes the constants | yes |
-| `relocateTo` without `relocateSize` | the window becomes all of bambu's image | **no relocation** (the window size is 0) | **no relocation** |
+| `relocateTo` without `relocateSize` | the window becomes all of bambu's image | **no**: the window would be empty | **no** |
 
-(The `relocateSize` description in the RoCC and Rev components' parameter docs says the host's default applies to
-them; it does not.)
+A new Device parameter that is wrong for an owner gets a check there too.
 
 ### A fourth owner
 
@@ -152,7 +151,8 @@ writing registers:
 3. The parameter docs (`SST_ELI_DOCUMENT_PARAMS`) of each owner that supports it: `BambuKernelHost.h`,
    `BambuKernelRoCC.h`, `src/rev/BambuKernelRevCoProc.h`.
 4. The helper and the configs that expose it: `bambu_rev.add_kernel` (keyword argument), `kernel.py`,
-   `kernel_pair.py`, `system.py`, `rev_system.py` (command-line options).
+   `kernel_pair.py`, `system.py`, `rev_system.py` (command-line options). If it is wrong for an owner, a check in
+   that owner's constructor.
 5. The docs: [OwnSystem](OwnSystem.md#what-a-system-must-provide) item 6 if a system must set it, Overview's
    "Smaller choices", and this page's table above if it is not valid for every owner.
 6. Rebuild (`cmake --build build/elements`), and run what the matrix below says for the layers touched.
@@ -176,8 +176,8 @@ What to recheck when a dependency moves. The versions in use are in [Results](Re
 
 | What changed | Run | What it proves |
 |---|---|---|
-| The engine (timing, ports, back pressure) | `scripts/results.sh` | every kernel still passes on every path; ideal memory must still be bambu − 2 for all 13 (the engine's key invariant; read it in `build/results/tables.md`, nothing asserts it yet); compare the tables with [Results](Results.md) |
-| Relocation, the range check, `bambu_check` | `tests/relocate_test.sh` | the 17 Rev and Vanadis cases, including the checks that must stop a run, and the two no-core instance comparisons |
+| The engine (timing, ports, back pressure) | `scripts/results.sh` | every kernel still passes on every path, and ideal memory is still bambu − 2 for all 13 (the engine's key invariant: the script fails if not); compare the tables with [Results](Results.md) |
+| Relocation, the range check, `bambu_check` | `tests/relocate_test.sh` | the 17 Rev and Vanadis cases, including the checks that must stop a run, and the no-core comparisons of request counts (two kernels, two instances) |
 | The read width | `tests/pageend_test.sh <kernels>` | reads at the end of the program's data on Vanadis |
 | An owner, the instructions, the C API, the generated headers | `scripts/example_user.sh`, then `scripts/results.sh` | own programs on both cores, two RoCC units, trmm/symm constants; the generic drivers |
 | Rev's coprocessor base, `Xcoproc` | `scripts/example_memcoproc.sh`, `scripts/overlap.sh` | a coprocessor of your own; the core working while the kernel runs |
@@ -193,28 +193,25 @@ number changed for a reason you understand.
 
 * the statistics (`--stats-file`, `bambu_stats`), except by hand;
 * the fatal paths: SETARG beyond the kernel's arguments, START while running, `maxCycles`;
-* the ideal memory with relocation; `kernel_pair.py` with a kernel built at another base; a kernel built at another
-  base through `BAMBU_BASE_ADDRESS`;
+* the ideal memory with relocation; a kernel built at another base through `BAMBU_BASE_ADDRESS`, in `kernel.py` or
+  `kernel_pair.py` (checked by hand: gemm built at 0x50000000 passes in both);
+* the owners' rejection of wrong parameters (checked by hand);
 * trmm and symm relocated on Rev, the Vanadis kernel memory at 0x68000000 and 0x70000000, and the trmm, symm, bicg and
   syrk instance pairs, which [Addressing](Addressing.md) reports as checked by hand;
 * a numeric regression: `results.sh` fails on a run that does not pass, not on a number that changed.
 
-**Scripts that exit 0 when the program prints FAILED:** `polybench_rev.sh`, `polybench_vanadis.sh`,
-`polybench_vanadis_multi.sh`, `example_user.sh`, `example_memcoproc.sh`, `gemm_mini.sh`. Read their output, or use
-`results.sh` and `tests/relocate_test.sh`, which judge it.
+**Every script judges its runs:** the ones that show a run's output through a filter source `scripts/judge.sh`, so a
+run that prints FAILED, FATAL or no PASSED makes the script exit 1, naming it, after the remaining runs. `results.sh`
+and `tests/relocate_test.sh` judge their own. `tests/pageend_test.sh` and `tests/rev_limits.sh` are observations,
+read by eye.
 
 ## Known issues
 
-Found in a review of the code; each is a candidate fix.
+Found in a review of the code and not fixed yet:
 
 | Issue | Where | Effect |
 |---|---|---|
-| `kernel_pair.py` hard-codes 0x40000000 and passes no `baseAddr`, unlike `kernel.py` | `configs/kernel_pair.py:47` | a kernel built at another base breaks there |
-| CMake builds `sodarev` when `RevCoProc.h` exists, which mainline Rev has too | `CMakeLists.txt` | without `coproc-ext`, a compile error instead of "Rev not found" (`RevMemCoProc.h` is the right test) |
-| the per-channel stall state is not reset by `start()` | `BambuKernelEngine.cpp` (`lastStall`) | a run can begin with the previous run's stall state; `kernel_stalls` counts stall episodes, not stalled cycles |
-| nothing checks the owner's and the model's `clockFreq` are equal | the configs, the Device | a mismatch gives wrong timing silently |
-| the Device accepts `idealLatency` and `globalsFile` for owners where they are wrong | `BambuKernelDevice.cpp` | see "Parameters each owner accepts" |
-| the `relocateSize` parameter doc of RoCC and Rev describes the host's default | `BambuKernelRoCC.h`, `BambuKernelRevCoProc.h` | misleading |
-| stale comments: "the two owners"; `sw/driver2.c` (now `drivern.c`); `kernel_memory.py` names the image fields `m <id> <kind> <addr>`, where they are `m <run> <id> <addr>` | `BambuKernelEngine.h`, `BambuKernelHost.h`, `gen_driver.py`, `kernel_memory.py` | misleading |
-| `tests/relocate_test.sh` exits at once if an instance comparison fails, before reporting the Rev and Vanadis cases | `tests/relocate_test.sh` | fewer results on a failure; its comments number the cases differently from its header |
-| the scripts listed above exit 0 on FAILED | `scripts/` | a failure can go unnoticed outside `results.sh` |
+| `kernel_stalls` counts episodes of back pressure per channel, not stalled cycles | `BambuKernelEngine.cpp` | the name suggests cycles; read it as "how often a request was held up" |
+| the relocation window without a core is computed in C++ for the run and in Python for the static check | `BambuKernelHost.cpp`, `kernel_memory.py` | if they ever differ, the check passes what the run does not do |
+| bambu's image format is parsed in three places | `BambuImage.cpp`, `gen_driver.py`, `kernel_memory.py` | a format change must be made three times |
+| the defaults (`maxCycles`, `queueSize`, the clock) are repeated in C++, the parameter docs and the configurations | see "Where each responsibility lives" | they can drift |

@@ -40,6 +40,7 @@ args = parser.parse_args(sys.argv[1:])
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_check  # noqa: E402
+import bambu_model  # noqa: E402
 import bambu_stats  # noqa: E402
 
 if args.stats_file:
@@ -60,12 +61,8 @@ for unit, k in enumerate(kernels):
     # the program must map the kernel's memory, where it is or where relocation puts it (sw/link.ld)
     bambu_check.check_program(k["model_dir"], args.exe, k["heap_target"], unit)
 bambu_check.check_disjoint([(k["model_dir"], k["heap_target"]) for k in kernels])
-libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
 for k in kernels:
-    md = os.path.abspath(k["model_dir"])
-    libs += [p for p in (os.path.join(md, "build"), os.path.join(md, "build", "verilator-sst-element")) if p not in libs]
-if kernels:
-    os.environ["SST_LIB_PATH"] = ":".join(libs)
+    bambu_model.add_library(k["model_dir"])
 
 cpu_clock = args.cpu_clock
 protocol = "MESI"
@@ -189,14 +186,12 @@ for n, k in enumerate(kernels):
     rocc = cpu.setSubComponent("rocc", "sodakernel.BambuKernelRoCC", n)
     if args.stats_file:
         bambu_stats.enable(rocc)
-    rocc.addParams({"clockFreq": args.kernel_clock, "maxCycles": args.max_cycles, "max_instructions": 8,
+    rocc.addParams({"maxCycles": args.max_cycles, "max_instructions": 8,
                     "readSize": args.read_size})
     # the kernel's requests are virtual addresses, 32 bits as the core's load/store queue masks them
     rocc.addParams({"validStart": 0, "validEnd": 0xFFFFFFFF})
     rocc.addParams(bambu_check.relocation_params(k["model_dir"], k["heap_target"]))
-    d = k["device"]
-    model = rocc.setSubComponent("model", f"verilatorsst{d}Direct.VerilatorSST{d}Direct")
-    model.addParams({"clockPort": "clock", "clockFreq": args.kernel_clock, "useVPI": 1})
+    bambu_model.add_model(rocc, k["device"], k["model_dir"], args.kernel_clock)
     rocc_ifs.append(rocc.setSubComponent("memory_interface", "memHierarchy.standardInterface"))
 
 def link(name, a, b, lat="1ns"):

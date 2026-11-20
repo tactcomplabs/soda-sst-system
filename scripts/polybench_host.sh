@@ -74,8 +74,10 @@ export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 # 4. SST
 run() {
   echo "== $*"
-  sst "$HERE/configs/kernel.py" -- --device "$KERNEL" --run-dir "$RUN" --model-dir "$WORK/model" "$@" |
-    grep -E "PASSED|FAILED|wrong|per run|Simulation is complete|FATAL"
+  sst "$HERE/configs/kernel.py" -- --device "$KERNEL" --run-dir "$RUN" --model-dir "$WORK/model" "$@" 2>&1 |
+    grep -E "PASSED|FAILED|wrong|per run|Simulation is complete|FATAL" | judged "$KERNEL $*" || true
 }
+. "$HERE/scripts/judge.sh"
 run --ideal-latency 0
 run --mem-latency 50ns --runs "$RUNS"
+judged_exit

@@ -22,4 +22,7 @@ OUT="$HERE/build/memcoproc"
 mkdir -p "$OUT"
 "$RVCC" -march=rv64gc -static -O1 -I"$REV_SRC/common/syscalls" -o "$OUT/sum.exe" "$HERE/examples/rev_memcoproc/sum.c" 2> /dev/null
 echo "== SumCoProc on a Rev core (examples/rev_memcoproc)"
-(cd "$OUT" && sst "$HERE/examples/rev_memcoproc/system.py" -- --exe sum.exe | grep -E "^sum|PASSED|FAILED|Simulation is complete")
+. "$HERE/scripts/judge.sh"
+(cd "$OUT" && sst "$HERE/examples/rev_memcoproc/system.py" -- --exe sum.exe 2>&1 |
+  grep -E "^sum|PASSED|FAILED|FATAL|Simulation is complete") | judged "SumCoProc on a Rev core" || true
+judged_exit

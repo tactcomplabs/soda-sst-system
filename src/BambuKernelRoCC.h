@@ -56,7 +56,7 @@ public:
     {"baseAddr",        "Requests below this address are ignored (the testbench ignores those below 0x40000000)", "0"},
     {"maxCycles",       "Give up after this many kernel cycles",                         "200000000"},
     {"relocateFrom", "Start of the window of the kernel's own addresses that is moved (relocation), default baseAddr", "baseAddr"},
-    {"relocateSize", "Size of that window; 0 is no relocation. The host defaults it to all of bambu's image when relocateTo is given", "0"},
+    {"relocateSize", "Size of that window; 0 is no relocation. Required with relocateTo (bambu_check.relocation_params sets both from kernel_memory.json)", "0"},
     {"relocateTo",   "Where the window lands in the system; its offset from relocateFrom must be a multiple of the cache line size", "relocateFrom"},
     {"validStart",   "If set (with or without validEnd): the first address the memory serves; a request outside [validStart, validEnd] stops the simulation with the address and the kernel's arguments", "unset"},
     {"validEnd",     "The last address the memory serves (inclusive)", "unset"},

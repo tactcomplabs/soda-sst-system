@@ -36,6 +36,7 @@ import sst
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_check  # noqa: E402  (relocation parameters)
+import bambu_model  # noqa: E402
 import bambu_stats  # noqa: E402
 
 
@@ -66,23 +67,18 @@ def add_kernel(cpu, device, model_dir, kernel_clock="1GHz", globals_file=None, v
     Returns the kernel's memory interface subcomponent: connect its "lowlink" to the memory system.
     """
     md = os.path.abspath(model_dir)
-    libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
-    for d in (os.path.join(md, "build"), os.path.join(md, "build", "verilator-sst-element")):
-        if d not in libs:
-            libs.append(d)
-    os.environ["SST_LIB_PATH"] = ":".join(libs)
+    bambu_model.add_library(md)
 
     cpu.addParams({"enableCoProc": 1})
     cp = cpu.setSubComponent("co_proc", "sodarev.BambuKernelRevCoProc")
     if stats:  # after bambu_stats.output(file)
         bambu_stats.enable(cp)
-    cp.addParams({"verbose": verbose, "clockFreq": kernel_clock, "maxCycles": max_cycles,
+    cp.addParams({"verbose": verbose, "maxCycles": max_cycles,
                   "queueSize": queue_size, "readSize": read_size})
     cp.addParams(bambu_check.relocation_params(md, heap_target))
     if valid_range:
         cp.addParams({"validStart": valid_range[0], "validEnd": valid_range[1]})
     if globals_file:
         cp.addParams({"globalsFile": os.path.abspath(globals_file)})
-    model = cp.setSubComponent("model", f"verilatorsst{device}Direct.VerilatorSST{device}Direct")
-    model.addParams({"clockPort": "clock", "clockFreq": kernel_clock, "useVPI": 1})
+    bambu_model.add_model(cp, device, md, kernel_clock)
     return cp.setSubComponent("memory", "memHierarchy.standardInterface")

@@ -22,7 +22,8 @@
 #   tables.md     the tables of docs/Results.md, made by scripts/results_tables.py
 #   logs/         every run's full output
 # A run that does not pass, or prints no result, is a row with status FAILED or NONE, and the script
-# exits 1 after the rest have run.
+# exits 1 after the rest have run; so is a kernel whose ideal-memory cycles are not bambu's less 2 (the
+# engine's key invariant, the row "invariant").
 
 set -e -o pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -112,6 +113,13 @@ measure() {
   local gs=NONE; grep -q ": OK:" "$glog" && gs=PASSED; grep -q "MISMATCH" "$glog" && gs=FAILED
   row "$k" golden "$gs" "$(sed -n 's/.*largest error \([^ ]*\) (tolerance \([^)]*\)).*/\1 \2/p' "$glog")"
   host "$k" ideal --ideal-latency 0 --runs "$RUNS"
+  # the engine's key invariant: on ideal memory the kernel takes bambu's own testbench cycles less the 2 of the
+  # reset/start handshake (docs/Results.md); any other number means the engine's timing changed
+  local b i
+  b="$(awk '{print $2}' "$run/07_results.txt")"
+  i="$(awk -F'\t' '$2 == "ideal" {split($4, a, " "); print a[1]}' "$OUT/runs/$k.tsv")"
+  if [ -n "$i" ] && [ -n "$b" ] && [ "$i" = "$((b - 2))" ]; then row "$k" invariant PASSED "ideal = bambu - 2"
+  else row "$k" invariant FAILED "bambu ${b:-none}, ideal ${i:-none}: not bambu - 2"; fi
   host "$k" l1 --mem-latency 50ns --runs "$RUNS"
   local log="$OUT/logs/$k.rev.log"
   "$HERE/scripts/polybench_rev.sh" "$k" > "$log" 2>&1 || true

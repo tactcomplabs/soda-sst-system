@@ -48,7 +48,9 @@ done
 
 export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 echo "== ${KERNELS[*]} on one Vanadis core (units 0 to $((NK - 1)))"
+. "$HERE/scripts/judge.sh"
 (cd "$OUT" && rm -f stdout-* stderr-* &&
   sst "$HERE/configs/system.py" -- --exe drivern.exe --device "${KERNELS[0]}" --model-dir "$HERE/build/${KERNELS[0]}/model" \
-      "${KARGS[@]}" |
-    grep -E "bambu_check|FATAL|Simulation is complete" && cat stdout-*)
+      "${KARGS[@]}" 2>&1 |
+    grep -E "bambu_check|FATAL|Simulation is complete" && cat stdout-*) | judged "${KERNELS[*]} on one Vanadis core" || true
+judged_exit

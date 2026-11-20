@@ -27,6 +27,7 @@ grep "Rev not found" <<< "$cmake_out" || true
 cmake --build "$HERE/build/elements" > /dev/null
 export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 
+. "$HERE/scripts/judge.sh"
 example() {   # example <kernel> <program>
   local kernel="$1" prog="$2" work="$HERE/build/$1"
   [ -f "$work/model/build/libverilatorsst${kernel}Direct.dylib" ] || "$HERE/scripts/polybench_host.sh" "$kernel"
@@ -36,8 +37,8 @@ example() {   # example <kernel> <program>
   mkdir -p "$work/example_run"
   echo "== $prog on your own system (examples/rev_user)"
   (cd "$work/example_run" &&
-    sst "$HERE/examples/rev_user/system.py" -- --exe "$work/$prog.exe" --device "$kernel" --model-dir "$work/model" |
-      grep -E "call|bicg|vadd_relu|PASSED|FAILED|FATAL|Simulation is complete")
+    sst "$HERE/examples/rev_user/system.py" -- --exe "$work/$prog.exe" --device "$kernel" --model-dir "$work/model" 2>&1 |
+      grep -E "call|bicg|vadd_relu|PASSED|FAILED|FATAL|Simulation is complete") | judged "$prog on Rev" || true
 }
 
 vanadis_example() {   # vanadis_example <kernel> <program> [defines]: the same program source on a Vanadis core
@@ -50,8 +51,8 @@ vanadis_example() {   # vanadis_example <kernel> <program> [defines]: the same p
   mkdir -p "$work/example_run_vanadis"
   echo "== $prog on a Vanadis core (configs/system.py)"
   (cd "$work/example_run_vanadis" && rm -f stdout-* stderr-* &&
-    sst "$HERE/configs/system.py" -- --exe "$work/$prog.vanadis.exe" --device "$kernel" --model-dir "$work/model" |
-      grep -E "FATAL|Simulation is complete" ; cat stdout-*)
+    sst "$HERE/configs/system.py" -- --exe "$work/$prog.vanadis.exe" --device "$kernel" --model-dir "$work/model" 2>&1 |
+      grep -E "FATAL|Simulation is complete" ; cat stdout-*) | judged "$prog${defs:+ ($defs)} on Vanadis" || true
 }
 
 example gemm gemm_chain
@@ -85,5 +86,7 @@ if command -v "${CC:-riscv64-elf-gcc}" > /dev/null; then
   echo "== two_kernels on a Vanadis core: gemm on unit 0, bicg on unit 1 (configs/system.py)"
   (cd "$tw" && rm -f stdout-* stderr-* &&
     sst "$HERE/configs/system.py" -- --exe two_kernels.exe --device gemm --model-dir "$gw/model" \
-      --kernel "bicg:$bw/model:0x50000000" | grep -E "bambu_check|FATAL|Simulation is complete" ; cat stdout-*)
+      --kernel "bicg:$bw/model:0x50000000" 2>&1 | grep -E "bambu_check|FATAL|Simulation is complete" ; cat stdout-*) |
+    judged "two_kernels on Vanadis" || true
 fi
+judged_exit

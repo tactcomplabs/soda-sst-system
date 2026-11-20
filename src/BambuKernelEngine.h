@@ -3,8 +3,9 @@
 //
 // Everything about running one bambu kernel (a verilator-sst Direct model) that does not depend
 // on who is in charge of it: the reset and start sequence, and the kernel's native memory ports
-// turned into StandardMem requests. BambuKernelHost (a stand-alone component) and
-// BambuKernelRoCC (an accelerator of a Vanadis core) are the two owners.
+// turned into StandardMem requests. Three owners drive it, each through a BambuKernelDevice:
+// BambuKernelHost (no core), BambuKernelRoCC (a Vanadis core's accelerator) and BambuKernelRevCoProc
+// (a Rev core's coprocessor); docs/Maintaining.md has the contract they follow.
 //
 // The memory protocol is the one bambu's testbench memory (TestbenchMEMMinimal) speaks, per
 // channel:

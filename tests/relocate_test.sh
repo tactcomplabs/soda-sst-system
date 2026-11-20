@@ -16,8 +16,9 @@
 #   tests/relocate_test.sh [work_dir]      (default build/gemm)
 #
 # Every case says what it expects: "pass" (PASSED, and no FAILED or FATAL), or a pattern for the message
-# of a run that is meant to be stopped. A case whose output does not match, or that prints nothing at
-# all, is reported NOT OK with the end of the run's log, and the script exits 1 after running the rest.
+# of a run that is meant to be stopped; the no-core comparisons of request counts are cases too. A case whose
+# output does not match, or that prints nothing at all, is reported NOT OK (with the end of the run's log where
+# there is one), and the script exits 1 after running the rest.
 #
 # Needs the Rev toolchain and coproc-ext Rev for 1 to 3 and 5 (they are skipped without), riscv64-elf-gcc for 6; 4 needs only the
 # kernel's model and bambu's output.
@@ -81,7 +82,7 @@ else
   echo "== Rev: skipped (no sw/rev/gemm.exe or no libsodarev; run scripts/gemm_mini.sh)"
 fi
 
-# 5. Vanadis: the program linked with the kernel's memory at the new address (sw/link.ld) and the kernel
+# 6. Vanadis: the program linked with the kernel's memory at the new address (sw/link.ld) and the kernel
 # relocated there; without the link the static check stops the run
 if command -v riscv64-elf-gcc > /dev/null && [ -f "$HERE/build/elements/libsodakernel.dylib" ]; then
   # vanadis EXPECT [system.py options]: the program's output is in stdout-*, the simulator's in vanadis.log
@@ -123,7 +124,7 @@ else
   echo "== Vanadis: skipped (no riscv64-elf-gcc or no SST elements)"
 fi
 
-# 3. Two instances of one model only work if the model's VPI accesses go to the right instance (a
+# 4. Two instances of one model only work if the model's VPI accesses go to the right instance (a
 # verilator-sst model that sets Verilated::threadContextp before them: docs/Addressing.md). Without
 # that both engines drive one model, and each instance's request counts differ from a single run's:
 # so compare them, not just PASSED.
@@ -131,7 +132,10 @@ echo "== one instance, for the request counts"
 single=$(sst "$HERE/configs/kernel.py" -- --device gemm --run-dir "$RUN" --model-dir "$WORK/model" 2>&1 |
          grep -E "BambuKernelHost: PASSED" | sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 reads \2 writes/' || true)
 echo "$single"
-[ -n "$single" ] || { echo "NOT OK: the single run did not pass, so there are no request counts to compare with" >&2; exit 1; }
+if [ -z "$single" ]; then
+  echo "NOT OK: the single run did not pass, so there are no request counts to compare with"; failed=$((failed + 1))
+fi
+cases=$((cases + 1))
 # two different kernels on the host path: each instance must show the request counts of its kernel's single run
 if [ -d "$HERE/build/atax/model" ] && [ -d "$HERE/build/gesummv/model" ]; then
   echo "== two different kernels (atax, gesummv) on one L1 and memory (host path)"
@@ -144,26 +148,28 @@ if [ -d "$HERE/build/atax/model" ] && [ -d "$HERE/build/gesummv/model" ]; then
       --run-dir1 "$HERE/build/gesummv/exp/output/bambu-devpanda-tb/baseline" --model-dir1 "$HERE/build/gesummv/model" 2>&1 |
     grep -E "BambuKernelHost: (PASSED|FAILED)|bambu_check|FATAL" | tee pair2.log | cut -c1-150 || true
   sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 reads \2 writes/' pair2.log > pair2.counts
+  cases=$((cases + 1))
   if [ -n "$sa" ] && [ -n "$sg" ] && grep -qx "$sa" pair2.counts && grep -qx "$sg" pair2.counts && [ "$(grep -c PASSED pair2.log)" = 2 ]; then
     echo "OK: both kernels passed with the request counts of their single runs ($sa; $sg)"
   else
-    echo "NOT OK: the two kernels differ from their single runs (or a run printed nothing)" >&2; exit 1
+    echo "NOT OK: the two kernels differ from their single runs (or a run printed nothing)"; failed=$((failed + 1))
   fi
 fi
 
 echo "== two instances at 0x40000000 and 0x50000000 on one L1 and memory"
 sst "$HERE/configs/kernel_pair.py" -- --device gemm --run-dir "$RUN" --model-dir "$WORK/model" 2>&1 > pair.log || true
 grep -E "bambu_check|PASSED|FAILED|FATAL|Simulation is complete" pair.log | cut -c1-150 || true
+cases=$((cases + 1))
 bad=$(grep -E "BambuKernelHost: (PASSED|FAILED)" pair.log | sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 reads \2 writes/' | grep -vc "^$single$" || true)
 if [ "$(grep -cE 'BambuKernelHost: PASSED' pair.log)" = 2 ] && [ "$bad" = 0 ]; then
   echo "OK: both instances passed with the request counts of a single run"
 else
-  echo "NOT OK: the instances differ from a single run (or failed): the model's VPI accesses may not be per instance" >&2
-  exit 1
+  echo "NOT OK: the instances differ from a single run (or failed): the model's VPI accesses may not be per instance"
+  failed=$((failed + 1))
 fi
 
 if [ "$failed" -gt 0 ]; then
-  echo "NOT OK: $failed of $cases Rev and Vanadis cases (see NOT OK above)" >&2
+  echo "NOT OK: $failed of $cases cases (see NOT OK above)" >&2
   exit 1
 fi
-echo "OK: all $cases Rev and Vanadis cases as expected"
+echo "OK: all $cases cases as expected"

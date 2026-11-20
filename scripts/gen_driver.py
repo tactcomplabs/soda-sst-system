@@ -21,7 +21,7 @@ there, so the nonzero regions go to <globals.mem>, in the format of tb_init.mem,
 coprocessor to load before the run (its globalsFile parameter, --globals of configs/rev_system.py);
 without that argument a kernel that has such data is refused. The constants are also in the header (`NGLOBALS`,
 `globals_runs`, `globals_bytes`) for a program that writes them itself (sw/driver.c), and `-` writes no
-file. A prefix is put on every name in the header, for two kernels' data in one program (sw/driver2.c).
+file. A prefix is put on every name in the header, for several kernels' data in one program (sw/drivern.c).
 """
 import sys
 
@@ -117,7 +117,7 @@ def main():
         f.write(arr("globals_bytes", b"".join(d for _, d in glob)))
         f.write(arr("arena_init", bytes(arena)))
         f.write(arr("expected_bytes", expected_bytes))
-    if prefix:   # two kernels' data in one program (sw/driver2.c): every name gets the prefix
+    if prefix:   # several kernels' data in one program (sw/drivern.c): every name gets the prefix
         import re
         text = open(out).read()
         text = re.sub(r"\b(KARGS|ARENA_SIZE|ARENA_SKEW|NRUNS_CHECKED|NGLOBALS|arg_off|checked_runs|globals_runs|globals_bytes|arena_init|expected_bytes)\b",

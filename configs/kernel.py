@@ -36,15 +36,13 @@ args = parser.parse_args(sys.argv[1:])
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_check  # noqa: E402
+import bambu_model  # noqa: E402
 import bambu_stats  # noqa: E402
 
 if args.stats_file:
     bambu_stats.output(args.stats_file)
 
-libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
-libs.append(os.path.join(os.path.abspath(args.model_dir), "build"))
-libs.append(os.path.join(os.path.abspath(args.model_dir), "build", "verilator-sst-element"))
-os.environ["SST_LIB_PATH"] = ":".join(libs)
+bambu_model.add_library(args.model_dir)
 
 run = os.path.abspath(args.run_dir)
 
@@ -62,7 +60,6 @@ if args.stats_file:
     bambu_stats.enable(host)
 host.addParams({
     "verbose": args.verbose,
-    "clockFreq": args.clock,
     "imageFile": os.path.join(run, "tb_init.mem"),
     "expectedFile": os.path.join(run, "tb_expected.mem"),
     "readSize": args.read_size,
@@ -73,9 +70,8 @@ host.addParams({
 })
 host.addParams(dict(zip(("validStart", "validEnd"), bambu_check.valid_range(MEM_START, MEM_END, BACKEND_SIZE))))
 if args.heap_target is not None:
-    host.addParams({"relocateTo": args.heap_target})   # the window is all of the image, from 0x40000000
-model = host.setSubComponent("model", f"verilatorsst{args.device}Direct.VerilatorSST{args.device}Direct")
-model.addParams({"clockPort": "clock", "clockFreq": args.clock, "useVPI": 1})
+    host.addParams({"relocateTo": args.heap_target})   # the window is all of the image, from KERNEL_BASE
+bambu_model.add_model(host, args.device, args.model_dir, args.clock)
 host_mem = host.setSubComponent("memory", "memHierarchy.standardInterface")
 
 mem = sst.Component("memory0", "memHierarchy.MemController")

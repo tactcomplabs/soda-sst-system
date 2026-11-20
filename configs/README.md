@@ -165,6 +165,7 @@ cycles.
 
 | File | Use |
 |---|---|
+| `bambu_model.py` | `add_model(owner, device, model_dir, clock)` makes the kernel's model in an owner's `model` slot with the owner and model at one clock (they must match), and puts its library on `SST_LIB_PATH`; every configuration uses it |
 | `bambu_rev.py` | `add_kernel(cpu, device, model_dir=...)` makes the kernel a coprocessor of a Rev core you built and returns its memory interface to connect to your memory ([Integrating](../docs/Integrating.md)) |
 | `bambu_check.py` | `check(model_dir, ...)`: before the run, checks the kernel's memory lies where the system serves memory, and that the program maps it |
 | `bambu_stats.py` | `output("stats.csv")` / `enable(component)`: the kernel's per-run statistics (cycles, reads, writes, stalls) to CSV |

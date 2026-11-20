@@ -40,7 +40,7 @@ if objects:
         if os.path.exists(path):
             for line in open(path):
                 t = line.split()
-                if len(t) >= 5 and t[0] == "m":   # m <id> <kind> <hex address> <size> <hex data>
+                if len(t) >= 5 and t[0] == "m":   # m <run> <id> <hex address> <size> <hex data>
                     image_end = max(image_end, int(t[3], 16) + int(t[4]))
     info["image_end"] = image_end
 with open(out, "w") as f:

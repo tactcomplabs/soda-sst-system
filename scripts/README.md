@@ -53,5 +53,6 @@ These are in [`tests/`](../tests/README.md). You do not need them to use a kerne
 | `gen_driver.py` | turns bambu's testbench image into the data of the generic driver program (`sw/driver.c`, `sw/rev/driver.c`) |
 | `gen_kernel_api.py` | writes the C header a program uses to call a kernel (Rev; Vanadis with a fourth argument) |
 | `dot_fold.py`, `gen_topology.sh` | the topology pictures in `docs/img/topology/` |
+| `judge.sh` | sourced by the scripts that show a run's output through a filter: makes them exit 1, naming the runs, if a run printed FAILED, FATAL or no PASSED |
 | `check_doc_links.py` | checks that every relative link in the Markdown resolves, sections included |
 | `env.sh` | the environment: `sst` (16.0) and the soda-benchmarks tools (soda-opt, bambu) on `PATH`, and the defaults of `SODA_ROOT`, `SST_HOME`, `REV_SRC` and `RVCC` ([README, Needs](../README.md#needs)) |

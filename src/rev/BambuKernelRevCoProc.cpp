@@ -21,6 +21,12 @@ BambuKernelRevCoProc::BambuKernelRevCoProc(SST::ComponentId_t id, SST::Params &p
   auto *model = loadUserSubComponent<VerilatorSSTBase>("model");
   if (!model)
     output->fatal(CALL_INFO, -1, "no subcomponent in the model slot\n");
+  // parameters of the device that are wrong on a Rev core (docs/Maintaining.md, "The owner contract")
+  if (params.find<int>("idealLatency", -1) >= 0)
+    output->fatal(CALL_INFO, -1, "idealLatency is for the no-core path: on a core the program's data is in the "
+                                 "system's memory\n");
+  if (params.contains("relocateTo") && !params.contains("relocateSize"))
+    output->fatal(CALL_INFO, -1, "relocateTo needs relocateSize (bambu_check.relocation_params gives both)\n");
   dev = std::make_unique<BambuKernelDevice>(*output, params, 0, model, memory,
                                             [this](const char *n) { return registerStatistic<uint64_t>(n); },
                                             false);

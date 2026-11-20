@@ -4,7 +4,8 @@
 // A stand-alone component that runs a bambu kernel against a memHierarchy and plays the roles of
 // bambu's pure-Verilog testbench around it: reset, argument pointers, start, waiting for done,
 // loading the memory image (tb_init.mem) and checking the expected one (tb_expected.mem). The
-// kernel side is BambuKernelEngine. BambuKernelRoCC is the same kernel driven by a core instead.
+// kernel side is BambuKernelEngine. BambuKernelRoCC and BambuKernelRevCoProc are the same kernel driven by
+// a Vanadis or a Rev core instead.
 //
 
 #ifndef _BAMBUKERNELHOST_H_
