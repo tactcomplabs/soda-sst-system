@@ -199,6 +199,9 @@ The engine needs only the bambu output directory. `build_kernel.sh`, `kernel_mem
 core and on a Vanadis core ([Overview](Overview.md#the-bambu-side)). Whatever this repository reads beyond that
 directory ties it to how soda-benchmarks works inside.
 
+[ModelFormat](ModelFormat.md) defines the hand-off this repository is moving to: the bambu output directory plus a
+description, `model.json`, written by the model source, so that nothing here reads beyond the directory.
+
 ### Where the boundaries leak
 
 Each row is something that crosses a boundary today, with where it would be cleaner. None is a bug; each makes a
