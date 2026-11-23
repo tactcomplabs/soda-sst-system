@@ -16,12 +16,13 @@ It writes `build/results/`: `tables.md` (the tables below, made by `scripts/resu
 (every value), `logs/` (every run's output) and `meta.txt`. A run that does not pass, or prints no result,
 fails the script, and so does a kernel whose ideal-memory cycles are not bambu's less 2. The runs are
 deterministic: separate runs give the same cycle counts. This page's numbers come from the run below, written by
-`results.sh` into `meta.txt` exactly as shown; every kernel was rebuilt from PyTorch for it. The one uncommitted change
-was the `soda-opt:` line of `results.sh` itself:
+`results.sh` into `meta.txt` exactly as shown; every kernel was rebuilt from PyTorch for it. bambu was built from the
+revision shown with two changes to its macOS build only (the `record_output` tool's link options, and a glibc header
+in its DPI library), not to what it generates:
 
 ```text
-commit: 0327d9a (with uncommitted changes)
-date: 2026-11-23 12:53 EST
+commit: 7ead1fe
+date: 2026-11-23 14:21 EST
 sst: SST-Core Version (16.0.0)
 verilator: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 host: Darwin arm64
@@ -31,7 +32,7 @@ kernels rebuilt from PyTorch for this run: yes
 soda-benchmarks: 6cafe63
 soda-opt: c1e883e
 verilator-sst: e422a36
-bambu: PandA 2026.06 - Revision cada41ee272743938bc753571b8d94f6559be762-spike/devpanda-macos-testbench
+bambu: PandA 2026.11 - Revision 44c3c56a21cd1c22d28fd6377f810aef8d7ebe9d-spike/devpanda-macos-testbench
 torch-mlir: 4350672
 rev: 2184867 (coproc-ext)
 ```
