@@ -1,7 +1,8 @@
 # Maintaining
 
 For whoever changes this repository: how its layers fit together, what each one owns, the contract every way
-of driving a kernel follows, what the code relies on in the projects around it, and how to check a change.
+of driving a kernel follows, which repository owns what, what the code relies on in the projects around it, and how
+to check a change.
 [DESIGN](DESIGN.md) says why each decision was made; this page says where the decisions live and what breaks if
 they are undone.
 
@@ -161,6 +162,58 @@ writing registers:
 6. Rebuild (`cmake --build build/elements`), and run what the matrix below says for the layers touched.
 
 A statistic follows the same path; its four edits are in [Integrating](Integrating.md#statistics).
+
+## Repository boundaries
+
+Which project owns what, what passes between them, and where the line is not clean yet. The exact interfaces this
+repository uses are in [the next section](#what-the-code-relies-on-outside-this-repository); this one is about
+ownership, so read it before moving work from one repository to another.
+
+```text
+ soda-benchmarks: the kernels, the flow from a framework to Verilog, sb_cli, the test data
+   │  runs torch-mlir or tf-opt, then soda-opt, then bambu
+   ▼
+ HAND-OFF: a bambu output directory
+   │  forward_kernel.v, panda_libtech.v, tb_init.mem, tb_expected.mem, 07_results.txt,
+   │  HLS_output/simulation/mem_*.dat
+   ▼
+ soda-sst-system: the kernel in a memory system
+      uses verilator-sst (the model), SST core and memHierarchy, Vanadis or Rev (the cores)
+```
+
+| Repository | Owns | The version in use |
+|---|---|---|
+| **soda-benchmarks** | the kernels (`benches/`, `models/`, `examples/`); the flow from a framework to bambu (Makefiles, `scripts/mkinc/`, `sb_cli`); the test data and PyTorch's result (`torchscript.py --emit-testdata`); a closed-box check that bambu's testbench runs under SST (`scripts/verilator_sst_devpanda_tb.sh`) | the fork `tdysart/soda-benchmarks`, branch `tjd-verilator-sst`, of `pnnl/soda-benchmarks` |
+| **soda-opt** | MLIR to an outlined kernel for bambu; the kernel's argument order; the C testbench | `pnnl/soda-opt` `main`, unchanged |
+| **bambu** | HLS: the Verilog with the native memory ports; the pure-Verilog testbench (`--testbench-style=verilog`) and its memory images | the fork `tdysart/PandA-bambu`, branch `spike/devpanda-macos-testbench`, of `ferrandi/PandA-bambu` `dev/panda`; the testbench and the macOS port are not upstream |
+| **torch-mlir**, **TensorFlow** | the front ends: a model to MLIR | upstream builds |
+| **verilator-sst** | a Verilog module as an SST subcomponent; access to its ports | `tactcomplabs/verilator-sst`, branch `feature/mdpi-testbench-support` (e422a36, the per-instance VPI context this repository needs) |
+| **Rev** | the Rev core; the coprocessor interface (`RevMemCoProc`, `Xcoproc`) | `tactcomplabs/rev`, branch `coproc-ext` |
+| **SST core, sst-elements** | the simulator; memHierarchy; Vanadis and its RoCC interface | release 16.0 |
+| **soda-sst-system** | the engine, the device and the owners; the configurations; the core programs and the C API; the scripts that drive the flow; [Results](Results.md) | this repository |
+
+### The hand-off
+
+The engine needs only the bambu output directory. `build_kernel.sh`, `kernel_memory.py`, `configs/kernel.py` and
+`gen_driver.py` take it as an argument, so a kernel from any front end runs: the TensorFlow model EELS passes without a
+core and on a Vanadis core ([Overview](Overview.md#the-bambu-side)). Whatever this repository reads beyond that
+directory ties it to how soda-benchmarks works inside.
+
+### Where the boundaries leak
+
+Each row is something that crosses a boundary today, with where it would be cleaner. None is a bug; each makes a
+change in one repository show up in another.
+
+| What crosses | Where here | What it ties this repository to | A cleaner home |
+|---|---|---|---|
+| **`sb_cli`'s layout:** the bambu directory is found at `<work_dir>/exp/output/bambu-devpanda-tb/baseline` | `polybench_rev.sh`, `polybench_vanadis.sh`, `polybench_vanadis_multi.sh`, `results.sh`, `tests/relocate_test.sh`, `tests/pageend_test.sh` | the layout of an `sb_cli` experiment | scripts that take a bambu directory, and one script that turns an `sb_cli` experiment into one |
+| **The kernel's description:** parameter names, sizes, types and which arguments are results | `gen_kernel_api.py` (reads the PyTorch module through the experiment, and `testdata.h`), `package_kernel.sh` | PyTorch, `sb_cli`, `testdata.h` | a machine-readable description that soda-benchmarks writes next to bambu's output |
+| **The check against the framework's result:** `tb_expected.mem` against `testdata.h` | `check_golden.py`, `results.sh` | `testdata.h`, so only kernels `sb_cli` built | soda-benchmarks, which makes both files; or the description above |
+| **bambu's unsized address parameters**, patched before Verilator sees them | `build_kernel.sh` | bambu's output | the bambu fork; the patch stays until bambu sizes them |
+| **Vanadis's RoCC behaviour:** the response goes to the wrong physical register (`rd = x0`), and RoCC instructions execute at issue (the `fence` before `START`) | `src/BambuKernelRoCC.*`, `sw/vanadis/bambu_kernel.h` | sst-elements 16.0 | sst-elements; the workaround stays until a release fixes it |
+| **The cores' memory layouts**, copied as constants | `bambu_check.py` (`VANADIS_*`, `STACK_SEGMENT`) | the Vanadis and Rev versions | here: the check is this repository's. `tests/rev_limits.sh` and `relocate_test.sh` catch drift |
+| **Two SST integrations of the same Verilog:** soda-benchmarks replays bambu's whole testbench, this repository drives the kernel's ports | `build_kernel.sh` here; `verilator_sst_devpanda_tb.sh` there | verilator-sst's CMake options, in two places | both stay, since they answer different questions (does bambu's Verilog run in SST; how does the kernel perform in a memory system), but should build the model the same way |
+| **Branches, not releases:** two forks (soda-benchmarks, bambu) and two feature branches (verilator-sst, Rev) | the provenance block of [Results](Results.md) | changes made for this work that are not upstream | upstream, then pinned to tags in the next section's table |
 
 ## What the code relies on outside this repository
 

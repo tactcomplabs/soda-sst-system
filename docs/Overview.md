@@ -169,7 +169,9 @@ images), not the framework the kernel came from, so any kernel bambu builds with
   its memory, and `configs/kernel.py -- --device <name> --run-dir <bambu_dir> --model-dir <model_dir>` runs it without a
   core, checked against bambu's `tb_expected.mem`. The TensorFlow model `models/tensorflow/EELS` passes this way
   (built as above, with its Makefile's 10 ns clock period; add `BAMBU_CLOCK_PERIOD=5` to match the PolyBench kernels). There
-  is no check against the framework's own result, and the scripts for a core expect `sb_cli`'s layout.
+  is no check against the framework's own result, and the scripts for a core expect `sb_cli`'s layout: a work
+  directory whose `model/` is the model and whose `exp/output/bambu-devpanda-tb/baseline` is the bambu directory
+  (links will do). EELS passes on a Vanadis core that way (`polybench_vanadis.sh eels <work_dir>`).
 - **C kernels** do not: soda-benchmarks' C route needs `m_axi` pragmas, so bambu gives the kernel AXI ports instead
   of the native ones.
 
@@ -226,9 +228,9 @@ docs link here instead of keeping lists of their own.
   result other than bicg and mvt, element types other than float32 (the test data also supports float64),
   datasets other than MINI. Kernels of your own work through the same flow (`vadd_relu`,
   [Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
-- **A kernel that is not a PyTorch module on a core.** It runs without a core from its bambu directory (the
-  TensorFlow model EELS passes); `gen_driver.py` reads only the bambu directory, but the `polybench_*` core scripts and
-  `package_kernel.sh` (the header for your own program) take a kernel `sb_cli` built. TFLite models have not been run here.
+- **A kernel that is not a PyTorch module on a Rev core, or in a program of your own.** The TensorFlow model EELS
+  passes without a core and on a Vanadis core; `package_kernel.sh` (the header for your own program) needs the PyTorch
+  module and `testdata.h`, so it takes only a kernel `sb_cli` built. TFLite models have not been run here.
 - **More than two kernels on the no-core path.**
 - **Memory above 128 GiB.**
 - **The flow at a base of 4 GiB or more:** bambu's own testbench fails there, so the kernel was not run
@@ -255,6 +257,8 @@ These are known gaps in the checks ([Addressing](Addressing.md) has the detail):
 - **Several coprocessors on one Rev core:** the options are in
   [Extension](Extension.md#for-the-rev-discussion-on-several-coprocessors).
 - **More than one core**, sharing memory with one or more kernels.
+- **The boundaries between the repositories:** what crosses past the bambu output directory, and where each piece
+  should live ([Maintaining](Maintaining.md#where-the-boundaries-leak)).
 - **An AXI interface**, if a kernel needs one ([DESIGN](DESIGN.md#the-kernel-connects-through-bambus-native-memory-ports)).
 
 What has been measured is in [Results](Results.md); why the system is built this way is in [DESIGN](DESIGN.md).
