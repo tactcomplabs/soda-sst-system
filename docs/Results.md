@@ -16,19 +16,20 @@ It writes `build/results/`: `tables.md` (the tables below, made by `scripts/resu
 (every value), `logs/` (every run's output) and `meta.txt`. A run that does not pass, or prints no result,
 fails the script, and so does a kernel whose ideal-memory cycles are not bambu's less 2. The runs are
 deterministic: separate runs give the same cycle counts. This page's numbers come from the run below, written by
-`results.sh` into `meta.txt` exactly as shown. Its kernels were built from PyTorch by an earlier `FRESH=1` run, which
-gave the same value in every row:
+`results.sh` into `meta.txt` exactly as shown; every kernel was rebuilt from PyTorch for it. The one uncommitted change
+was the `soda-opt:` line of `results.sh` itself:
 
 ```text
-commit: e7f2a55
-date: 2026-11-20 15:05 EST
+commit: 0327d9a (with uncommitted changes)
+date: 2026-11-23 12:53 EST
 sst: SST-Core Version (16.0.0)
 verilator: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 host: Darwin arm64
 RUNS: 3
 kernels: atax bicg doitgen gemm gemver gesummv mvt symm syr2k syrk threemm trmm twomm
-kernels rebuilt from PyTorch for this run: no
+kernels rebuilt from PyTorch for this run: yes
 soda-benchmarks: 6cafe63
+soda-opt: c1e883e
 verilator-sst: e422a36
 bambu: PandA 2026.06 - Revision cada41ee272743938bc753571b8d94f6559be762-spike/devpanda-macos-testbench
 torch-mlir: 4350672

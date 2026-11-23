@@ -63,6 +63,7 @@ done
   echo "kernels: $KERNELS"
   echo "kernels rebuilt from PyTorch for this run: $( [ "${FRESH:-0}" = 1 ] && echo yes || echo no)"
   echo "soda-benchmarks: $(git -C "$SODA_ROOT/soda-benchmarks" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  echo "soda-opt: $(git -C "$SODA_ROOT/soda-opt" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   echo "verilator-sst: $(git -C "$SODA_ROOT/verilator-sst" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   echo "bambu: $( (bambu --version 2>&1 || true) | sed -n 's/^Version: //p' | head -1)"
   tm="${TORCH_MLIR_DIR:-$SODA_ROOT/torch-mlir}"
