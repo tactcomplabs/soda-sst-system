@@ -16,9 +16,10 @@ It writes `build/results/`: `tables.md` (the tables below, made by `scripts/resu
 (every value), `logs/` (every run's output) and `meta.txt`. A run that does not pass, or prints no result,
 fails the script, and so does a kernel whose ideal-memory cycles are not bambu's less 2. The runs are
 deterministic: separate runs give the same cycle counts. This page's numbers come from the run below, written by
-`results.sh` into `meta.txt` exactly as shown; every kernel was rebuilt from PyTorch for it. bambu was built from the
-revision shown with two changes to its macOS build only (the `record_output` tool's link options, and a glibc header
-in its DPI library), not to what it generates:
+`results.sh` into `meta.txt` exactly as shown; every kernel was rebuilt from PyTorch for it. The bambu that ran has the
+same source tree as commit 5acfe7651 of its branch. It reports revision 44c3c56 because two changes to its macOS build
+(the `record_output` tool's link options, and a glibc header in its DPI library) were not yet committed; they change
+nothing bambu generates:
 
 ```text
 commit: 7ead1fe
