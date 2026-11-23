@@ -155,12 +155,23 @@ directory of its own (`scripts/polybench_host.sh <kernel> <work_dir>`; `polybenc
 | testbench queue | `QUEUE_SIZE` 4, in bambu's generated testbench | `--queue-size` (the engine models the testbench's memory side) | none for these kernels: they wait for each answer, so the queue never fills |
 | dataset, data type | MINI, float32 | edit the `sb_cli init` line in `scripts/polybench_host.sh` | the kernel's sizes; float64 is the other type the test data supports, not tried |
 
-**Kernels that enter the flow:** PyTorch modules, through `sb_cli` and `torchscript.py`
-([Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)). C kernels (soda-benchmarks' C route needs `m_axi`
-pragmas, which this repository does not drive) and TensorFlow kernels do not. A bambu output directory of your own,
-made with the native ports and `--testbench-style=verilog`, can be used directly: `scripts/build_kernel.sh <bambu_dir>
-<name> <model_dir>` builds the model, `scripts/kernel_memory.py <bambu_dir> <model_dir>/kernel_memory.json` records its
-memory, and `configs/kernel.py -- --device <name> --run-dir <bambu_dir> --model-dir <model_dir>` runs it.
+**Kernels that enter the flow:** the engine sees only bambu's output (the Verilog and the testbench's memory
+images), not the framework the kernel came from, so any kernel bambu builds with the native ports and
+`--testbench-style=verilog` runs here. What differs is how much of the way there this repository automates:
+
+- **PyTorch modules:** all of it, through `sb_cli` and `torchscript.py` ([Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)),
+  including the check against PyTorch's result, the generic driver and the header for your own program.
+- **A bambu output directory of your own,** such as a TensorFlow or TFLite model: soda-benchmarks' `models/` Makefiles
+  make one (tf-opt in place of torch-mlir, the same soda-opt and bambu after it) with
+  `make output/bambu-devpanda-tb/baseline/07_results.txt BAMBU_DEVICE=nangate45 BAMBU_MEMPOLICY=NO_BRAM`; their own
+  defaults are an FPGA device and `ALL_BRAM`, not the settings of [The bambu side](#the-bambu-side). Then `scripts/build_kernel.sh <bambu_dir>
+  <name> <model_dir>` builds the model, `scripts/kernel_memory.py <bambu_dir> <model_dir>/kernel_memory.json` records
+  its memory, and `configs/kernel.py -- --device <name> --run-dir <bambu_dir> --model-dir <model_dir>` runs it without a
+  core, checked against bambu's `tb_expected.mem`. The TensorFlow model `models/tensorflow/EELS` passes this way
+  (built as above, with its Makefile's 10 ns clock period; add `BAMBU_CLOCK_PERIOD=5` to match the PolyBench kernels). There
+  is no check against the framework's own result, and the scripts for a core expect `sb_cli`'s layout.
+- **C kernels** do not: soda-benchmarks' C route needs `m_axi` pragmas, so bambu gives the kernel AXI ports instead
+  of the native ones.
 
 **Two builds of one kernel** in one system do not work: both build `libverilatorsst<kernel>Direct`, SST loads one
 library for both, and the kernel that gets the other build's model never finishes (checked with gemm built at
@@ -192,8 +203,8 @@ docs link here instead of keeping lists of their own.
 
 ### Not supported
 
-- **Kernels that are not PyTorch modules, and AXI kernels.** C and TensorFlow kernels do not enter the flow, and the
-  engine needs bambu's native memory ports ([The bambu side](#the-bambu-side)).
+- **C kernels and other AXI kernels.** The engine needs bambu's native memory ports, and soda-benchmarks' C route
+  makes AXI ones ([The bambu side](#the-bambu-side)).
 - **Per-channel or per-request detail.** The statistics are per run and summed over the channels; there is no
   waveform or request trace (a statistic of your own: [Integrating](Integrating.md#statistics)).
 - **More than one kernel on a Rev core.** Rev takes one coprocessor per core, so two different kernels,
@@ -215,6 +226,9 @@ docs link here instead of keeping lists of their own.
   result other than bicg and mvt, element types other than float32 (the test data also supports float64),
   datasets other than MINI. Kernels of your own work through the same flow (`vadd_relu`,
   [Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
+- **A kernel that is not a PyTorch module on a core.** It runs without a core from its bambu directory (the
+  TensorFlow model EELS passes); `gen_driver.py` reads only the bambu directory, but the `polybench_*` core scripts and
+  `package_kernel.sh` (the header for your own program) take a kernel `sb_cli` built. TFLite models have not been run here.
 - **More than two kernels on the no-core path.**
 - **Memory above 128 GiB.**
 - **The flow at a base of 4 GiB or more:** bambu's own testbench fails there, so the kernel was not run
