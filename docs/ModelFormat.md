@@ -7,8 +7,11 @@ repository noticing, and a new source only has to write the same directory.
 
 Use this page when you write a model source, or change what this repository needs from one.
 
-No script reads `model.json` yet: the scripts still take soda-benchmarks' experiment directory, as
-[Maintaining](Maintaining.md#where-the-boundaries-leak) lists. This page is the format they are moving to.
+soda-benchmarks writes `model.json` with `sb_cli`'s `bambu-tb` backend (`make model` in an experiment). Here,
+`scripts/model.py` is its one reader: it checks a model against this page, and `polybench_host.sh`,
+`package_kernel.sh`, `results.sh` and `gen_kernel_api.py` get the kernel's description and reference from it. The
+core scripts still find the model directory through soda-benchmarks' experiment layout
+([Maintaining](Maintaining.md#where-the-boundaries-leak)).
 
 ## The model directory
 
@@ -36,7 +39,7 @@ bicg, as soda-benchmarks would describe it:
   "name": "bicg",
   "source": {
     "repository": "soda-benchmarks",
-    "commit": "c599b4a",
+    "commit": "a82fd7f",
     "framework": "pytorch",
     "dataset": "MINI"
   },
@@ -70,15 +73,15 @@ bicg, as soda-benchmarks would describe it:
 
 | Field | Meaning | Used here by |
 |---|---|---|
-| `format` | the version of this format; this repository refuses a version it does not know | every reader |
-| `name` | the kernel's name: the default device name, and the prefix of the C API (`bicg_run`) | `build_kernel.sh`, `package_kernel.sh` |
-| `source` | where the model came from. Informational: recorded with results, never acted on | `results.sh` (provenance) |
-| `parameters` | one entry per argument, **in the order the kernel takes them** (`P0`, `P1`, ...) | `gen_kernel_api.py`, `gen_driver.py` |
+| `format` | the version of this format; this repository refuses a version it does not know | `scripts/model.py` |
+| `name` | the kernel's name: the prefix of the C API (`bicg_run`) | `gen_kernel_api.py` |
+| `source` | where the model came from. Informational: never acted on | — |
+| `parameters` | one entry per argument, **in the order the kernel takes them** (`P0`, `P1`, ...) | `gen_kernel_api.py` |
 | `parameters[].name` | the name in the framework, if it has one (PyTorch's `forward()` names its inputs, not its results); otherwise `p0`, `p1`, ... for inputs and `out`, `out0`, `out1`, ... for results | the C API's parameter names |
 | `parameters[].role` | `input`, `output`, or `inout` (read and written) | the C API (results last), the drivers' checks |
 | `parameters[].type`, `shape` | element type and shape; `[]` for a scalar | the C API's sizes (`BICG_A_ELEMS`) |
 | `parameters[].position` | the argument's place in the framework's own signature, results after inputs. The C API presents the arguments in this order and hides the kernel's | `gen_kernel_api.py` |
-| `reference` | **required.** The model source's check of the kernel against the framework it came from: `kind` (`pytorch`, `tensorflow`, `tflite`, ...), `passed`, `largest_error`, `tolerance`. This repository refuses a model without it, or with `passed` false ([why](#why-the-reference-is-required)) | every reader; `results.sh` reports it |
+| `reference` | **required.** The model source's check of the kernel against the framework it came from: `kind` (`pytorch`, `tensorflow`, `tflite`, ...), `passed`, `largest_error`, `tolerance`. This repository refuses a model without it, or with `passed` false ([why](#why-the-reference-is-required)) | `scripts/model.py`; `results.sh` reports it |
 | `interface` | how the kernel connects: everything that depends on the tool that made it | below |
 
 Every parameter is passed by address: the kernel receives a pointer and reaches the data through its memory

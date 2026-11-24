@@ -49,9 +49,9 @@ These are in [`tests/`](../tests/README.md). You do not need them to use a kerne
 |---|---|
 | `build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel and installs it where `SST_LIB_PATH` can find it |
 | `kernel_memory.py`, `kheap_size.py` | where the kernel's own memory is (`kernel_memory.json`), and how much a Vanadis program must reserve for it |
-| `gen_bambu_tb.py`, `testdata.py`, `check_golden.py` | the testbench bambu runs on PolyBench's real inputs, and the check of PyTorch's result against bambu's native run |
+| `model.py` | reads a model directory's `model.json` ([docs/ModelFormat.md](../docs/ModelFormat.md)), the one reader of the format; refuses a model this repository cannot run, such as one whose check against the framework did not pass |
 | `gen_driver.py` | turns bambu's testbench image into the data of the generic driver program (`sw/driver.c`, `sw/rev/driver.c`) |
-| `gen_kernel_api.py` | writes the C header a program uses to call a kernel (Rev; Vanadis with a fourth argument) |
+| `gen_kernel_api.py` | writes the C header a program uses to call a kernel, from its `model.json` (Rev; Vanadis with `--vanadis`) |
 | `dot_fold.py`, `gen_topology.sh` | the topology pictures in `docs/img/topology/` |
 | `judge.sh` | sourced by the scripts that show a run's output through a filter: makes them exit 1, naming the runs, if a run printed FAILED, FATAL, MISMATCH or no PASSED |
 | `check_doc_links.py` | checks that every relative link in the Markdown resolves, sections included |

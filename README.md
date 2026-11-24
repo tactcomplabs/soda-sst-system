@@ -97,9 +97,8 @@ it up. A build that does not find Rev prints `Rev not found at ...` and skips th
 * [verilator-sst](https://github.com/tactcomplabs/verilator-sst/tree/feature/mdpi-testbench-support), branch
   `feature/mdpi-testbench-support`. Several instances of one kernel in a system need commit e422a36 or later
   (its VPI accesses go to their own instance: [docs/Addressing.md](docs/Addressing.md)); one instance does not.
-* [soda-benchmarks](https://github.com/tdysart/soda-benchmarks/tree/tjd-verilator-sst) at commit 7873d84 or
-  later (59bf4b8 or later for `BAMBU_BASE_ADDRESS`, the flow at another base; 6cafe63 or later for `vadd_relu`,
-  the example of a kernel of your own), with its toolchain (soda-opt, bambu, torch-mlir). How to install the
+* [soda-benchmarks](https://github.com/tdysart/soda-benchmarks/tree/model-json), branch `model-json`, at commit
+  a82fd7f or later (`sb_cli`'s `bambu-tb` backend, which writes `model.json`), with its toolchain (soda-opt, bambu, torch-mlir). How to install the
   toolchain is soda-benchmarks' job: see its `docs/ModelConversionTools.md`. This repository needs torch-mlir
   built in place (`$TORCH_MLIR_DIR/venv` and `$TORCH_MLIR_DIR/build/tools/torch-mlir/python_packages`), as that
   guide builds it.
@@ -163,10 +162,10 @@ To use a kernel from your own program and system, see [docs/Integrating.md](docs
 write a coprocessor of your own on Rev's `RevMemCoProc`, see
 [examples/rev_memcoproc](examples/rev_memcoproc/README.md) (`scripts/example_memcoproc.sh`).
 
-The kernel runs on PolyBench's real input data, and PyTorch's result for it is checked against bambu's
-native run of the lowered kernel (`scripts/check_golden.py`), so the flow is verified from PyTorch to
-the Verilog. This needs soda-benchmarks at commit 7873d84 or later (`--emit-testdata` for kernels
-with several results).
+The kernel runs on PolyBench's real input data, and soda-benchmarks checks PyTorch's result for it against
+bambu's native run of the lowered kernel, recording the verdict in the kernel's `model.json`
+([docs/ModelFormat.md](docs/ModelFormat.md)), so the flow is verified from PyTorch to the Verilog. This needs
+soda-benchmarks at a82fd7f or later.
 
 The Rev run needs no program written per kernel: `scripts/gen_driver.py` turns bambu's testbench
 image into the data of one generic program, which runs the kernel and compares with the result of

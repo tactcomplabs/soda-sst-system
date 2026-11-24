@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Write the C header a program uses to call a kernel on a Rev core.
+"""Write the C header a program uses to call a kernel, from its model directory.
 
-    scripts/gen_kernel_api.py <exp_dir> <testdata.h> <out.h> [<bambu_run_dir>]
+    scripts/gen_kernel_api.py <model_dir> <out.h> [--vanadis]
 
-With <bambu_run_dir> (the bambu testbench's output, where tb_init.mem is) the header is for a Vanadis core
-(sw/vanadis/bambu_kernel.h): <kernel>_start() first maps the kernel's own memory and writes the constants
-the kernel has (trmm, symm) into it, once, because Vanadis's kernel addresses are virtual.
-
-<exp_dir> is the sb_cli experiment (torchscript.py gives the PyTorch module's parameter names), and
-testdata.h the one soda-benchmarks' --emit-testdata wrote for it (sizes, types and the order the
-outlined forward_kernel takes its parameters in). Run it where torch and soda-benchmarks' `benches`
-package are importable (the polybench scripts do).
+<model_dir> is the kernel's model directory (docs/ModelFormat.md): model.json gives the kernel's
+parameters (names, shapes, element type, the order the kernel takes them in, and their place in the
+framework's signature). With --vanadis the header is for a Vanadis core (sw/vanadis/bambu_kernel.h):
+<kernel>_start() first maps the kernel's own memory and writes the constants the kernel has (trmm,
+symm) into it, once, because Vanadis's kernel addresses are virtual; those come from the model's
+tb_init.mem. Without it the header is for a Rev core (sw/rev/bambu_kernel.h).
 
 The header has, for a kernel called gemm,
 
@@ -18,18 +16,16 @@ The header has, for a kernel called gemm,
     gemm_run(alpha, beta, C, A, B, out)     the same, then wait for the kernel
     GEMM_<PARAM>_ELEMS                      the number of elements of each argument
 
-with the parameters in the order of the PyTorch module's forward(), the results last, which hides the
-order the kernel itself takes them in (soda-opt's -soda-outline-bambu-code orders them by first use;
-bambu keeps the order it is given). See sw/rev/bambu_kernel.h
-for what a program must keep to.
+with the parameters in the order of the framework's signature (for PyTorch, the module's forward()),
+the results last, which hides the order the kernel itself takes them in (soda-opt's
+-soda-outline-bambu-code orders them by first use; bambu keeps the order it is given). See
+sw/rev/bambu_kernel.h for what a program must keep to.
 """
-import importlib.util
-import inspect
 import re
 import sys
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from testdata import TestData
+from model import C_TYPES, elements, load as load_model, shape_text
 
 
 def ident(name):
@@ -37,65 +33,43 @@ def ident(name):
 
 
 def main():
-    exp, tdpath, out = sys.argv[1], sys.argv[2], sys.argv[3]
-    vanadis = sys.argv[4] if len(sys.argv) > 4 else None
-    td = TestData(tdpath)
+    model_dir, out = sys.argv[1], sys.argv[2]
+    vanadis = model_dir if "--vanadis" in sys.argv[3:] else None
+    m = load_model(model_dir)
 
-    # the PyTorch module's parameter names
-    names = [f"p{i}" for i in range(len(td.inputs))]
-    try:
-        import torch
-        sys.path.insert(0, exp)
-        spec = importlib.util.spec_from_file_location("exp_torchscript", f"{exp}/torchscript.py")
-        ts = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(ts)
-        cls = [v for v in vars(ts).values()
-               if isinstance(v, type) and issubclass(v, torch.nn.Module) and v is not torch.nn.Module][0]
-        got = [ident(p) for p in inspect.signature(cls.forward).parameters if p != "self"]
-        if len(got) == len(names):
-            names = got
-    except Exception as e:  # keep p0, p1, ...
-        print(f"note: using generic parameter names ({e})", file=sys.stderr)
-    nout = len(td.golden)
-    out_names = ["out"] if nout == 1 else [f"out{k}" for k in range(nout)]
+    kernel_order = m["parameters"]                                # P0, P1, ...: the kernel's own order
+    forward = sorted(kernel_order, key=lambda q: q["position"])  # the framework's order, results last
+    names = [ident(q["name"]) for q in forward if q["role"] != "output"]
+    out_names = [ident(q["name"]) for q in forward if q["role"] == "output"]
+    nout = len(out_names)
 
-    k = td.kernel
+    k = m["name"]
     K = k.upper()
-    # @forward's parameters: the inputs, then the results; `call` is the order the kernel takes them in
-    forward = [("in", i) for i in range(len(td.inputs))] + [("out", j) for j in range(nout)]
-    position = {item: pos for pos, item in enumerate(td.call)}
-    c = td.ctype
+    position = {q["position"]: j for j, q in enumerate(kernel_order)}
+    c = C_TYPES[kernel_order[0]["type"]]
+    dataset = m.get("source", {}).get("dataset", "unknown")
 
-    def label(item):
-        t, i = item
-        return names[i] if t == "in" else out_names[i]
+    def label(q):
+        return ident(q["name"])
 
-    def shape(item):
-        t, i = item
-        return td.in_shapes[i] if t == "in" else td.out_shapes[i]
-
-    def elems(item):
-        t, i = item
-        return len(td.inputs[i]) if t == "in" else len(td.golden[i])
-
-    params = ", ".join((f"const {c} *{label(it)}" if it[0] == "in" else f"{c} *{label(it)}") for it in forward)
-    sets = "\n".join(f"  bk_set_arg({position[it]}, {label(it)});" for it in forward)
+    params = ", ".join((f"{c} *{label(it)}" if it["role"] == "output" else f"const {c} *{label(it)}") for it in forward)
+    sets = "\n".join(f"  bk_set_arg({position[it['position']]}, {label(it)});" for it in forward)
     args = ", ".join(label(it) for it in forward)
     lines = [
         f"/* {k}_kernel.h -- generated by scripts/gen_kernel_api.py: do not edit.",
         f" *",
-        f" * {k}, dataset {td.dataset}, {c}.  PyTorch: forward({', '.join(names)}) -> "
+        f" * {k}, dataset {dataset}, {c}.  PyTorch: forward({', '.join(names)}) -> "
         + (out_names[0] if nout == 1 else "(" + ", ".join(out_names) + ")"),
         f" *",
         f" * Shapes (row-major, contiguous):",
     ]
     for it in forward:
-        lines.append(f" *   {label(it):<12} {shape(it):<10} {'result' if it[0] == 'out' else 'input'}")
+        lines.append(f" *   {label(it):<12} {shape_text(it):<10} {'result' if it['role'] == 'output' else 'input'}")
     lines += [
         " *",
         " * The kernel takes its parameters in the order soda-opt's outlining found them first used, which is not the",
         f" * order of forward(); these functions take them in the order of forward() (results last) and set",
-        f" * the kernel's arguments, in its order: {td.call and [label(it) for it in td.call]}.",
+        f" * the kernel's arguments, in its order: {[label(it) for it in kernel_order]}.",
         f" * Read sw/{'vanadis' if vanadis else 'rev'}/bambu_kernel.h for what the program must keep to.",
         " */",
         f"#ifndef {K}_KERNEL_H",
@@ -106,7 +80,7 @@ def main():
         "enum {",
     ]
     for it in forward:
-        lines.append(f"  {K}_{ident(label(it)).upper()}_ELEMS = {elems(it)},")
+        lines.append(f"  {K}_{ident(label(it)).upper()}_ELEMS = {elements(it)},")
     setup, first = [], []
     if vanadis:
         # the kernel's own constants, written by the program into its (virtual) kernel memory, once

@@ -159,8 +159,10 @@ directory of its own (`scripts/polybench_host.sh <kernel> <work_dir>`; `polybenc
 images), not the framework the kernel came from, so any kernel bambu builds with the native ports and
 `--testbench-style=verilog` runs here. What differs is how much of the way there this repository automates:
 
-- **PyTorch modules:** all of it, through `sb_cli` and `torchscript.py` ([Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)),
-  including the check against PyTorch's result, the generic driver and the header for your own program.
+- **PyTorch modules:** all of it. soda-benchmarks makes the model directory (`sb_cli`'s `bambu-tb` backend, stage
+  `model`), with the check against PyTorch's result in its `model.json` ([ModelFormat](ModelFormat.md)); this
+  repository adds the generic driver and the header for your own program
+  ([Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
 - **A bambu output directory of your own,** such as a TensorFlow or TFLite model: soda-benchmarks' `models/` Makefiles
   make one (tf-opt in place of torch-mlir, the same soda-opt and bambu after it) with
   `make output/bambu-devpanda-tb/baseline/07_results.txt BAMBU_DEVICE=nangate45 BAMBU_MEMPOLICY=NO_BRAM`; their own
@@ -229,8 +231,8 @@ docs link here instead of keeping lists of their own.
   datasets other than MINI. Kernels of your own work through the same flow (`vadd_relu`,
   [Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
 - **A kernel that is not a PyTorch module on a Rev core, or in a program of your own.** The TensorFlow model EELS
-  passes without a core and on a Vanadis core; `package_kernel.sh` (the header for your own program) needs the PyTorch
-  module and `testdata.h`, so it takes only a kernel `sb_cli` built. TFLite models have not been run here.
+  passes without a core and on a Vanadis core; `package_kernel.sh` (the header for your own program) needs the model's
+  `model.json`, which soda-benchmarks writes only for a kernel `sb_cli` built. TFLite models have not been run here.
 - **More than two kernels on the no-core path.**
 - **Memory above 128 GiB.**
 - **The flow at a base of 4 GiB or more:** bambu's own testbench fails there, so the kernel was not run

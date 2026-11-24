@@ -23,17 +23,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(cd "${2:-$HERE/build/$KERNEL}" && pwd)"
 EXP="$WORK/exp"
 RUN="$EXP/output/bambu-devpanda-tb/baseline"
-TORCH_MLIR_DIR="${TORCH_MLIR_DIR:-$SODA_ROOT/torch-mlir}"
 [ -f "$WORK/model/build/libverilatorsst${KERNEL}Direct.dylib" ] || { echo "run scripts/polybench_host.sh $KERNEL first" >&2; exit 1; }
-TD="$EXP/output/testdata.h"
-[ -f "$TD" ] || TD="$EXP/output/kernel_testdata.h"   # builds from before the flow used soda-benchmarks' own
-
-. "$TORCH_MLIR_DIR/venv/bin/activate"
-export PYTHONPATH="$TORCH_MLIR_DIR/build/tools/torch-mlir/python_packages/torch_mlir:$SODA_ROOT/soda-benchmarks"
 
 PKG="$WORK/package"
 rm -rf "$PKG"; mkdir -p "$PKG"
-python3 "$HERE/scripts/gen_kernel_api.py" "$EXP" "$TD" "$PKG/${KERNEL}_kernel.h"
+python3 "$HERE/scripts/gen_kernel_api.py" "$RUN" "$PKG/${KERNEL}_kernel.h"
 cp "$HERE/sw/rev/bambu_kernel.h" "$PKG/"
 python3 "$HERE/scripts/gen_driver.py" "$RUN" /dev/null "$PKG/${KERNEL}_globals.mem" > /dev/null
 GLOBALS=""
@@ -45,7 +39,7 @@ fi
 
 # the same for a Vanadis core: its own bambu_kernel.h and a <kernel>_kernel.h that maps the kernel's memory
 VPKG="$PKG/vanadis"; mkdir -p "$VPKG"
-python3 "$HERE/scripts/gen_kernel_api.py" "$EXP" "$TD" "$VPKG/${KERNEL}_kernel.h" "$RUN" > /dev/null
+python3 "$HERE/scripts/gen_kernel_api.py" "$RUN" "$VPKG/${KERNEL}_kernel.h" --vanadis > /dev/null
 cp "$HERE/sw/vanadis/bambu_kernel.h" "$VPKG/"
 KHEAP_SIZE="$(python3 "$HERE/scripts/kheap_size.py" "$WORK/model")"
 cat > "$VPKG/USE.txt" <<TXT

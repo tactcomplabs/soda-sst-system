@@ -179,11 +179,15 @@ hardware back to PyTorch.
 **What the flow does instead:**
 
 1. soda-benchmarks' `torchscript.py --emit-testdata` gives the inputs from PolyBench's `init_array`,
-   PyTorch's result, a tolerance and the order the kernel takes its parameters in.
-2. `scripts/gen_bambu_tb.py` turns that into the testbench bambu runs. bambu runs the lowered kernel
-   natively on it and records the memory it leaves (`tb_expected.mem`), which every SST run is checked
-   against.
-3. `scripts/check_golden.py` compares that native result with PyTorch's.
+   PyTorch's result, a tolerance, the order the kernel takes its parameters in and their names.
+2. soda-benchmarks' `scripts/gen_bambu_tb.py` turns that into the testbench bambu runs (`sb_cli`'s
+   `bambu-tb` backend). bambu runs the lowered kernel natively on it and records the memory it leaves
+   (`tb_expected.mem`), which every SST run is checked against.
+3. soda-benchmarks compares that native result with PyTorch's and records the verdict in the model's
+   `model.json`; `scripts/model.py` here refuses a model whose check did not pass.
+
+All three happen in the model source, because only it has the framework; this repository requires the
+result ([ModelFormat](ModelFormat.md#why-the-reference-is-required)).
 
 **Why one generic driver per core:** `scripts/gen_driver.py` turns bambu's test image into the data
 of one program (`sw/driver.c`, `sw/rev/driver.c`) that runs any kernel and checks the bytes bambu's

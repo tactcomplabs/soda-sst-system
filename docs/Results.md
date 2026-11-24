@@ -75,7 +75,8 @@ ideal memory and behind an L1) = the Verilog on a Rev core = the Verilog on a Va
 
 The last three links are exact: every SST run compares the kernel's output memory byte for byte with what bambu's
 native run left (`tb_expected.mem`), and passes only with 0 bytes wrong. The first link is within a tolerance:
-`scripts/check_golden.py` compares bambu's native run with PyTorch element by element, with the error
+soda-benchmarks (its `scripts/check_golden.py`, recorded in the model's `model.json`) compares bambu's native run
+with PyTorch element by element, with the error
 `|bambu - PyTorch| / max(1, |PyTorch|)` (absolute below 1, relative above) against a tolerance of 1e-3.
 
 | Kernel | Largest error | Kernel | Largest error | Kernel | Largest error |
@@ -87,7 +88,7 @@ native run left (`tb_expected.mem`), and passes only with 0 bytes wrong. The fir
 | gemver | 2.06e-07 | | | twomm | 1.41e-07 |
 
 Outside `results.sh`, checked once: the checks can fail (corrupting one expected value gives MISMATCH, exit status
-1, in `check_golden.py` and FAILED in the drivers), and `vadd_relu`, a kernel that is not from PolyBench, passes the
+1, in soda-benchmarks' `check_golden.py` and FAILED in the drivers), and `vadd_relu`, a kernel that is not from PolyBench, passes the
 same chain (`scripts/example_user.sh` and the `polybench_*.sh` scripts).
 
 ## The engine against bambu's testbench

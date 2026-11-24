@@ -62,7 +62,8 @@ done
   echo "RUNS: $RUNS"
   echo "kernels: $KERNELS"
   echo "kernels rebuilt from PyTorch for this run: $( [ "${FRESH:-0}" = 1 ] && echo yes || echo no)"
-  echo "soda-benchmarks: $(git -C "$SODA_ROOT/soda-benchmarks" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  sbr="$SODA_ROOT/soda-benchmarks"
+  echo "soda-benchmarks: $(git -C "$sbr" rev-parse --short HEAD 2>/dev/null || echo unknown)$( [ -n "$(git -C "$sbr" status --porcelain --untracked-files=no 2>/dev/null)" ] && echo ' (with uncommitted changes)')"
   echo "soda-opt: $(git -C "$SODA_ROOT/soda-opt" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   echo "verilator-sst: $(git -C "$SODA_ROOT/verilator-sst" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   echo "bambu: $( (bambu --version 2>&1 || true) | sed -n 's/^Version: //p' | head -1)"
@@ -105,16 +106,10 @@ host() {
 measure() {
   local k="$1" run="$HERE/build/$1/exp/output/bambu-devpanda-tb/baseline"
   row "$k" bambu PASSED "$(awk '{print $2}' "$run/07_results.txt")"
-  local glog="$OUT/logs/$k.golden.log" exp="$HERE/build/$k/exp"
-  # PyTorch's result (testdata.h); a build from before polybench_host.sh kept it may lack it: make it as that does
-  if [ ! -f "$exp/output/testdata.h" ]; then
-    local tm="${TORCH_MLIR_DIR:-$SODA_ROOT/torch-mlir}"
-    ( . "$tm/venv/bin/activate" &&
-      export PYTHONPATH="$tm/build/tools/torch-mlir/python_packages/torch_mlir:$SODA_ROOT/soda-benchmarks" &&
-      make -C "$exp" SCRIPTS_DIR="$SODA_ROOT/soda-benchmarks/scripts" output/testdata.h ) > "$OUT/logs/$k.testdata.log" 2>&1 || true
-  fi
-  python3 "$HERE/scripts/check_golden.py" "$run" "$HERE/build/$k/exp/output/testdata.h" > "$glog" 2>&1 || true
-  local gs=NONE; grep -q ": OK:" "$glog" && gs=PASSED; grep -q "MISMATCH" "$glog" && gs=FAILED
+  # the model source's check against PyTorch, as model.json records it (scripts/model.py refuses a failed one)
+  local glog="$OUT/logs/$k.golden.log"
+  python3 "$HERE/scripts/model.py" "$run" > "$glog" 2>&1 || true
+  local gs=FAILED; grep -q "reference passed" "$glog" && gs=PASSED
   row "$k" golden "$gs" "$(sed -n 's/.*largest error \([^ ]*\) (tolerance \([^)]*\)).*/\1 \2/p' "$glog")"
   host "$k" ideal --ideal-latency 0 --runs "$RUNS"
   # the engine's key invariant: on ideal memory the kernel takes bambu's own testbench cycles less the 2 of the

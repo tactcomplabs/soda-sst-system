@@ -2,11 +2,11 @@
 # A PolyBench kernel (MINI, float32) from PyTorch to Verilog, and the Verilog run in SST without a
 # core, against bambu's own testbench's expected output:
 #
-#   1. sb_cli scaffolds the experiment and soda-opt + bambu make the Verilog. The testbench uses the
-#      kernel's real inputs (PolyBench's init_array, through soda-benchmarks' --emit-testdata) and bambu
-#      runs the lowered kernel natively on them; its result is compared with PyTorch's
-#      (scripts/check_golden.py), and the Verilog, run in Verilator, is checked against it
-#      (07_results.txt)
+#   1. soda-benchmarks makes the kernel's model directory (docs/ModelFormat.md): sb_cli's bambu-tb
+#      backend, stage model. soda-opt and bambu make the Verilog; bambu's testbench runs the lowered
+#      kernel natively on its real inputs (PolyBench's init_array), soda-benchmarks compares that with
+#      PyTorch's result, and the Verilog, run in Verilator, is checked against it (07_results.txt).
+#      model.json records it all; scripts/model.py refuses a model whose check did not pass
 #   2. build_kernel.sh makes the verilator-sst Direct model of the kernel
 #   3. CMake builds this repository's SST elements
 #   4. SST runs the kernel on an ideal memory (the timing of bambu's testbench) and behind an L1
@@ -33,35 +33,26 @@ RUNS="${RUNS:-1}"
 . "$TORCH_MLIR_DIR/venv/bin/activate"
 export PYTHONPATH="$TORCH_MLIR_DIR/build/tools/torch-mlir/python_packages/torch_mlir:$SB"
 
-# 1. Verilog
+# 1. the model directory
 EXP="$WORK/exp"
 RUN="$EXP/output/bambu-devpanda-tb/baseline"
-# a build from before the testbench used real inputs is thrown away
-[ -f "$EXP/output/bambu_testbench.c" ] || rm -rf "$EXP" "$WORK/model"
-if [ ! -f "$RUN/07_results.txt" ]; then
+# a build from before soda-benchmarks wrote model.json is thrown away
+[ -f "$RUN/model.json" ] || rm -rf "$EXP" "$WORK/model"
+if [ ! -f "$RUN/model.json" ]; then
   # sb_cli creates the experiment under soda-benchmarks and registers it there; move it out and
   # leave soda-benchmarks as it was
   registry_dirty="$(git -C "$SB" status --porcelain benches/experiments/registry.py)"
   rm -rf "$EXP"
   created="$(cd "$SB" && python -m sb_cli init --benchmark_name "$KERNEL" \
-      --dataset MINI --dtype float32 --device nangate45 --clock_period 5 --flow baseline --stage llvm \
-      --output_dir "$EXP" | sed -n 's/.*Created experiment: //p')"
+      --dataset MINI --dtype float32 --device nangate45 --clock_period 5 --flow baseline \
+      --backend bambu-tb --stage model --output_dir "$EXP" | sed -n 's/.*Created experiment: //p')"
   rm -f "$EXP"
   mv "$created" "$EXP"
   [ -z "$registry_dirty" ] && git -C "$SB" checkout benches/experiments/registry.py
-  # the kernel's inputs and PyTorch's results (soda-benchmarks' testdata.h, which the cpu backend
-  # uses too), and bambu's testbench made from them
-  make -C "$EXP" SCRIPTS_DIR="$SB/scripts" output/testdata.h
-  python3 "$HERE/scripts/gen_bambu_tb.py" "$EXP/output/testdata.h" "$EXP/output/bambu_testbench.c"
-  cat >> "$EXP/Makefile" <<'MK'
-
-SIMULATION_FILE_PATH=$(ODIR)/bambu_testbench.c
-include $(SCRIPTS_DIR)/mkinc/llvm_to_verilog_devpanda_tb.mk
-MK
-  make -C "$EXP" SCRIPTS_DIR="$SB/scripts" output/bambu-devpanda-tb/baseline/07_results.txt
+  make -C "$EXP" model
 fi
 echo "bambu testbench (Verilator): $(cat "$RUN/07_results.txt")   (pass, cycles)"
-python3 "$HERE/scripts/check_golden.py" "$RUN" "$EXP/output/testdata.h"
+python3 "$HERE/scripts/model.py" "$RUN"
 
 # 2. the kernel's verilator-sst model, 3. the SST elements
 [ -f "$WORK/model/build/libverilatorsst${KERNEL}Direct.dylib" ] || "$HERE/scripts/build_kernel.sh" "$RUN" "$KERNEL" "$WORK/model"

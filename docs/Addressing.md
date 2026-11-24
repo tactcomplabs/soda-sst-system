@@ -16,8 +16,8 @@ script makes it again).
 | PyTorch source | `soda-benchmarks/benches/PolyBenchPyTorch/linear_algebra/blas/gemm/gemm.py` (`C := alpha*A*B + beta*C`) |
 | Experiment (sb_cli) | `build/gemm/exp/` (`torchscript.py`, `Makefile`; MINI is NI=20, NJ=25, NK=30, float32) |
 | LLVM IR from soda-opt | `build/gemm/exp/output/05_llvm_baseline.ll`: `forward_kernel(ptr x6)`, with `malloc`/`free` declared |
-| Test data | `build/gemm/exp/output/testdata.h` (PolyBench's inputs and PyTorch's result) and `bambu_testbench.c`, the testbench bambu runs, made from it by `scripts/gen_bambu_tb.py` |
-| bambu output | `build/gemm/exp/output/bambu-devpanda-tb/baseline/`: `forward_kernel.v` (the kernel), `panda_libtech.v`, `tb_init.mem`, `tb_expected.mem`, `bambu-log`, `HLS_output/simulation/` (bambu's own testbench and the `mem_*.dat` initial values) |
+| Test data | `build/gemm/exp/output/testdata.h` (PolyBench's inputs and PyTorch's result) and `bambu_testbench.c`, the testbench bambu runs, made from it by soda-benchmarks' `scripts/gen_bambu_tb.py` |
+| bambu output | `build/gemm/exp/output/bambu-devpanda-tb/baseline/`: `forward_kernel.v` (the kernel), `panda_libtech.v`, `tb_init.mem`, `tb_expected.mem`, `bambu-log`, `HLS_output/simulation/` (bambu's own testbench and the `mem_*.dat` initial values), and `model.json` ([ModelFormat](ModelFormat.md)) |
 | verilator-sst model | `build/gemm/model/` (from `forward_kernel.v` and `panda_libtech.v`, by `scripts/build_kernel.sh`), with `kernel_memory.json` |
 
 The kernel module is `forward_kernel`: `clock`, `reset` (active low), `start_port`, `done_port`,

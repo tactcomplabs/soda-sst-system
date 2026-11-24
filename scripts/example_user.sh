@@ -30,7 +30,9 @@ export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 . "$HERE/scripts/judge.sh"
 example() {   # example <kernel> <program>
   local kernel="$1" prog="$2" work="$HERE/build/$1"
-  [ -f "$work/model/build/libverilatorsst${kernel}Direct.dylib" ] || "$HERE/scripts/polybench_host.sh" "$kernel"
+  # a build without model.json (docs/ModelFormat.md) is rebuilt; polybench_host.sh throws the old one away
+  [ -f "$work/model/build/libverilatorsst${kernel}Direct.dylib" ] && [ -f "$work/exp/output/bambu-devpanda-tb/baseline/model.json" ] ||
+    "$HERE/scripts/polybench_host.sh" "$kernel"
   "$HERE/scripts/package_kernel.sh" "$kernel" > /dev/null
   "$RVCC" -march=rv64gc -static -O1 -I"$work/package" -I"$HERE/sw/rev" -I"$REV_SRC/common/syscalls" \
     -o "$work/$prog.exe" "$HERE/examples/rev_user/$prog.c" 2> /dev/null
@@ -66,7 +68,8 @@ if command -v "${CC:-riscv64-elf-gcc}" > /dev/null; then
   vanadis_example vadd_relu vadd_relu
   # trmm and symm carry constant tables in the kernel's memory, which the generated header writes there
   for k in trmm symm; do
-    [ -f "$HERE/build/$k/model/build/libverilatorsst${k}Direct.dylib" ] || "$HERE/scripts/polybench_host.sh" "$k"
+    [ -f "$HERE/build/$k/model/build/libverilatorsst${k}Direct.dylib" ] && [ -f "$HERE/build/$k/exp/output/bambu-devpanda-tb/baseline/model.json" ] ||
+      "$HERE/scripts/polybench_host.sh" "$k"
     "$HERE/scripts/package_kernel.sh" "$k" > /dev/null
     vanadis_example "$k" trmm_symm "-DUSE_$(echo "$k" | tr a-z A-Z)"
   done
