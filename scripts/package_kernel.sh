@@ -1,7 +1,7 @@
 #!/bin/bash
 # What a user needs to put a kernel in their own program and system, gathered in one directory:
 #
-#   scripts/package_kernel.sh <kernel> [work_dir]      (after scripts/polybench_host.sh <kernel>)
+#   scripts/package_kernel.sh <kernel> [work_dir]      (the kernel prepared: scripts/prepare_kernel.sh)
 #
 # writes <work_dir>/package/ (work_dir defaults to build/<kernel>):
 #
@@ -12,7 +12,7 @@
 #   USE.txt               how to compile the program and what to add to the SST configuration
 #
 # The kernel's hardware model (the library that add_kernel in configs/bambu_rev.py loads) stays in
-# <work_dir>/model; docs/Integrating.md explains the whole thing.
+# <work_dir>/element; docs/Integrating.md explains the whole thing.
 
 set -e -o pipefail
 
@@ -21,15 +21,14 @@ KERNEL="$1"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$HERE/scripts/env.sh"
 WORK="$(cd "${2:-$HERE/build/$KERNEL}" && pwd)"
-EXP="$WORK/exp"
-RUN="$EXP/output/bambu-devpanda-tb/baseline"
-[ -f "$WORK/model/build/libverilatorsst${KERNEL}Direct.dylib" ] || { echo "run scripts/polybench_host.sh $KERNEL first" >&2; exit 1; }
+MODEL="$WORK/model_dir"
+[ -f "$WORK/element/build/libverilatorsst${KERNEL}Direct.dylib" ] || { echo "$KERNEL is not prepared: scripts/polybench_host.sh $KERNEL, or scripts/prepare_kernel.sh <model_dir>" >&2; exit 1; }
 
 PKG="$WORK/package"
 rm -rf "$PKG"; mkdir -p "$PKG"
-python3 "$HERE/scripts/gen_kernel_api.py" "$RUN" "$PKG/${KERNEL}_kernel.h"
+python3 "$HERE/scripts/gen_kernel_api.py" "$MODEL" "$PKG/${KERNEL}_kernel.h"
 cp "$HERE/sw/rev/bambu_kernel.h" "$PKG/"
-python3 "$HERE/scripts/gen_driver.py" "$RUN" /dev/null "$PKG/${KERNEL}_globals.mem" > /dev/null
+python3 "$HERE/scripts/gen_driver.py" "$MODEL" /dev/null "$PKG/${KERNEL}_globals.mem" > /dev/null
 GLOBALS=""
 if [ -s "$PKG/${KERNEL}_globals.mem" ]; then
   GLOBALS=", globals_file=\"$PKG/${KERNEL}_globals.mem\""
@@ -39,9 +38,9 @@ fi
 
 # the same for a Vanadis core: its own bambu_kernel.h and a <kernel>_kernel.h that maps the kernel's memory
 VPKG="$PKG/vanadis"; mkdir -p "$VPKG"
-python3 "$HERE/scripts/gen_kernel_api.py" "$RUN" "$VPKG/${KERNEL}_kernel.h" --vanadis > /dev/null
+python3 "$HERE/scripts/gen_kernel_api.py" "$MODEL" "$VPKG/${KERNEL}_kernel.h" --vanadis > /dev/null
 cp "$HERE/sw/vanadis/bambu_kernel.h" "$VPKG/"
-KHEAP_SIZE="$(python3 "$HERE/scripts/kheap_size.py" "$WORK/model")"
+KHEAP_SIZE="$(python3 "$HERE/scripts/kheap_size.py" "$WORK/element")"
 cat > "$VPKG/USE.txt" <<TXT
 Kernel $KERNEL on a Vanadis core (RoCC accelerator; the same program source as for a Rev core)
 
@@ -60,7 +59,7 @@ address as --heap-target below.)
 In the SST configuration: configs/system.py (a Vanadis core, the kernel as its RoCC unit 0), or your own
 that calls the same:
 
-    sst $HERE/configs/system.py -- --exe prog.exe --device $KERNEL --model-dir $WORK/model
+    sst $HERE/configs/system.py -- --exe prog.exe --device $KERNEL --element-dir $WORK/element
 
 and put the elements on SST_LIB_PATH:   $HERE/build/elements
 The first call is slower (pages are mapped on first touch); bk_touch(ptr, bytes) maps a buffer beforehand.
@@ -81,7 +80,7 @@ In the SST configuration (Python), after the RevCPU and its memory port are made
 
     sys.path.insert(0, "$HERE/configs")
     import bambu_rev
-    kernel_if = bambu_rev.add_kernel(cpu, "$KERNEL", model_dir="$WORK/model"$GLOBALS)
+    kernel_if = bambu_rev.add_kernel(cpu, "$KERNEL", element_dir="$WORK/element"$GLOBALS)
     # then connect kernel_if's "lowlink" to the same cache as the core's (docs/Integrating.md)
     # and, with the memory configured, bambu_check.check(...) against it (docs/Addressing.md)
 

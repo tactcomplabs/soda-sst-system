@@ -12,7 +12,7 @@
 # memHierarchy, and the kernel's own heap (0x40000000 and up for bambu's default base address) is
 # just memory above the program's stack.
 #
-#   sst configs/rev_system.py -- --exe sw/rev/gemm.exe --device gemm --model-dir build/gemm/model
+#   sst configs/rev_system.py -- --exe sw/rev/gemm.exe --device gemm --element-dir build/gemm/element
 #
 
 import argparse
@@ -27,7 +27,7 @@ import bambu_model  # noqa: E402  (the kernel's defaults, the same as the C++'s)
 parser = argparse.ArgumentParser()
 parser.add_argument("--exe", required=True, help="Rev (riscv64) static executable")
 parser.add_argument("--device", required=True, help="kernel device name (gemm)")
-parser.add_argument("--model-dir", required=True, help="build_kernel.sh work directory of the kernel")
+parser.add_argument("--element-dir", required=True, help="the kernel's SST element (prepare_kernel.sh's element/)")
 parser.add_argument("--machine", default="RV64GC_Xcoproc", help="the core's extensions (RV64GC_Zicntr_Xcoproc for a program that reads rdcycle)")
 parser.add_argument("--cpu-clock", default="2.0GHz")
 parser.add_argument("--kernel-clock", default=bambu_model.KERNEL_CLOCK)
@@ -67,7 +67,7 @@ import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
 MEM_END = args.mem_end
 mem_size = args.mem_size   # Rev's memory model; its stack ends just below it (0x40000000 for 1 GiB)
 BACKEND_SIZE = args.backend_size
-bambu_check.check(args.model_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=mem_size, heap_target=args.heap_target,
+bambu_check.check(args.element_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=mem_size, heap_target=args.heap_target,
                     rev_exe=args.exe, rev_max_heap=args.max_heap)
 
 cpu = sst.Component("cpu", "revcpu.RevCPU")
@@ -89,7 +89,7 @@ ctrl = cpu.setSubComponent("memory", "revcpu.RevBasicMemCtrl")
 ctrl.addParams({"clock": args.cpu_clock, "max_loads": 64, "max_stores": 64, "ops_per_cycle": 2})
 cpu_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 
-cp_if = bambu_rev.add_kernel(cpu, args.device, args.model_dir, kernel_clock=args.kernel_clock,
+cp_if = bambu_rev.add_kernel(cpu, args.device, args.element_dir, kernel_clock=args.kernel_clock,
                              globals_file=args.globals or None, verbose=args.verbose,
                              max_cycles=args.max_cycles, stats=bool(args.stats_file), read_size=args.read_size, queue_size=args.queue_size,
                              heap_target=args.heap_target,

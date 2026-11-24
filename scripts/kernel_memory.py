@@ -3,7 +3,7 @@
 
     scripts/kernel_memory.py <bambu_dir> <out.json>
 
-bambu_dir is the output/bambu-devpanda-tb/<strategy> directory of a soda-benchmarks experiment.
+bambu_dir is the kernel's model directory (docs/ModelFormat.md), which holds bambu's output.
 The start of each object is its MEM_var_<id>_0 parameter in <top>.v, its size the size of
 HLS_output/simulation/mem_<id>.<name>.dat. Writes {"base", "end", "image_end", "objects"}: the
 kernel's memory is [base, end), empty (no objects) for a kernel that allocates none. image_end is the

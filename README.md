@@ -122,7 +122,7 @@ venv active, as the scripts do (`sb_cli` is a Python module there, not a command
 ## Use
 
 ```bash
-scripts/gemm_mini.sh        # about 3 minutes from scratch; build/gemm holds everything
+scripts/gemm_mini.sh        # about 3 minutes from scratch; build/gemm is the work directory
 ```
 
 It prints bambu's own testbench result for the kernel and the check of PyTorch's result against it,

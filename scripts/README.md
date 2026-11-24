@@ -9,6 +9,7 @@ script that needs it sources it itself.
 |---|---|
 | see the whole flow once, on gemm (about 3 minutes) | `scripts/gemm_mini.sh` |
 | take any PolyBench kernel from PyTorch to Verilog and run it without a core | `scripts/polybench_host.sh <kernel>` |
+| use a model directory I already have, from any source ([ModelFormat](../docs/ModelFormat.md)) | `scripts/prepare_kernel.sh <model_dir>` |
 | then run it on a Rev core | `scripts/polybench_rev.sh <kernel>` |
 | or on a Vanadis core | `scripts/polybench_vanadis.sh <kernel>` |
 | several different kernels on one Vanadis core | `scripts/polybench_vanadis_multi.sh <k1> <k2> [<k3> [<k4>]]` |
@@ -16,15 +17,16 @@ script that needs it sources it itself.
 | regenerate the topology pictures | `scripts/gen_topology.sh` |
 | regenerate every number in docs/Results.md | `scripts/results.sh` (after `polybench_host.sh` for each kernel) |
 
-`polybench_host.sh` comes first for any kernel: it makes the Verilog, the model and the testbench
-data (`build/<kernel>/`) that the other scripts read. Kernel names are those soda-benchmarks lists ([README, Needs](../README.md#needs)).
+A kernel is prepared first: `prepare_kernel.sh` makes its work directory, `build/<kernel>/`, from its model directory
+(the link `model_dir` and the SST element `element/`), and the other scripts read that. `polybench_host.sh` has
+soda-benchmarks make the model directory (in `build/sb/<kernel>/`) and then prepares it. Kernel names are those soda-benchmarks lists ([README, Needs](../README.md#needs)).
 
 ## Running a kernel in SST
 
 | Script | Runs |
 |---|---|
 | `gemm_mini.sh` | gemm end to end: PyTorch, Verilog, verilator-sst model, then SST with no core, on a Vanadis core and a Rev core |
-| `polybench_host.sh` | one kernel: PyTorch to Verilog, checked against bambu's own testbench and PyTorch, then in SST with no core ([`configs/kernel.py`](../configs/README.md#kernelpy)) on an ideal memory and behind an L1 |
+| `polybench_host.sh` | one kernel: PyTorch to Verilog by soda-benchmarks, checked against bambu's own testbench and PyTorch, prepared, then in SST with no core ([`configs/kernel.py`](../configs/README.md#kernelpy)) on an ideal memory and behind an L1 |
 | `polybench_rev.sh` | on a Rev core, with a generic driver program generated from bambu's testbench ([`configs/rev_system.py`](../configs/README.md#rev_systempy)) |
 | `polybench_vanadis.sh` | on a Vanadis core as a RoCC accelerator ([`configs/system.py`](../configs/README.md#systempy)) |
 | `polybench_vanadis_multi.sh` | two to four different kernels on one Vanadis core |
@@ -47,7 +49,8 @@ These are in [`tests/`](../tests/README.md). You do not need them to use a kerne
 
 | File | Does |
 |---|---|
-| `build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel and installs it where `SST_LIB_PATH` can find it |
+| `prepare_kernel.sh` | makes a kernel's work directory from its model directory: checks `model.json`, links `model_dir`, builds `element/` with `build_kernel.sh`, and builds this repository's SST elements |
+| `build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel (the element) and installs it where `SST_LIB_PATH` can find it |
 | `kernel_memory.py`, `kheap_size.py` | where the kernel's own memory is (`kernel_memory.json`), and how much a Vanadis program must reserve for it |
 | `model.py` | reads a model directory's `model.json` ([docs/ModelFormat.md](../docs/ModelFormat.md)), the one reader of the format; refuses a model this repository cannot run, such as one whose check against the framework did not pass |
 | `gen_driver.py` | turns bambu's testbench image into the data of the generic driver program (`sw/driver.c`, `sw/rev/driver.c`) |

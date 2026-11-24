@@ -5,9 +5,9 @@
 #
 #   scripts/build_kernel.sh <bambu_dir> <name> <out_dir>
 #
-#   bambu_dir  the output/bambu-devpanda-tb/<strategy> directory of a soda-benchmarks experiment
+#   bambu_dir  the kernel's model directory (docs/ModelFormat.md): bambu's output
 #   name       device name; the SST library is verilatorsst<name>Direct
-#   out_dir    work directory
+#   out_dir    the element directory (scripts/prepare_kernel.sh gives <work_dir>/element)
 #
 # The top module is the kernel's own module (TOP_FNAME, default forward_kernel), with the ports
 # bambu gives it: clock, reset, start_port, P0.., the memory ports and done_port.

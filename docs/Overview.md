@@ -40,16 +40,19 @@ For readers from the hardware side who have not used SST. The terms in the order
 
 ![From a kernel to a system](img/flow_and_hosts.svg)
 
-**1. The flow builds the kernel once.** `scripts/polybench_host.sh <kernel>` runs PyTorch → soda-opt
-→ bambu → Verilator and leaves everything in `build/<kernel>/`. Every other step reads from there,
-so this script always runs first, whichever core you use later.
+**1. The flow builds the kernel once.** `scripts/polybench_host.sh <kernel>` has soda-benchmarks run PyTorch →
+soda-opt → bambu, which leaves the kernel's model directory ([ModelFormat](ModelFormat.md)) in its experiment,
+`build/sb/<kernel>/`. `scripts/prepare_kernel.sh` then makes the kernel's work directory, `build/<kernel>/`, from that
+model directory, wherever it came from. Every other step reads from the work directory, so a kernel is prepared first,
+whichever core you use later.
 
 | Artifact | What it is | Who reads it |
 |---|---|---|
-| `build/<kernel>/model/` | the Verilated kernel as an SST subcomponent library (`--model-dir`) | every SST configuration |
-| `model/kernel_memory.json` | where the kernel's own memory is and how large it is (see [below](#the-kernels-own-memory)) | `bambu_check`, relocation, `kheap_size.py` |
-| `exp/output/bambu-devpanda-tb/baseline/` | bambu's testbench: the input image and the expected output (`--run-dir`) | the no-core run; `gen_driver.py` for the generic programs |
+| `build/<kernel>/model_dir` | a link to the kernel's model directory: bambu's Verilog, its testbench's input image and expected output, and `model.json` (`--model`) | the no-core run; `gen_driver.py` and `gen_kernel_api.py` |
+| `build/<kernel>/element/` | the Verilated kernel as an SST subcomponent library, built by `prepare_kernel.sh` (`--element-dir`) | every SST configuration |
+| `element/kernel_memory.json` | where the kernel's own memory is and how large it is (see [below](#the-kernels-own-memory)) | `bambu_check`, relocation, `kheap_size.py` |
 | `build/<kernel>/package/` | a C header to call the kernel from your own program (`package_kernel.sh`) | your program |
+| `build/sb/<kernel>/` | soda-benchmarks' experiment, where `polybench_host.sh` has the model directory made | `polybench_host.sh` only |
 | `build/elements/` | this repository's SST element libraries (`sodakernel`, `sodarev`, and `sodaexample` for `examples/rev_memcoproc`) | SST, through `SST_LIB_PATH` |
 
 **2. One engine, three owners.** `BambuKernelEngine` turns the kernel's native bambu memory ports into
@@ -166,14 +169,13 @@ images), not the framework the kernel came from, so any kernel bambu builds with
 - **A bambu output directory of your own,** such as a TensorFlow or TFLite model: soda-benchmarks' `models/` Makefiles
   make one (tf-opt in place of torch-mlir, the same soda-opt and bambu after it) with
   `make output/bambu-devpanda-tb/baseline/07_results.txt BAMBU_DEVICE=nangate45 BAMBU_MEMPOLICY=NO_BRAM`; their own
-  defaults are an FPGA device and `ALL_BRAM`, not the settings of [The bambu side](#the-bambu-side). Then `scripts/build_kernel.sh <bambu_dir>
-  <name> <model_dir>` builds the model, `scripts/kernel_memory.py <bambu_dir> <model_dir>/kernel_memory.json` records
-  its memory, and `configs/kernel.py -- --device <name> --run-dir <bambu_dir> --model-dir <model_dir>` runs it without a
-  core, checked against bambu's `tb_expected.mem`. The TensorFlow model `models/tensorflow/EELS` passes this way
+  defaults are an FPGA device and `ALL_BRAM`, not the settings of [The bambu side](#the-bambu-side). Such a directory has no `model.json`, so
+  `prepare_kernel.sh` refuses it; by hand, `scripts/build_kernel.sh <bambu_dir> <name> <work_dir>/element` builds the
+  element (and its `kernel_memory.json`), and `configs/kernel.py -- --device <name> --model <bambu_dir> --element-dir
+  <work_dir>/element` runs it without a core, checked against bambu's `tb_expected.mem`. The TensorFlow model `models/tensorflow/EELS` passes this way
   (built as above, with its Makefile's 10 ns clock period; add `BAMBU_CLOCK_PERIOD=5` to match the PolyBench kernels). There
-  is no check against the framework's own result, and the scripts for a core expect `sb_cli`'s layout: a work
-  directory whose `model/` is the model and whose `exp/output/bambu-devpanda-tb/baseline` is the bambu directory
-  (links will do). EELS passes on a Vanadis core that way (`polybench_vanadis.sh eels <work_dir>`).
+  is no check against the framework's own result. The scripts for a core take a work directory whose `element/` is
+  the element and whose `model_dir` links to the bambu directory. EELS passes on a Vanadis core that way (`polybench_vanadis.sh eels <work_dir>`).
 - **C kernels** do not: soda-benchmarks' C route needs `m_axi` pragmas, so bambu gives the kernel AXI ports instead
   of the native ones.
 

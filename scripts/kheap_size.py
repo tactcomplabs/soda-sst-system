@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The size, rounded up to a page, of the memory a kernel needs reserved in a Vanadis program
-(sw/link.ld KHEAP_SIZE): the end of its memory in <model_dir>/kernel_memory.json less its base.
+(sw/link.ld KHEAP_SIZE): the end of its memory in <element_dir>/kernel_memory.json less its base.
 
-    scripts/kheap_size.py <model_dir>        prints 0x61000 (gemm), 0x62000 (trmm), ...
+    scripts/kheap_size.py <element_dir>        prints 0x61000 (gemm), 0x62000 (trmm), ...
 """
 import json
 import sys

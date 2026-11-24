@@ -3,11 +3,11 @@
 #
 # A bambu kernel (verilator-sst Direct model) on a memory system, through BambuKernelHost.
 #
-#   sst configs/kernel.py -- --device gemm --run-dir build/gemm/exp/output/bambu-devpanda-tb/baseline \
-#       --model-dir build/gemm/model [--no-cache] [--mem-latency 50ns]
+#   sst configs/kernel.py -- --device gemm --model build/gemm/model_dir \
+#       --element-dir build/gemm/element [--no-cache] [--mem-latency 50ns]
 #
-# --run-dir is the bambu output directory (tb_init.mem, tb_expected.mem); --model-dir is
-# scripts/build_kernel.sh's work directory for the same kernel.
+# --model is the kernel's model directory (docs/ModelFormat.md; bambu's tb_init.mem, tb_expected.mem);
+# --element-dir is its SST element (scripts/prepare_kernel.sh's element/).
 #
 
 import argparse
@@ -21,8 +21,8 @@ import bambu_model  # noqa: E402  (the kernel's defaults, the same as the C++'s)
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--device", required=True, help="device name the model was built with")
-parser.add_argument("--run-dir", required=True, help="bambu output directory of the kernel")
-parser.add_argument("--model-dir", required=True, help="build_kernel.sh work directory")
+parser.add_argument("--model", required=True, help="the kernel's model directory (docs/ModelFormat.md)")
+parser.add_argument("--element-dir", required=True, help="the kernel's SST element (prepare_kernel.sh's element/)")
 parser.add_argument("--clock", default=bambu_model.KERNEL_CLOCK, help="kernel clock (default %s)" % bambu_model.KERNEL_CLOCK)
 parser.add_argument("--no-cache", action="store_true", help="kernel straight on the memory controller")
 parser.add_argument("--mem-latency", default="50ns", help="DRAM access time (default 50ns)")
@@ -46,18 +46,18 @@ import bambu_stats  # noqa: E402
 if args.stats_file:
     bambu_stats.output(args.stats_file)
 
-bambu_model.add_library(args.model_dir)
+bambu_model.add_library(args.element_dir)
 
-run = os.path.abspath(args.run_dir)
+run = os.path.abspath(args.model)
 
 # the memory is the 1 GiB window that holds bambu's image: from where the kernel was built (--base-address,
 # 0x40000000 by default; BAMBU_BASE_ADDRESS in the flow), rounded down to 1 GiB
-heap = bambu_check.heap(args.model_dir)
+heap = bambu_check.heap(args.element_dir)
 KERNEL_BASE = heap[0] if heap else 0x40000000
 MEM_START = KERNEL_BASE & ~0x3FFFFFFF
 MEM_END = MEM_START + (1 << 30) - 1
 BACKEND_SIZE = "1GiB"
-bambu_check.check(args.model_dir, MEM_START, MEM_END, BACKEND_SIZE, heap_target=args.heap_target, host=True)
+bambu_check.check(args.element_dir, MEM_START, MEM_END, BACKEND_SIZE, heap_target=args.heap_target, host=True)
 
 host = sst.Component("kernel0", "sodakernel.BambuKernelHost")
 if args.stats_file:
@@ -75,8 +75,8 @@ host.addParams({
 })
 host.addParams(dict(zip(("validStart", "validEnd"), bambu_check.valid_range(MEM_START, MEM_END, BACKEND_SIZE))))
 if args.heap_target is not None:
-    host.addParams(bambu_check.relocation_params(args.model_dir, args.heap_target, host=True))   # all of the image
-bambu_model.add_model(host, args.device, args.model_dir, args.clock)
+    host.addParams(bambu_check.relocation_params(args.element_dir, args.heap_target, host=True))   # all of the image
+bambu_model.add_model(host, args.device, args.element_dir, args.clock)
 host_mem = host.setSubComponent("memory", "memHierarchy.standardInterface")
 
 mem = sst.Component("memory0", "memHierarchy.MemController")

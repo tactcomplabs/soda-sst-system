@@ -4,8 +4,8 @@ Checks of specific behaviour. You do not need them to use a kernel. Run them aft
 engine, the relocation, the checks or the configurations, to confirm the cases that were
 investigated still behave as [Addressing](../docs/Addressing.md) describes.
 
-Each script builds on the kernel's `build/<kernel>/`, so run `scripts/gemm_mini.sh` (or
-`scripts/polybench_host.sh <kernel>`) first.
+Each script builds on the kernel's work directory, `build/<kernel>/`, so run `scripts/gemm_mini.sh` (or
+`scripts/polybench_host.sh <kernel>`, or `scripts/prepare_kernel.sh <model_dir>`) first.
 
 | Script | Checks | Run it after changing |
 |---|---|---|

@@ -31,7 +31,7 @@ export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 example() {   # example <kernel> <program>
   local kernel="$1" prog="$2" work="$HERE/build/$1"
   # a build without model.json (docs/ModelFormat.md) is rebuilt; polybench_host.sh throws the old one away
-  [ -f "$work/model/build/libverilatorsst${kernel}Direct.dylib" ] && [ -f "$work/exp/output/bambu-devpanda-tb/baseline/model.json" ] ||
+  [ -f "$work/element/build/libverilatorsst${kernel}Direct.dylib" ] && [ -f "$work/model_dir/model.json" ] ||
     "$HERE/scripts/polybench_host.sh" "$kernel"
   "$HERE/scripts/package_kernel.sh" "$kernel" > /dev/null
   "$RVCC" -march=rv64gc -static -O1 -I"$work/package" -I"$HERE/sw/rev" -I"$REV_SRC/common/syscalls" \
@@ -39,7 +39,7 @@ example() {   # example <kernel> <program>
   mkdir -p "$work/example_run"
   echo "== $prog on your own system (examples/rev_user)"
   (cd "$work/example_run" &&
-    sst "$HERE/examples/rev_user/system.py" -- --exe "$work/$prog.exe" --device "$kernel" --model-dir "$work/model" 2>&1 |
+    sst "$HERE/examples/rev_user/system.py" -- --exe "$work/$prog.exe" --device "$kernel" --element-dir "$work/element" 2>&1 |
       grep -E "call|bicg|vadd_relu|PASSED|FAILED|FATAL|Simulation is complete") | judged "$prog on Rev" || true
 }
 
@@ -48,12 +48,12 @@ vanadis_example() {   # vanadis_example <kernel> <program> [defines]: the same p
   local cc="${CC:-riscv64-elf-gcc}"
   "$cc" -march=rv64imafd -mabi=lp64d -O1 -mno-relax -nostdlib -static -ffreestanding $defs -I"$work/package/vanadis" \
     -I"$HERE/sw" -T "$HERE/sw/link.ld" -Wl,--no-warn-rwx-segments \
-    -Wl,--defsym=KHEAP_SIZE="$("$HERE/scripts/kheap_size.py" "$work/model")" \
+    -Wl,--defsym=KHEAP_SIZE="$("$HERE/scripts/kheap_size.py" "$work/element")" \
     -o "$work/$prog.vanadis.exe" "$HERE/sw/crt0.S" "$HERE/examples/rev_user/$prog.c"
   mkdir -p "$work/example_run_vanadis"
   echo "== $prog on a Vanadis core (configs/system.py)"
   (cd "$work/example_run_vanadis" && rm -f stdout-* stderr-* &&
-    sst "$HERE/configs/system.py" -- --exe "$work/$prog.vanadis.exe" --device "$kernel" --model-dir "$work/model" 2>&1 |
+    sst "$HERE/configs/system.py" -- --exe "$work/$prog.vanadis.exe" --device "$kernel" --element-dir "$work/element" 2>&1 |
       grep -E "FATAL|Simulation is complete" ; cat stdout-*) | judged "$prog${defs:+ ($defs)} on Vanadis" || true
 }
 
@@ -68,7 +68,7 @@ if command -v "${CC:-riscv64-elf-gcc}" > /dev/null; then
   vanadis_example vadd_relu vadd_relu
   # trmm and symm carry constant tables in the kernel's memory, which the generated header writes there
   for k in trmm symm; do
-    [ -f "$HERE/build/$k/model/build/libverilatorsst${k}Direct.dylib" ] && [ -f "$HERE/build/$k/exp/output/bambu-devpanda-tb/baseline/model.json" ] ||
+    [ -f "$HERE/build/$k/element/build/libverilatorsst${k}Direct.dylib" ] && [ -f "$HERE/build/$k/model_dir/model.json" ] ||
       "$HERE/scripts/polybench_host.sh" "$k"
     "$HERE/scripts/package_kernel.sh" "$k" > /dev/null
     vanadis_example "$k" trmm_symm "-DUSE_$(echo "$k" | tr a-z A-Z)"
@@ -83,13 +83,13 @@ if command -v "${CC:-riscv64-elf-gcc}" > /dev/null; then
   $cc $cflags -DBK_UNIT=0 -I"$gw/package/vanadis" -c -o "$tw/gemm_unit.o" "$HERE/examples/rev_user/kernel_unit_gemm.c"
   $cc $cflags -DBK_UNIT=1 -I"$bw/package/vanadis" -c -o "$tw/bicg_unit.o" "$HERE/examples/rev_user/kernel_unit_bicg.c"
   $cc $cflags -T "$HERE/sw/link.ld" -Wl,--no-warn-rwx-segments \
-    -Wl,--defsym=KHEAP_SIZE="$("$HERE/scripts/kheap_size.py" "$gw/model")" -Wl,--defsym=KHEAP1=0x50000000 \
-    -Wl,--defsym=KHEAP1_SIZE="$("$HERE/scripts/kheap_size.py" "$bw/model")" -o "$tw/two_kernels.exe" \
+    -Wl,--defsym=KHEAP_SIZE="$("$HERE/scripts/kheap_size.py" "$gw/element")" -Wl,--defsym=KHEAP1=0x50000000 \
+    -Wl,--defsym=KHEAP1_SIZE="$("$HERE/scripts/kheap_size.py" "$bw/element")" -o "$tw/two_kernels.exe" \
     "$HERE/sw/crt0.S" "$HERE/examples/rev_user/two_kernels.c" "$tw/gemm_unit.o" "$tw/bicg_unit.o"
   echo "== two_kernels on a Vanadis core: gemm on unit 0, bicg on unit 1 (configs/system.py)"
   (cd "$tw" && rm -f stdout-* stderr-* &&
-    sst "$HERE/configs/system.py" -- --exe two_kernels.exe --device gemm --model-dir "$gw/model" \
-      --kernel "bicg:$bw/model:0x50000000" 2>&1 | grep -E "bambu_check|FATAL|Simulation is complete" ; cat stdout-*) |
+    sst "$HERE/configs/system.py" -- --exe two_kernels.exe --device gemm --element-dir "$gw/element" \
+      --kernel "bicg:$bw/element:0x50000000" 2>&1 | grep -E "bambu_check|FATAL|Simulation is complete" ; cat stdout-*) |
     judged "two_kernels on Vanadis" || true
 fi
 judged_exit

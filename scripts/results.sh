@@ -6,7 +6,8 @@
 #   RUNS   kernel runs back to back in each run (default 3; the first has cold caches)
 #   JOBS   kernels measured at once (default 4; each kernel's own runs are one after another)
 #   FRESH  1: first rebuild each kernel from PyTorch with scripts/polybench_host.sh, one at a time (the
-#          builds share build/elements), moving the old build to build/_previous/<kernel>. Use it for
+#          builds share build/elements), moving the old build and its soda-benchmarks experiment
+#          (build/sb/<kernel>) to build/_previous/. Use it for
 #          numbers to publish, so none rests on an older build or an older soda-benchmarks.
 #
 # For each kernel: bambu's own testbench cycles, the check of bambu's native run against PyTorch, and
@@ -43,13 +44,18 @@ if [ "${FRESH:-0}" = 1 ]; then
   mkdir -p "$HERE/build/_previous"
   for k in $KERNELS; do
     echo "results.sh: rebuilding $k from PyTorch"
-    if [ -d "$HERE/build/$k" ]; then rm -rf "$HERE/build/_previous/$k"; mv "$HERE/build/$k" "$HERE/build/_previous/$k"; fi
+    for d in "$k" "sb/$k"; do   # the work directory and soda-benchmarks' experiment
+      if [ -d "$HERE/build/$d" ]; then
+        rm -rf "$HERE/build/_previous/$d"; mkdir -p "$(dirname "$HERE/build/_previous/$d")"
+        mv "$HERE/build/$d" "$HERE/build/_previous/$d"
+      fi
+    done
     "$HERE/scripts/polybench_host.sh" "$k" > "$OUT/logs/$k.build.log" 2>&1 ||
       { echo "results.sh: building $k failed: $OUT/logs/$k.build.log" >&2; exit 1; }
   done
 fi
 for k in $KERNELS; do
-  [ -f "$HERE/build/$k/model/build/libverilatorsst${k}Direct.dylib" ] ||
+  [ -f "$HERE/build/$k/element/build/libverilatorsst${k}Direct.dylib" ] ||
     { echo "results.sh: $k is not built: scripts/polybench_host.sh $k" >&2; exit 1; }
 done
 
@@ -94,28 +100,28 @@ cycles() {
 # host K NAME ARGS...: configs/kernel.py (the no-core path) on kernel K
 host() {
   local k="$1" name="$2"; shift 2
-  local log="$OUT/logs/$k.$name.log" run="$HERE/build/$k/exp/output/bambu-devpanda-tb/baseline"
+  local log="$OUT/logs/$k.$name.log" model="$HERE/build/$k/model_dir"
   mkdir -p "$OUT/runs/$k.$name"
   (cd "$OUT/runs/$k.$name" &&
-    sst "$HERE/configs/kernel.py" -- --device "$k" --run-dir "$run" --model-dir "$HERE/build/$k/model" "$@") > "$log" 2>&1 || true
+    sst "$HERE/configs/kernel.py" -- --device "$k" --model "$model" --element-dir "$HERE/build/$k/element" "$@") > "$log" 2>&1 || true
   local rw
   rw="$(grep -E "PASSED: [0-9]+ kernel cycles" "$log" | head -1 | sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 \2/')"
   row "$k" "$name" "$(status "$log")" "$(cycles "$log")" "${rw:-}"
 }
 
 measure() {
-  local k="$1" run="$HERE/build/$1/exp/output/bambu-devpanda-tb/baseline"
-  row "$k" bambu PASSED "$(awk '{print $2}' "$run/07_results.txt")"
+  local k="$1" model="$HERE/build/$1/model_dir"
+  row "$k" bambu PASSED "$(awk '{print $2}' "$model/07_results.txt")"
   # the model source's check against PyTorch, as model.json records it (scripts/model.py refuses a failed one)
   local glog="$OUT/logs/$k.golden.log"
-  python3 "$HERE/scripts/model.py" "$run" > "$glog" 2>&1 || true
+  python3 "$HERE/scripts/model.py" "$model" > "$glog" 2>&1 || true
   local gs=FAILED; grep -q "reference passed" "$glog" && gs=PASSED
   row "$k" golden "$gs" "$(sed -n 's/.*largest error \([^ ]*\) (tolerance \([^)]*\)).*/\1 \2/p' "$glog")"
   host "$k" ideal --ideal-latency 0 --runs "$RUNS"
   # the engine's key invariant: on ideal memory the kernel takes bambu's own testbench cycles less the 2 of the
   # reset/start handshake (docs/Results.md); any other number means the engine's timing changed
   local b i
-  b="$(awk '{print $2}' "$run/07_results.txt")"
+  b="$(awk '{print $2}' "$model/07_results.txt")"
   i="$(awk -F'\t' '$2 == "ideal" {split($4, a, " "); print a[1]}' "$OUT/runs/$k.tsv")"
   if [ -n "$i" ] && [ -n "$b" ] && [ "$i" = "$((b - 2))" ]; then row "$k" invariant PASSED "ideal = bambu - 2"
   else row "$k" invariant FAILED "bambu ${b:-none}, ideal ${i:-none}: not bambu - 2"; fi
@@ -137,11 +143,11 @@ gemm_extras() {
   host gemm l1_readsize1 --mem-latency 50ns --runs "$RUNS" --read-size 1
   log="$OUT/logs/gemm.rev_readsize0.log"
   (cd "$w/rev_run" && sst "$HERE/configs/rev_system.py" -- --exe "$w/driver_rev.exe" --device gemm \
-     --model-dir "$w/model" --globals "$w/kernel_globals.mem" --read-size 0) > "$log" 2>&1 || true
+     --element-dir "$w/element" --globals "$w/kernel_globals.mem" --read-size 0) > "$log" 2>&1 || true
   row gemm rev_readsize0 "$(status "$log")" "$(cycles "$log")"
   log="$OUT/logs/gemm.vanadis_readsize0.log"
   (cd "$w/vanadis_run" && rm -f stdout-* stderr-* &&
-     sst "$HERE/configs/system.py" -- --exe driver_vanadis.exe --device gemm --model-dir "$w/model" --read-size 0 &&
+     sst "$HERE/configs/system.py" -- --exe driver_vanadis.exe --device gemm --element-dir "$w/element" --read-size 0 &&
      cat stdout-*) > "$log" 2>&1 || true
   row gemm vanadis_readsize0 "$(status "$log")" "$(cycles "$log")"
   log="$OUT/logs/gemm.overlap.log"

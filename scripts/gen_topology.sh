@@ -21,7 +21,7 @@ command -v dot > /dev/null || { echo "gen_topology.sh: Graphviz (dot) is not ins
 export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 
 B="$HERE/build"
-M="$B/gemm/model"
+M="$B/gemm/element"
 OUT="$HERE/docs/img/topology"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -43,11 +43,11 @@ title() {
 cmd() {
   case "$1" in
     baseline)         echo "$HERE/configs/baseline.py" ;;
-    host)             echo "$HERE/configs/kernel.py -- --device gemm --run-dir $B/gemm/run --model-dir $M" ;;
-    host_pair)        echo "$HERE/configs/kernel_pair.py -- --device gemm --run-dir $B/gemm/run --model-dir $M" ;;
-    vanadis)          echo "$HERE/configs/system.py -- --exe $HERE/sw/gemm --device gemm --model-dir $M" ;;
-    vanadis_4kernels) echo "$HERE/configs/system.py -- --exe $B/multi_gemm_symm_mvt_syrk/drivern.exe --device gemm --model-dir $M --kernel symm:$B/symm/model:0x50000000 --kernel mvt:$B/mvt/model:0x51000000 --kernel syrk:$B/syrk/model:0x52000000" ;;
-    rev)              echo "$HERE/configs/rev_system.py -- --exe $HERE/sw/rev/gemm.exe --device gemm --model-dir $M" ;;
+    host)             echo "$HERE/configs/kernel.py -- --device gemm --model $B/gemm/model_dir --element-dir $M" ;;
+    host_pair)        echo "$HERE/configs/kernel_pair.py -- --device gemm --model $B/gemm/model_dir --element-dir $M" ;;
+    vanadis)          echo "$HERE/configs/system.py -- --exe $HERE/sw/gemm --device gemm --element-dir $M" ;;
+    vanadis_4kernels) echo "$HERE/configs/system.py -- --exe $B/multi_gemm_symm_mvt_syrk/drivern.exe --device gemm --element-dir $M --kernel symm:$B/symm/element:0x50000000 --kernel mvt:$B/mvt/element:0x51000000 --kernel syrk:$B/syrk/element:0x52000000" ;;
+    rev)              echo "$HERE/configs/rev_system.py -- --exe $HERE/sw/rev/gemm.exe --device gemm --element-dir $M" ;;
     rev_plain)        echo "$HERE/configs/rev_plain.py -- --exe $HERE/sw/rev/gemm.exe" ;;
   esac
 }

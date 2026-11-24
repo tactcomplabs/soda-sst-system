@@ -5,16 +5,16 @@
 # address bambu gave it), or two different kernels, in one memory system, each moved to its own address
 # by relocation: both run at the same time on the same L1 and memory, and each checks its own result.
 #
-#   sst configs/kernel_pair.py -- --device gemm --run-dir build/gemm/exp/output/bambu-devpanda-tb/baseline \
-#       --model-dir build/gemm/model [--target0 0x40000000] [--target1 0x50000000]
-#   ... --device atax --run-dir <atax>/... --model-dir <atax>/model \
-#       --device1 gesummv --run-dir1 <gesummv>/... --model-dir1 <gesummv>/model     (two different kernels)
+#   sst configs/kernel_pair.py -- --device gemm --model build/gemm/model_dir \
+#       --element-dir build/gemm/element [--target0 0x40000000] [--target1 0x50000000]
+#   ... --device atax --model <atax>/model_dir --element-dir <atax>/element \
+#       --device1 gesummv --model1 <gesummv>/model_dir --element-dir1 <gesummv>/element     (two different kernels)
 #
 # The model must be one whose VPI accesses go to its own instance (a verilator-sst that sets
 # Verilated::threadContextp(ContextP) before them); with the plain one both instances drive one model.
 # tests/relocate_test.sh compares each instance's request counts with a single run's.
 #
-# --run-dir and --model-dir are those of configs/kernel.py. Each instance's window is all of bambu's
+# --model and --element-dir are those of configs/kernel.py. Each instance's window is all of bambu's
 # memory image (the heap and the argument data), so the two do not touch each other's data. Without
 # relocation both would use the same addresses, and the instances would corrupt each other.
 #
@@ -30,11 +30,11 @@ import bambu_model  # noqa: E402  (the kernel's defaults, the same as the C++'s)
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--device", required=True, help="device name the model was built with")
-parser.add_argument("--run-dir", required=True, help="bambu output directory of the kernel")
-parser.add_argument("--model-dir", required=True, help="build_kernel.sh work directory")
-parser.add_argument("--device1", help="instance 1's kernel, if it is a different one (then --run-dir1 and --model-dir1 too)")
-parser.add_argument("--run-dir1", help="bambu output directory of instance 1's kernel")
-parser.add_argument("--model-dir1", help="build_kernel.sh work directory of instance 1's kernel")
+parser.add_argument("--model", required=True, help="the kernel's model directory (docs/ModelFormat.md)")
+parser.add_argument("--element-dir", required=True, help="the kernel's SST element (prepare_kernel.sh's element/)")
+parser.add_argument("--device1", help="instance 1's kernel, if it is a different one (then --model1 and --element-dir1 too)")
+parser.add_argument("--model1", help="the model directory of instance 1's kernel (docs/ModelFormat.md)")
+parser.add_argument("--element-dir1", help="the SST element of instance 1's kernel (prepare_kernel.sh's element/)")
 parser.add_argument("--target0", type=lambda s: int(s, 0), default=0x40000000, help="where instance 0's memory goes")
 parser.add_argument("--target1", type=lambda s: int(s, 0), default=0x50000000, help="where instance 1's memory goes")
 parser.add_argument("--clock", default=bambu_model.KERNEL_CLOCK, help="kernel clock (default %s)" % bambu_model.KERNEL_CLOCK)
@@ -50,28 +50,28 @@ import bambu_check  # noqa: E402
 MEM_START, MEM_END, BACKEND_SIZE = 0x40000000, 0x7FFFFFFF, "1GiB"
 # instance 1 is the same kernel as instance 0 unless --device1 says otherwise
 device1 = args.device1 or args.device
-run_dir1 = args.run_dir1 or args.run_dir
-model_dir1 = args.model_dir1 or args.model_dir
-if os.path.abspath(model_dir1) == os.path.abspath(args.model_dir):
-    bambu_check.check_instances(args.model_dir, [args.target0, args.target1], MEM_START, MEM_END, BACKEND_SIZE, host=True)
+model_dir1 = args.model1 or args.model
+element_dir1 = args.element_dir1 or args.element_dir
+if os.path.abspath(element_dir1) == os.path.abspath(args.element_dir):
+    bambu_check.check_instances(args.element_dir, [args.target0, args.target1], MEM_START, MEM_END, BACKEND_SIZE, host=True)
 else:
-    for md, t in ((args.model_dir, args.target0), (model_dir1, args.target1)):
+    for md, t in ((args.element_dir, args.target0), (element_dir1, args.target1)):
         bambu_check.check(md, MEM_START, MEM_END, BACKEND_SIZE, heap_target=t, host=True)
-    bambu_check.check_disjoint([(args.model_dir, args.target0), (model_dir1, args.target1)], host=True)
+    bambu_check.check_disjoint([(args.element_dir, args.target0), (element_dir1, args.target1)], host=True)
 
-for md in (args.model_dir, model_dir1):
+for md in (args.element_dir, element_dir1):
     bambu_model.add_library(md)
 
 
 bus = sst.Component("bus", "memHierarchy.Bus")
 bus.addParams({"bus_frequency": args.clock})
 
-for i, (device, run_dir, model_dir, target) in enumerate(((args.device, args.run_dir, args.model_dir, args.target0),
-                                                          (device1, run_dir1, model_dir1, args.target1))):
-    run = os.path.abspath(run_dir)
+for i, (device, model_dir, element_dir, target) in enumerate(((args.device, args.model, args.element_dir, args.target0),
+                                                          (device1, model_dir1, element_dir1, args.target1))):
+    run = os.path.abspath(model_dir)
     # where the kernel was built (--base-address; 0x40000000 by default): its requests below it are
     # ignored, and its window starts there
-    heap = bambu_check.heap(model_dir)
+    heap = bambu_check.heap(element_dir)
     host = sst.Component("kernel%d" % i, "sodakernel.BambuKernelHost")
     host.addParams({
         "verbose": args.verbose,
@@ -81,9 +81,9 @@ for i, (device, run_dir, model_dir, target) in enumerate(((args.device, args.run
         "maxCycles": args.max_cycles,
         "runs": args.runs,
     })
-    host.addParams(bambu_check.relocation_params(model_dir, target, host=True))   # all of bambu's image
+    host.addParams(bambu_check.relocation_params(element_dir, target, host=True))   # all of bambu's image
     host.addParams(dict(zip(("validStart", "validEnd"), bambu_check.valid_range(MEM_START, MEM_END, BACKEND_SIZE))))
-    bambu_model.add_model(host, device, model_dir, args.clock)
+    bambu_model.add_model(host, device, element_dir, args.clock)
     iface = host.setSubComponent("memory", "memHierarchy.standardInterface")
     sst.Link("kernel%d_bus" % i).connect((iface, "lowlink", "1ns"), (bus, "highlink%d" % i, "1ns"))
 

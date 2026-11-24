@@ -8,10 +8,9 @@ repository noticing, and a new source only has to write the same directory.
 Use this page when you write a model source, or change what this repository needs from one.
 
 soda-benchmarks writes `model.json` with `sb_cli`'s `bambu-tb` backend (`make model` in an experiment). Here,
-`scripts/model.py` is its one reader: it checks a model against this page, and `polybench_host.sh`,
-`package_kernel.sh`, `results.sh` and `gen_kernel_api.py` get the kernel's description and reference from it. The
-core scripts still find the model directory through soda-benchmarks' experiment layout
-([Maintaining](Maintaining.md#where-the-boundaries-leak)).
+`scripts/prepare_kernel.sh <model_dir>` takes a model directory from any source: it checks it with `scripts/model.py`,
+the format's one reader, and makes the kernel's work directory, which links back to it (`build/<name>/model_dir`).
+`gen_kernel_api.py` and `results.sh` get the kernel's description and reference from it.
 
 ## The model directory
 

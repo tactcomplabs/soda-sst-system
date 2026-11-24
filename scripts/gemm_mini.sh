@@ -36,7 +36,7 @@ mkdir -p "$WORK/run"
 . "$HERE/scripts/judge.sh"
 echo "== core + kernel (Vanadis)"
 (cd "$WORK/run" && rm -f stdout-* stderr-* &&
-  sst "$HERE/configs/system.py" -- --exe "$HERE/sw/gemm" --device gemm --model-dir "$WORK/model" 2>&1 |
+  sst "$HERE/configs/system.py" -- --exe "$HERE/sw/gemm" --device gemm --element-dir "$WORK/element" 2>&1 |
     grep -E "Simulation is complete|FATAL" && cat stdout-*) | judged "gemm on a Vanadis core" || true
 
 # 6. a Rev core (needs Rev's newlib toolchain, RVCC, and a Rev with the coproc-ext branch installed)
@@ -45,7 +45,7 @@ if [ -f "$HERE/build/elements/libsodarev.dylib" ] && [ -f "${RVCC:-$HOME/git/ris
   mkdir -p "$WORK/rev_run"
   echo "== Rev core + kernel"
   (cd "$WORK/rev_run" &&
-    sst "$HERE/configs/rev_system.py" -- --exe "$HERE/sw/rev/gemm.exe" --device gemm --model-dir "$WORK/model" 2>&1 |
+    sst "$HERE/configs/rev_system.py" -- --exe "$HERE/sw/rev/gemm.exe" --device gemm --element-dir "$WORK/element" 2>&1 |
       grep -E "per run|Simulation is complete|results wrong|PASSED|FAILED|FATAL") | judged "gemm on a Rev core" || true
 else
   echo "== Rev core + kernel: skipped (no Rev coprocessor library or no Rev toolchain)"
