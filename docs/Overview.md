@@ -166,16 +166,19 @@ images), not the framework the kernel came from, so any kernel bambu builds with
   `model`), with the check against PyTorch's result in its `model.json` ([ModelFormat](ModelFormat.md)); this
   repository adds the generic driver and the header for your own program
   ([Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
-- **A bambu output directory of your own,** such as a TensorFlow or TFLite model: soda-benchmarks' `models/` Makefiles
-  make one (tf-opt in place of torch-mlir, the same soda-opt and bambu after it) with
+- **The TensorFlow model EELS:** all of it, from its own Makefile. `make model` in soda-benchmarks'
+  `models/tensorflow/EELS` (with TensorFlow's Python first on `PATH`) makes the model directory, with the check
+  against what TensorFlow computes from the model's inputs in its `model.json`, and with the settings of
+  [The bambu side](#the-bambu-side); `scripts/prepare_kernel.sh <that directory>` prepares it here (`build/eels`).
+  It passes without a core and on a Vanadis core (`polybench_vanadis.sh eels`).
+- **Any other bambu output directory,** such as a TFLite model: soda-benchmarks' `models/` Makefiles make one
+  (tf-opt in place of torch-mlir, the same soda-opt and bambu after it) with
   `make output/bambu-devpanda-tb/baseline/07_results.txt BAMBU_DEVICE=nangate45 BAMBU_MEMPOLICY=NO_BRAM`; their own
-  defaults are an FPGA device and `ALL_BRAM`, not the settings of [The bambu side](#the-bambu-side). Such a directory has no `model.json`, so
-  `prepare_kernel.sh` refuses it; by hand, `scripts/build_kernel.sh <bambu_dir> <name> <work_dir>/element` builds the
-  element (and its `kernel_memory.json`), and `configs/kernel.py -- --device <name> --model <bambu_dir> --element-dir
-  <work_dir>/element` runs it without a core, checked against bambu's `tb_expected.mem`. The TensorFlow model `models/tensorflow/EELS` passes this way
-  (built as above, with its Makefile's 10 ns clock period; add `BAMBU_CLOCK_PERIOD=5` to match the PolyBench kernels). There
-  is no check against the framework's own result. The scripts for a core take a work directory whose `element/` is
-  the element and whose `model_dir` links to the bambu directory. EELS passes on a Vanadis core that way (`polybench_vanadis.sh eels <work_dir>`).
+  defaults are an FPGA device and `ALL_BRAM`. It has no `model.json`, so `prepare_kernel.sh` refuses it. By hand,
+  `scripts/build_kernel.sh <bambu_dir> <name> <work_dir>/element` builds the element (and its `kernel_memory.json`),
+  a link `<work_dir>/model_dir` to the bambu directory makes the work directory the scripts for a core take, and
+  `configs/kernel.py -- --device <name> --model <bambu_dir> --element-dir <work_dir>/element` runs it without a
+  core. It is checked against bambu's `tb_expected.mem` only, not against the framework's own result.
 - **C kernels** do not: soda-benchmarks' C route needs `m_axi` pragmas, so bambu gives the kernel AXI ports instead
   of the native ones.
 
@@ -232,9 +235,8 @@ docs link here instead of keeping lists of their own.
   result other than bicg and mvt, element types other than float32 (the test data also supports float64),
   datasets other than MINI. Kernels of your own work through the same flow (`vadd_relu`,
   [Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
-- **A kernel that is not a PyTorch module on a Rev core, or in a program of your own.** The TensorFlow model EELS
-  passes without a core and on a Vanadis core; `package_kernel.sh` (the header for your own program) needs the model's
-  `model.json`, which soda-benchmarks writes only for a kernel `sb_cli` built. TFLite models have not been run here.
+- **A TensorFlow model on a Rev core, or in a program of your own.** EELS passes without a core and on a Vanadis
+  core. TFLite models have not been run here.
 - **More than two kernels on the no-core path.**
 - **Memory above 128 GiB.**
 - **The flow at a base of 4 GiB or more:** bambu's own testbench fails there, so the kernel was not run

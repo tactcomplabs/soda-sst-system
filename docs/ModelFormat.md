@@ -38,7 +38,7 @@ bicg, as soda-benchmarks would describe it:
   "name": "bicg",
   "source": {
     "repository": "soda-benchmarks",
-    "commit": "a82fd7f",
+    "commit": "85df52a",
     "framework": "pytorch",
     "dataset": "MINI"
   },
@@ -76,7 +76,8 @@ bicg, as soda-benchmarks would describe it:
 | `name` | the kernel's name: the prefix of the C API (`bicg_run`) | `gen_kernel_api.py` |
 | `source` | where the model came from. Informational: never acted on | — |
 | `parameters` | one entry per argument, **in the order the kernel takes them** (`P0`, `P1`, ...) | `gen_kernel_api.py` |
-| `parameters[].name` | the name in the framework, if it has one (PyTorch's `forward()` names its inputs, not its results); otherwise `p0`, `p1`, ... for inputs and `out`, `out0`, `out1`, ... for results | the C API's parameter names |
+| `parameters[].name` | the name in the framework, if it has one (PyTorch's `forward()` names its inputs, not its results; a TensorFlow
+graph names both); otherwise `p0`, `p1`, ... for inputs and `out`, `out0`, `out1`, ... for results | the C API's parameter names |
 | `parameters[].role` | `input`, `output`, or `inout` (read and written) | the C API (results last), the drivers' checks |
 | `parameters[].type`, `shape` | element type and shape; `[]` for a scalar | the C API's sizes (`BICG_A_ELEMS`) |
 | `parameters[].position` | the argument's place in the framework's own signature, results after inputs. The C API presents the arguments in this order and hides the kernel's | `gen_kernel_api.py` |
@@ -120,9 +121,9 @@ lowering, test data that hides errors, such as soda-opt's default of every input
 check here. Only a comparison with the framework's own result catches it, and only the model source has the
 framework. So the source makes the comparison, and this repository accepts only a model that passed it.
 
-A model source that has no framework result for a kernel cannot describe it yet. The TensorFlow model EELS is one
-today: soda-benchmarks checks its Verilog against the IR only, so it needs a TensorFlow reference before it is a
-model this repository accepts.
+A model source that has no framework result for a kernel cannot describe it yet. soda-benchmarks has one for its
+PyTorch kernels (`torchscript.py --emit-testdata`) and for the TensorFlow model EELS (`scripts/tf_testdata.py`, which
+runs the frozen graph the kernel was made from); its TFLite models and C examples have none yet.
 
 ## What is not in the description
 
