@@ -22,15 +22,15 @@ same source tree as commit 5acfe7651 of its branch. It reports revision 44c3c56 
 nothing bambu generates:
 
 ```text
-commit: ed14a95
-date: 2026-11-23 15:25 EST
+commit: d1f58fc
+date: 2026-11-25 16:59 EST
 sst: SST-Core Version (16.0.0)
 verilator: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 host: Darwin arm64
 RUNS: 3
 kernels: atax bicg doitgen gemm gemver gesummv mvt symm syr2k syrk threemm trmm twomm
 kernels rebuilt from PyTorch for this run: yes
-soda-benchmarks: c599b4a
+soda-benchmarks: eb8661d
 soda-opt: c1e883e
 verilator-sst: e422a36
 bambu: PandA 2026.11 - Revision 44c3c56a21cd1c22d28fd6377f810aef8d7ebe9d-spike/devpanda-macos-testbench

@@ -259,8 +259,11 @@ Each of these breaks a run if it is not handled.
   integer loses channel 1 (NaNs whenever both channels answer in one cycle).
 - **Requests below `baseAddr`.** bambu's testbench ignores requests below its base address (0x40000000 unless the
   kernel was built elsewhere), and so does the no-core path. With a core the data is wherever the program put it, so `baseAddr` is 0 there.
-- **Uninitialised registers.** Verilator must initialise them (`--x-initial unique`); `fast` leaves
-  whatever was in the heap.
+- **Uninitialised registers.** Verilator must give them a value (`--x-initial unique`, from
+  `build_kernel.sh`); with `fast` they keep whatever was in the heap. verilator-sst makes the value random,
+  from a new seed every run (its subcomponent calls Verilator's `randReset(2)`), so a run that passes also
+  shows the kernel depends on no register it never sets. bambu's own testbench does depend on one, so
+  soda-benchmarks' replay of it under SST keeps `fast` ([Maintaining](Maintaining.md)).
 - **Cache-line crossings.** A request that crosses a cache line is split at the boundary and joined again.
 - **Restarting.** The engine must reset its start cycle per run, or the cycle limit trips at the start
   of the second run.
