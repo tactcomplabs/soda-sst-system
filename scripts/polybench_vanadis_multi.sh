@@ -4,7 +4,7 @@
 # for each.
 #
 #   scripts/polybench_vanadis_multi.sh <kernel> <kernel> [<kernel> [<kernel>]]
-#                                                   needs scripts/polybench_host.sh for each first
+#                                                   needs each kernel prepared first
 #
 # Every kernel was built for the memory at 0x40000000: the first stays there, the others are moved to T1, T2,
 # T3 (defaults 0x50000000, 0x51000000, 0x52000000): the program is linked with each one's memory
@@ -29,18 +29,16 @@ LETTERS=(a b c d)
 for i in $(seq 0 $((NK - 1))); do
   k="${KERNELS[$i]}"
   W="$HERE/build/$k"
-  [ -f "$W/model/build/libverilatorsst${k}Direct.dylib" ] || { echo "run scripts/polybench_host.sh $k first" >&2; exit 1; }
-  [ -f "$W/model/kernel_memory.json" ] ||
-    "$HERE/scripts/kernel_memory.py" "$W/exp/output/bambu-devpanda-tb/baseline" "$W/model/kernel_memory.json"
+  [ -f "$W/element/build/libverilatorsst${k}Direct.dylib" ] || { echo "$k is not prepared: scripts/polybench_host.sh $k, or scripts/prepare_kernel.sh <model_dir>" >&2; exit 1; }
   L="${LETTERS[$i]}"
-  python3 "$HERE/scripts/gen_driver.py" "$W/exp/output/bambu-devpanda-tb/baseline" "$OUT/kernel_data_$L.h" - "$(echo "$L" | tr a-d A-D)_" > /dev/null
-  SZ="$("$HERE/scripts/kheap_size.py" "$W/model")"
+  python3 "$HERE/scripts/gen_driver.py" "$W/model_dir" "$OUT/kernel_data_$L.h" - "$(echo "$L" | tr a-d A-D)_" > /dev/null
+  SZ="$("$HERE/scripts/kheap_size.py" "$W/element")"
   if [ "$i" -eq 0 ]; then
     DEFS="$DEFS -Wl,--defsym=KHEAP_SIZE=$SZ"
   else
     n=$i; [ "$i" -eq 1 ] && n=1
     DEFS="$DEFS -Wl,--defsym=KHEAP${n}=${TARGETS[$i]} -Wl,--defsym=KHEAP${n}_SIZE=$SZ"
-    KARGS+=(--kernel "$k:$W/model:${TARGETS[$i]}")
+    KARGS+=(--kernel "$k:$W/element:${TARGETS[$i]}")
   fi
 done
 "$CC" -march=rv64imafd -mabi=lp64d -O2 -mno-relax -nostdlib -static -ffreestanding -DRUNS="$RUNS" -DNK=$NK -I"$OUT" \
@@ -50,7 +48,7 @@ export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 echo "== ${KERNELS[*]} on one Vanadis core (units 0 to $((NK - 1)))"
 . "$HERE/scripts/judge.sh"
 (cd "$OUT" && rm -f stdout-* stderr-* &&
-  sst "$HERE/configs/system.py" -- --exe drivern.exe --device "${KERNELS[0]}" --model-dir "$HERE/build/${KERNELS[0]}/model" \
+  sst "$HERE/configs/system.py" -- --exe drivern.exe --device "${KERNELS[0]}" --element-dir "$HERE/build/${KERNELS[0]}/element" \
       "${KARGS[@]}" 2>&1 |
     grep -E "bambu_check|FATAL|Simulation is complete" && cat stdout-*) | judged "${KERNELS[*]} on one Vanadis core" || true
 judged_exit

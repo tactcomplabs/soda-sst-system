@@ -12,7 +12,7 @@
 # The kernel shares the core's data TLB and caches, so the program's pointers are the kernel's
 # pointers and what the core has just written (still in a cache) is what the kernel reads.
 #
-#   sst configs/system.py -- --exe sw/gemm [--device gemm --model-dir build/gemm/model]
+#   sst configs/system.py -- --exe sw/gemm [--device gemm --element-dir build/gemm/element]
 #
 
 import argparse
@@ -27,9 +27,9 @@ import bambu_model  # noqa: E402  (the kernel's defaults, the same as the C++'s)
 parser = argparse.ArgumentParser()
 parser.add_argument("--exe", required=True, help="RISC-V (riscv64) static executable to run")
 parser.add_argument("--device", help="kernel device name (gemm): attaches the kernel as a RoCC accelerator")
-parser.add_argument("--model-dir", help="build_kernel.sh work directory of the kernel")
+parser.add_argument("--element-dir", help="the kernel's SST element (prepare_kernel.sh's element/)")
 parser.add_argument("--kernel", action="append", default=[],
-                    help="another kernel, DEVICE:MODEL_DIR[:HEAP_TARGET], on the next RoCC unit (custom-1, then custom-2, custom-3; up to 3)")
+                    help="another kernel, DEVICE:ELEMENT_DIR[:HEAP_TARGET], on the next RoCC unit (custom-1, then custom-2, custom-3; up to 3)")
 parser.add_argument("--heap-target", type=lambda s: int(s, 0), default=None,
                     help="move the kernel's own memory (default 0x40000000) to this address at run time; link the program with -Wl,--defsym=KHEAP=<address> and sw/link.ld (docs/Addressing.md)")
 parser.add_argument("--read-size", type=int, default=1, help="1 (default): the kernel reads the size it asks for; 0: the channel width (8 bytes), as bambu's testbench does")
@@ -53,20 +53,20 @@ if args.stats_file:
 # the kernels: --device is the first (custom-0), each --kernel the next (custom-1, ...)
 kernels = []
 if args.device:
-    kernels.append({"device": args.device, "model_dir": args.model_dir, "heap_target": args.heap_target})
+    kernels.append({"device": args.device, "element_dir": args.element_dir, "heap_target": args.heap_target})
 for spec in args.kernel:
     f = spec.split(":")
-    kernels.append({"device": f[0], "model_dir": f[1], "heap_target": int(f[2], 0) if len(f) > 2 and f[2] else None})
+    kernels.append({"device": f[0], "element_dir": f[1], "heap_target": int(f[2], 0) if len(f) > 2 and f[2] else None})
 if len(kernels) > 4:
     sys.exit("a Vanadis core has four RoCC units (custom-0 to custom-3): at most four kernels")
 for unit, k in enumerate(kernels):
-    if not k["model_dir"]:
-        sys.exit("--model-dir is needed with --device (and DEVICE:MODEL_DIR with --kernel)")
+    if not k["element_dir"]:
+        sys.exit("--element-dir is needed with --device (and DEVICE:ELEMENT_DIR with --kernel)")
     # the program must map the kernel's memory, where it is or where relocation puts it (sw/link.ld)
-    bambu_check.check_program(k["model_dir"], args.exe, k["heap_target"], unit)
-bambu_check.check_disjoint([(k["model_dir"], k["heap_target"]) for k in kernels])
+    bambu_check.check_program(k["element_dir"], args.exe, k["heap_target"], unit)
+bambu_check.check_disjoint([(k["element_dir"], k["heap_target"]) for k in kernels])
 for k in kernels:
-    bambu_model.add_library(k["model_dir"])
+    bambu_model.add_library(k["element_dir"])
 
 cpu_clock = args.cpu_clock
 protocol = "MESI"
@@ -194,8 +194,8 @@ for n, k in enumerate(kernels):
                     "readSize": args.read_size, "queueSize": args.queue_size})
     # the kernel's requests are virtual addresses, 32 bits as the core's load/store queue masks them
     rocc.addParams({"validStart": 0, "validEnd": 0xFFFFFFFF})
-    rocc.addParams(bambu_check.relocation_params(k["model_dir"], k["heap_target"]))
-    bambu_model.add_model(rocc, k["device"], k["model_dir"], args.kernel_clock)
+    rocc.addParams(bambu_check.relocation_params(k["element_dir"], k["heap_target"]))
+    bambu_model.add_model(rocc, k["device"], k["element_dir"], args.kernel_clock)
     rocc_ifs.append(rocc.setSubComponent("memory_interface", "memHierarchy.standardInterface"))
 
 def link(name, a, b, lat="1ns"):

@@ -23,7 +23,7 @@ compares the paths.
 scripts/polybench_host.sh gemm        # any kernel name (README, "Needs"); about 2 minutes; also builds build/elements
 ```
 
-PyTorch, soda-opt and bambu make the Verilog; Verilator makes the model (`build/gemm/model`); the
+PyTorch, soda-opt and bambu make the Verilog; Verilator makes the model (`build/gemm/element`); the
 kernel runs in SST with no core as a check. (`scripts/gemm_mini.sh` does this for gemm and then runs it
 on every kind of core.)
 
@@ -70,8 +70,8 @@ Compile and run (the paths are filled in in `build/gemm/package/vanadis/USE.txt`
 ```bash
 riscv64-elf-gcc -march=rv64imafd -mabi=lp64d -O2 -mno-relax -nostdlib -static -ffreestanding \
   -Ibuild/gemm/package/vanadis -Isw -T sw/link.ld -Wl,--no-warn-rwx-segments \
-  -Wl,--defsym=KHEAP_SIZE=$(scripts/kheap_size.py build/gemm/model) -o prog.exe sw/crt0.S prog.c
-SST_LIB_PATH=build/elements sst configs/system.py -- --exe prog.exe --device gemm --model-dir build/gemm/model
+  -Wl,--defsym=KHEAP_SIZE=$(scripts/kheap_size.py build/gemm/element) -o prog.exe sw/crt0.S prog.c
+SST_LIB_PATH=build/elements sst configs/system.py -- --exe prog.exe --device gemm --element-dir build/gemm/element
 cat stdout-*                                  # the program's output, PASSED included
 ```
 

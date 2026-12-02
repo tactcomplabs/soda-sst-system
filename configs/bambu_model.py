@@ -3,8 +3,8 @@
 #
 # The kernel's Verilator model, for every owner (BambuKernelHost, BambuKernelRoCC, BambuKernelRevCoProc):
 #
-#   bambu_model.add_library(model_dir)                         # before the components are made
-#   model = bambu_model.add_model(owner, device, model_dir, clock)
+#   bambu_model.add_library(element_dir)                         # before the components are made
+#   model = bambu_model.add_model(owner, device, element_dir, clock)
 #
 # The owner and its model must run at the same clock: the owner acts between two edges of the model (at
 # twice its clock), so a model at another clock gives wrong timing and nothing in the C++ can see it.
@@ -20,9 +20,9 @@ MAX_CYCLES = 200000000
 QUEUE_SIZE = 4
 
 
-def add_library(model_dir):
-    """Put the model's SST library (scripts/build_kernel.sh's <model_dir>/build) on SST_LIB_PATH."""
-    md = os.path.abspath(model_dir)
+def add_library(element_dir):
+    """Put the model's SST library (scripts/build_kernel.sh's <element_dir>/build) on SST_LIB_PATH."""
+    md = os.path.abspath(element_dir)
     libs = [p for p in os.environ.get("SST_LIB_PATH", "").split(":") if p]
     for d in (os.path.join(md, "build"), os.path.join(md, "build", "verilator-sst-element")):
         if d not in libs:
@@ -30,9 +30,9 @@ def add_library(model_dir):
     os.environ["SST_LIB_PATH"] = ":".join(libs)
 
 
-def add_model(owner, device, model_dir, clock):
+def add_model(owner, device, element_dir, clock):
     """Make the kernel's model in the owner's "model" slot, owner and model both at clock; returns the model."""
-    add_library(model_dir)
+    add_library(element_dir)
     owner.addParams({"clockFreq": clock})
     model = owner.setSubComponent("model", f"verilatorsst{device}Direct.VerilatorSST{device}Direct")
     model.addParams({"clockPort": "clock", "clockFreq": clock, "useVPI": 1})

@@ -27,7 +27,7 @@ memory above 2 GiB. For virtual memory or several kernels on one core, see
 scripts/polybench_host.sh gemm        # any kernel name (README, "Needs"); about 2 minutes; also builds build/elements
 ```
 
-PyTorch, soda-opt and bambu make the Verilog; Verilator makes the model (`build/gemm/model`); the
+PyTorch, soda-opt and bambu make the Verilog; Verilator makes the model (`build/gemm/element`); the
 kernel runs in SST with no core as a check.
 
 ## 2. Run it with the generic program
@@ -72,7 +72,7 @@ rules and the details are in [Integrating](Integrating.md).
 
 ```bash
 $RVCC -march=rv64gc -static -O1 -Ibuild/gemm/package -Isw/rev -I$REV_SRC/common/syscalls -o prog.exe prog.c
-SST_LIB_PATH=build/elements sst configs/rev_system.py -- --exe prog.exe --device gemm --model-dir build/gemm/model
+SST_LIB_PATH=build/elements sst configs/rev_system.py -- --exe prog.exe --device gemm --element-dir build/gemm/element
 ```
 
 The core's default machine is `RV64GC_Xcoproc`; a program that reads the cycle counter (`rdcycle`)
@@ -87,7 +87,7 @@ built with one call and connect its memory interface to the cache the core uses:
 ```python
 import sys; sys.path.insert(0, "<soda-sst-system>/configs")   # where bambu_rev.py is
 import bambu_rev
-kernel_if = bambu_rev.add_kernel(cpu, "gemm", model_dir="build/gemm/model")
+kernel_if = bambu_rev.add_kernel(cpu, "gemm", element_dir="build/gemm/element")
 sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))   # the core's bus and L1
 ```
 

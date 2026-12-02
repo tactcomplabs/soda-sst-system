@@ -5,9 +5,9 @@
 #
 #   scripts/build_kernel.sh <bambu_dir> <name> <out_dir>
 #
-#   bambu_dir  the output/bambu-devpanda-tb/<strategy> directory of a soda-benchmarks experiment
+#   bambu_dir  the kernel's model directory (docs/ModelFormat.md): bambu's output
 #   name       device name; the SST library is verilatorsst<name>Direct
-#   out_dir    work directory
+#   out_dir    the element directory (scripts/prepare_kernel.sh gives <work_dir>/element)
 #
 # The top module is the kernel's own module (TOP_FNAME, default forward_kernel), with the ports
 # bambu gives it: clock, reset, start_port, P0.., the memory ports and done_port.
@@ -37,15 +37,21 @@ sed -E "s/(MEM_var_[0-9]+_0)=([0-9]+)([,; ]|$)/\1=64'd\2\3/g; s/(\.MEM_var_[0-9]
   "$OUT/verilog/kernel_top.sv" > "$OUT/verilog/kernel_top.sv.tmp"
 mv "$OUT/verilog/kernel_top.sv.tmp" "$OUT/verilog/kernel_top.sv"
 
-cmake -S "$VERILATOR_SST_SRC" -B "$OUT/build" \
-  -DENABLE_CUSTOM_MODULE=ON -DDISABLE_TESTING=ON \
+# Verilator's and verilator-sst's options are soda-benchmarks', shared with its replay of bambu's
+# testbench under SST, so that both verilate bambu's Verilog the same way. This build's own: the kernel
+# alone is the top, the engine drives its ports through function calls, not SST links, and a register
+# the kernel never sets starts random (--x-initial unique; a new seed every run, from verilator-sst), so
+# a run that passes shows the kernel does not depend on one.
+OPTIONS="$SODA_ROOT/soda-benchmarks/scripts/verilator_sst_options.sh"
+[ -f "$OPTIONS" ] || { echo "ERROR: $OPTIONS not found: soda-benchmarks eb8661d or later is needed" >&2; exit 1; }
+. "$OPTIONS"
+cmake -S "$VERILATOR_SST_SRC" -B "$OUT/build" "${VERILATOR_SST_CMAKE_OPTIONS[@]}" \
+  -DVERILATOR_OPTIONS="$BAMBU_VERILATOR_OPTIONS --x-initial unique" \
   -DVERILOG_SOURCE_DIR="$OUT/verilog" \
   -DVERILOG_DEVICE="$NAME" \
   -DVERILOG_TOP="$TOP" \
   -DVERILOG_TOP_SOURCES=kernel_top.sv \
-  -DVERILATOR_OPTIONS="-Wno-fatal -Wno-lint -sv --no-timing --timescale-override 1ps/1ps --x-assign fast --x-initial unique --noassert +define+__M64 +define+__BAMBU_SIM__" \
   -DENABLE_LINK_HANDLING=OFF \
-  -DCLOCK_PORT_NAME=clock \
   > "$OUT/cmake-config.log" 2>&1
 cmake --build "$OUT/build" -j "$(sysctl -n hw.ncpu 2>/dev/null || nproc)" > "$OUT/build.log" 2>&1
 # the kernel's own memory (where it allocates its heap), for the checks in configs/bambu_check.py

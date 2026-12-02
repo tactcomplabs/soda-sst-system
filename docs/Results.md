@@ -16,21 +16,24 @@ It writes `build/results/`: `tables.md` (the tables below, made by `scripts/resu
 (every value), `logs/` (every run's output) and `meta.txt`. A run that does not pass, or prints no result,
 fails the script, and so does a kernel whose ideal-memory cycles are not bambu's less 2. The runs are
 deterministic: separate runs give the same cycle counts. This page's numbers come from the run below, written by
-`results.sh` into `meta.txt` exactly as shown. Its kernels were built from PyTorch by an earlier `FRESH=1` run, which
-gave the same value in every row:
+`results.sh` into `meta.txt` exactly as shown; every kernel was rebuilt from PyTorch for it. The bambu that ran has the
+same source tree as commit 5acfe7651 of its branch. It reports revision 44c3c56 because two changes to its macOS build
+(the `record_output` tool's link options, and a glibc header in its DPI library) were not yet committed; they change
+nothing bambu generates:
 
 ```text
-commit: e7f2a55
-date: 2026-11-20 15:05 EST
+commit: d1f58fc
+date: 2026-11-25 16:59 EST
 sst: SST-Core Version (16.0.0)
 verilator: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 host: Darwin arm64
 RUNS: 3
 kernels: atax bicg doitgen gemm gemver gesummv mvt symm syr2k syrk threemm trmm twomm
-kernels rebuilt from PyTorch for this run: no
-soda-benchmarks: 6cafe63
+kernels rebuilt from PyTorch for this run: yes
+soda-benchmarks: eb8661d
+soda-opt: c1e883e
 verilator-sst: e422a36
-bambu: PandA 2026.06 - Revision cada41ee272743938bc753571b8d94f6559be762-spike/devpanda-macos-testbench
+bambu: PandA 2026.11 - Revision 44c3c56a21cd1c22d28fd6377f810aef8d7ebe9d-spike/devpanda-macos-testbench
 torch-mlir: 4350672
 rev: 2184867 (coproc-ext)
 ```
@@ -72,7 +75,8 @@ ideal memory and behind an L1) = the Verilog on a Rev core = the Verilog on a Va
 
 The last three links are exact: every SST run compares the kernel's output memory byte for byte with what bambu's
 native run left (`tb_expected.mem`), and passes only with 0 bytes wrong. The first link is within a tolerance:
-`scripts/check_golden.py` compares bambu's native run with PyTorch element by element, with the error
+soda-benchmarks (its `scripts/check_golden.py`, recorded in the model's `model.json`) compares bambu's native run
+with PyTorch element by element, with the error
 `|bambu - PyTorch| / max(1, |PyTorch|)` (absolute below 1, relative above) against a tolerance of 1e-3.
 
 | Kernel | Largest error | Kernel | Largest error | Kernel | Largest error |
@@ -84,7 +88,7 @@ native run left (`tb_expected.mem`), and passes only with 0 bytes wrong. The fir
 | gemver | 2.06e-07 | | | twomm | 1.41e-07 |
 
 Outside `results.sh`, checked once: the checks can fail (corrupting one expected value gives MISMATCH, exit status
-1, in `check_golden.py` and FAILED in the drivers), and `vadd_relu`, a kernel that is not from PolyBench, passes the
+1, in soda-benchmarks' `check_golden.py` and FAILED in the drivers), and `vadd_relu`, a kernel that is not from PolyBench, passes the
 same chain (`scripts/example_user.sh` and the `polybench_*.sh` scripts).
 
 ## The engine against bambu's testbench

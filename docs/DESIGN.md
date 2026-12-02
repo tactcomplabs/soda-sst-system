@@ -179,11 +179,15 @@ hardware back to PyTorch.
 **What the flow does instead:**
 
 1. soda-benchmarks' `torchscript.py --emit-testdata` gives the inputs from PolyBench's `init_array`,
-   PyTorch's result, a tolerance and the order the kernel takes its parameters in.
-2. `scripts/gen_bambu_tb.py` turns that into the testbench bambu runs. bambu runs the lowered kernel
-   natively on it and records the memory it leaves (`tb_expected.mem`), which every SST run is checked
-   against.
-3. `scripts/check_golden.py` compares that native result with PyTorch's.
+   PyTorch's result, a tolerance, the order the kernel takes its parameters in and their names.
+2. soda-benchmarks' `scripts/gen_bambu_tb.py` turns that into the testbench bambu runs (`sb_cli`'s
+   `bambu-tb` backend). bambu runs the lowered kernel natively on it and records the memory it leaves
+   (`tb_expected.mem`), which every SST run is checked against.
+3. soda-benchmarks compares that native result with PyTorch's and records the verdict in the model's
+   `model.json`; `scripts/model.py` here refuses a model whose check did not pass.
+
+All three happen in the model source, because only it has the framework; this repository requires the
+result ([ModelFormat](ModelFormat.md#why-the-reference-is-required)).
 
 **Why one generic driver per core:** `scripts/gen_driver.py` turns bambu's test image into the data
 of one program (`sw/driver.c`, `sw/rev/driver.c`) that runs any kernel and checks the bytes bambu's
@@ -255,8 +259,11 @@ Each of these breaks a run if it is not handled.
   integer loses channel 1 (NaNs whenever both channels answer in one cycle).
 - **Requests below `baseAddr`.** bambu's testbench ignores requests below its base address (0x40000000 unless the
   kernel was built elsewhere), and so does the no-core path. With a core the data is wherever the program put it, so `baseAddr` is 0 there.
-- **Uninitialised registers.** Verilator must initialise them (`--x-initial unique`); `fast` leaves
-  whatever was in the heap.
+- **Uninitialised registers.** Verilator must give them a value (`--x-initial unique`, from
+  `build_kernel.sh`); with `fast` they keep whatever was in the heap. verilator-sst makes the value random,
+  from a new seed every run (its subcomponent calls Verilator's `randReset(2)`), so a run that passes also
+  shows the kernel depends on no register it never sets. bambu's own testbench does depend on one, so
+  soda-benchmarks' replay of it under SST keeps `fast` ([Maintaining](Maintaining.md)).
 - **Cache-line crossings.** A request that crosses a cache line is split at the boundary and joined again.
 - **Restarting.** The engine must reset its start cycle per run, or the cycle limit trips at the start
   of the second run.

@@ -14,11 +14,11 @@ script makes it again).
 | Stage | File |
 |---|---|
 | PyTorch source | `soda-benchmarks/benches/PolyBenchPyTorch/linear_algebra/blas/gemm/gemm.py` (`C := alpha*A*B + beta*C`) |
-| Experiment (sb_cli) | `build/gemm/exp/` (`torchscript.py`, `Makefile`; MINI is NI=20, NJ=25, NK=30, float32) |
-| LLVM IR from soda-opt | `build/gemm/exp/output/05_llvm_baseline.ll`: `forward_kernel(ptr x6)`, with `malloc`/`free` declared |
-| Test data | `build/gemm/exp/output/testdata.h` (PolyBench's inputs and PyTorch's result) and `bambu_testbench.c`, the testbench bambu runs, made from it by `scripts/gen_bambu_tb.py` |
-| bambu output | `build/gemm/exp/output/bambu-devpanda-tb/baseline/`: `forward_kernel.v` (the kernel), `panda_libtech.v`, `tb_init.mem`, `tb_expected.mem`, `bambu-log`, `HLS_output/simulation/` (bambu's own testbench and the `mem_*.dat` initial values) |
-| verilator-sst model | `build/gemm/model/` (from `forward_kernel.v` and `panda_libtech.v`, by `scripts/build_kernel.sh`), with `kernel_memory.json` |
+| Experiment (sb_cli) | `build/sb/gemm/` (`torchscript.py`, `Makefile`; MINI is NI=20, NJ=25, NK=30, float32) |
+| LLVM IR from soda-opt | `build/sb/gemm/output/05_llvm_baseline.ll`: `forward_kernel(ptr x6)`, with `malloc`/`free` declared |
+| Test data | `build/sb/gemm/output/testdata.h` (PolyBench's inputs and PyTorch's result) and `bambu_testbench.c`, the testbench bambu runs, made from it by soda-benchmarks' `scripts/gen_bambu_tb.py` |
+| bambu output (the model directory) | `build/sb/gemm/output/bambu-devpanda-tb/baseline/`, linked from `build/gemm/model_dir`: `forward_kernel.v` (the kernel), `panda_libtech.v`, `tb_init.mem`, `tb_expected.mem`, `bambu-log`, `HLS_output/simulation/` (bambu's own testbench and the `mem_*.dat` initial values), and `model.json` ([ModelFormat](ModelFormat.md)) |
+| verilator-sst model | `build/gemm/element/` (from `forward_kernel.v` and `panda_libtech.v`, by `scripts/build_kernel.sh` through `prepare_kernel.sh`), with `kernel_memory.json` |
 
 The kernel module is `forward_kernel`: `clock`, `reset` (active low), `start_port`, `done_port`,
 `idle_port`, arguments `P0..P5` (64-bit pointers) and two memory channels ([DESIGN](DESIGN.md)).
@@ -128,7 +128,7 @@ Checked with gemm on `configs/rev_system.py` (controller range 0 to 0x7FFFFFFF, 
 ### The checks
 
 **Before the run (static).** `scripts/build_kernel.sh` records the kernel's memory in
-`<model_dir>/kernel_memory.json` (`base`, `end` and each object: the starts are the Verilog's `MEM_var_*`
+`<element_dir>/kernel_memory.json` (`base`, `end` and each object: the starts are the Verilog's `MEM_var_*`
 parameters, the sizes those of bambu's `mem_*.dat` files; `scripts/kernel_memory.py`).
 `configs/bambu_check.py` compares it with the system when the configuration is read, and stops with the
 numbers if the memory is outside the controller's range, past the backend's `mem_size`, or overlapping Rev's
@@ -143,7 +143,7 @@ system of your own calls it the same way `configs/rev_system.py`, `configs/kerne
 
 ```python
 import bambu_check
-bambu_check.check(model_dir, ctrl_start=0, ctrl_end=0x7FFFFFFF, backend_size="2GiB", rev_mem_size=1 << 30)
+bambu_check.check(element_dir, ctrl_start=0, ctrl_end=0x7FFFFFFF, backend_size="2GiB", rev_mem_size=1 << 30)
 ```
 
 It does not see the argument pointers (the program chooses them at run time). A model built before
@@ -335,7 +335,7 @@ cycles.
 ### Several kernels on one Vanadis core
 
 A Vanadis core has four RoCC units, one per custom opcode (custom-0 to custom-3), where Rev has one
-coprocessor. `configs/system.py` attaches `--device`/`--model-dir` to custom-0 and each `--kernel
+coprocessor. `configs/system.py` attaches `--device`/`--element-dir` to custom-0 and each `--kernel
 DEVICE:MODEL_DIR[:HEAP_TARGET]` to the next unit, each with its own memory interface on the processor bus.
 `bambu_check.check_disjoint` stops a configuration whose kernels' memories overlap (two kernels built for
 0x40000000 need different targets), and `check_program` checks the program maps each one. `sw/link.ld`
@@ -359,8 +359,8 @@ and atax + gesummv + bicg are also in `tests/relocate_test.sh`):
 
 The kernels slow each other little. Two kernels given the same memory are stopped by `check_disjoint`.
 
-**On the no-core path** two different kernels run the same way (`kernel_pair.py --device1 --run-dir1
---model-dir1`). atax + gesummv, trmm + atax and bicg + mvt pass, each kernel with exactly the request counts
+**On the no-core path** two different kernels run the same way (`kernel_pair.py --device1 --model1
+--element-dir1`). atax + gesummv, trmm + atax and bicg + mvt pass, each kernel with exactly the request counts
 of its single run (atax 8,276 reads and 3,511 writes), so the models are independent. Their cycles are not a
 measure of contention alone: `kernel_pair.py` puts a `memHierarchy.Bus` in front of the shared L1, which the
 single-kernel `kernel.py` does not have, so atax's 70,627 cycles alone against 105,608 with gesummv include the

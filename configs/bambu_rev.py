@@ -7,7 +7,7 @@
     cpu = sst.Component("cpu", "revcpu.RevCPU")
     cpu.addParams({... "enableMemH": 1, ...})            # the kernel needs memHierarchy
     ...                                                   # the core's own memory port, as usual
-    kernel_if = bambu_rev.add_kernel(cpu, "gemm", model_dir="<work>/gemm/model")
+    kernel_if = bambu_rev.add_kernel(cpu, "gemm", element_dir="<work>/gemm/element")
     sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))
 
 add_kernel makes the kernel a coprocessor of the core and returns its memory interface. Connect that
@@ -40,12 +40,12 @@ import bambu_model  # noqa: E402
 import bambu_stats  # noqa: E402
 
 
-def add_kernel(cpu, device, model_dir, kernel_clock=bambu_model.KERNEL_CLOCK, globals_file=None, verbose=0,
+def add_kernel(cpu, device, element_dir, kernel_clock=bambu_model.KERNEL_CLOCK, globals_file=None, verbose=0,
                max_cycles=bambu_model.MAX_CYCLES, queue_size=bambu_model.QUEUE_SIZE, read_size=1, stats=False, heap_target=None, valid_range=None):
     """Make the bambu kernel `device` a coprocessor of the RevCPU component `cpu`.
 
     device        the kernel's name, as given to scripts/build_kernel.sh (gemm, atax, ...)
-    model_dir     build_kernel.sh's work directory for it (holds build/libverilatorsst<device>Direct)
+    element_dir   the kernel's SST element, prepare_kernel.sh's element/ (holds build/libverilatorsst<device>Direct)
     kernel_clock  the kernel's clock; the model is built for any, this sets the SST clock of both
     globals_file  the kernel's constants (trmm and symm have some) in bambu's testbench image format;
                   scripts/package_kernel.sh writes it when the kernel needs one
@@ -59,7 +59,7 @@ def add_kernel(cpu, device, model_dir, kernel_clock=bambu_model.KERNEL_CLOCK, gl
     heap_target   move the kernel's own memory (bambu's heap, 0x40000000 by default) to this address
                   at run time, without rebuilding the kernel: its requests in that range are
                   rewritten (docs/Addressing.md, "Relocating"). A multiple of 64 from the original base.
-                  Needs <model_dir>/kernel_memory.json, which build_kernel.sh writes
+                  Needs <element_dir>/kernel_memory.json, which build_kernel.sh writes
 
     valid_range   (first, last) address the memory serves, from bambu_check.valid_range: a request of the
                   kernel outside it (a bad argument pointer) stops the run with the address and the
@@ -67,7 +67,7 @@ def add_kernel(cpu, device, model_dir, kernel_clock=bambu_model.KERNEL_CLOCK, gl
 
     Returns the kernel's memory interface subcomponent: connect its "lowlink" to the memory system.
     """
-    md = os.path.abspath(model_dir)
+    md = os.path.abspath(element_dir)
     bambu_model.add_library(md)
 
     cpu.addParams({"enableCoProc": 1})

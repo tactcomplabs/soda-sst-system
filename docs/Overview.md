@@ -40,16 +40,19 @@ For readers from the hardware side who have not used SST. The terms in the order
 
 ![From a kernel to a system](img/flow_and_hosts.svg)
 
-**1. The flow builds the kernel once.** `scripts/polybench_host.sh <kernel>` runs PyTorch → soda-opt
-→ bambu → Verilator and leaves everything in `build/<kernel>/`. Every other step reads from there,
-so this script always runs first, whichever core you use later.
+**1. The flow builds the kernel once.** `scripts/polybench_host.sh <kernel>` has soda-benchmarks run PyTorch →
+soda-opt → bambu, which leaves the kernel's model directory ([ModelFormat](ModelFormat.md)) in its experiment,
+`build/sb/<kernel>/`. `scripts/prepare_kernel.sh` then makes the kernel's work directory, `build/<kernel>/`, from that
+model directory, wherever it came from. Every other step reads from the work directory, so a kernel is prepared first,
+whichever core you use later.
 
 | Artifact | What it is | Who reads it |
 |---|---|---|
-| `build/<kernel>/model/` | the Verilated kernel as an SST subcomponent library (`--model-dir`) | every SST configuration |
-| `model/kernel_memory.json` | where the kernel's own memory is and how large it is (see [below](#the-kernels-own-memory)) | `bambu_check`, relocation, `kheap_size.py` |
-| `exp/output/bambu-devpanda-tb/baseline/` | bambu's testbench: the input image and the expected output (`--run-dir`) | the no-core run; `gen_driver.py` for the generic programs |
+| `build/<kernel>/model_dir` | a link to the kernel's model directory: bambu's Verilog, its testbench's input image and expected output, and `model.json` (`--model`) | the no-core run; `gen_driver.py` and `gen_kernel_api.py` |
+| `build/<kernel>/element/` | the Verilated kernel as an SST subcomponent library, built by `prepare_kernel.sh` (`--element-dir`) | every SST configuration |
+| `element/kernel_memory.json` | where the kernel's own memory is and how large it is (see [below](#the-kernels-own-memory)) | `bambu_check`, relocation, `kheap_size.py` |
 | `build/<kernel>/package/` | a C header to call the kernel from your own program (`package_kernel.sh`) | your program |
+| `build/sb/<kernel>/` | soda-benchmarks' experiment, where `polybench_host.sh` has the model directory made | `polybench_host.sh` only |
 | `build/elements/` | this repository's SST element libraries (`sodakernel`, `sodarev`, and `sodaexample` for `examples/rev_memcoproc`) | SST, through `SST_LIB_PATH` |
 
 **2. One engine, three owners.** `BambuKernelEngine` turns the kernel's native bambu memory ports into
@@ -155,12 +158,29 @@ directory of its own (`scripts/polybench_host.sh <kernel> <work_dir>`; `polybenc
 | testbench queue | `QUEUE_SIZE` 4, in bambu's generated testbench | `--queue-size` (the engine models the testbench's memory side) | none for these kernels: they wait for each answer, so the queue never fills |
 | dataset, data type | MINI, float32 | edit the `sb_cli init` line in `scripts/polybench_host.sh` | the kernel's sizes; float64 is the other type the test data supports, not tried |
 
-**Kernels that enter the flow:** PyTorch modules, through `sb_cli` and `torchscript.py`
-([Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)). C kernels (soda-benchmarks' C route needs `m_axi`
-pragmas, which this repository does not drive) and TensorFlow kernels do not. A bambu output directory of your own,
-made with the native ports and `--testbench-style=verilog`, can be used directly: `scripts/build_kernel.sh <bambu_dir>
-<name> <model_dir>` builds the model, `scripts/kernel_memory.py <bambu_dir> <model_dir>/kernel_memory.json` records its
-memory, and `configs/kernel.py -- --device <name> --run-dir <bambu_dir> --model-dir <model_dir>` runs it.
+**Kernels that enter the flow:** the engine sees only bambu's output (the Verilog and the testbench's memory
+images), not the framework the kernel came from, so any kernel bambu builds with the native ports and
+`--testbench-style=verilog` runs here. What differs is how much of the way there this repository automates:
+
+- **PyTorch modules:** all of it. soda-benchmarks makes the model directory (`sb_cli`'s `bambu-tb` backend, stage
+  `model`), with the check against PyTorch's result in its `model.json` ([ModelFormat](ModelFormat.md)); this
+  repository adds the generic driver and the header for your own program
+  ([Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
+- **The TensorFlow model EELS:** all of it, from its own Makefile. `make model` in soda-benchmarks'
+  `models/tensorflow/EELS` (with TensorFlow's Python first on `PATH`) makes the model directory, with the check
+  against what TensorFlow computes from the model's inputs in its `model.json`, and with the settings of
+  [The bambu side](#the-bambu-side); `scripts/prepare_kernel.sh <that directory>` prepares it here (`build/eels`).
+  It passes without a core and on a Vanadis core (`polybench_vanadis.sh eels`).
+- **Any other bambu output directory,** such as a TFLite model: soda-benchmarks' `models/` Makefiles make one
+  (tf-opt in place of torch-mlir, the same soda-opt and bambu after it) with
+  `make output/bambu-devpanda-tb/baseline/07_results.txt BAMBU_DEVICE=nangate45 BAMBU_MEMPOLICY=NO_BRAM`; their own
+  defaults are an FPGA device and `ALL_BRAM`. It has no `model.json`, so `prepare_kernel.sh` refuses it. By hand,
+  `scripts/build_kernel.sh <bambu_dir> <name> <work_dir>/element` builds the element (and its `kernel_memory.json`),
+  a link `<work_dir>/model_dir` to the bambu directory makes the work directory the scripts for a core take, and
+  `configs/kernel.py -- --device <name> --model <bambu_dir> --element-dir <work_dir>/element` runs it without a
+  core. It is checked against bambu's `tb_expected.mem` only, not against the framework's own result.
+- **C kernels** do not: soda-benchmarks' C route needs `m_axi` pragmas, so bambu gives the kernel AXI ports instead
+  of the native ones.
 
 **Two builds of one kernel** in one system do not work: both build `libverilatorsst<kernel>Direct`, SST loads one
 library for both, and the kernel that gets the other build's model never finishes (checked with gemm built at
@@ -192,8 +212,8 @@ docs link here instead of keeping lists of their own.
 
 ### Not supported
 
-- **Kernels that are not PyTorch modules, and AXI kernels.** C and TensorFlow kernels do not enter the flow, and the
-  engine needs bambu's native memory ports ([The bambu side](#the-bambu-side)).
+- **C kernels and other AXI kernels.** The engine needs bambu's native memory ports, and soda-benchmarks' C route
+  makes AXI ones ([The bambu side](#the-bambu-side)).
 - **Per-channel or per-request detail.** The statistics are per run and summed over the channels; there is no
   waveform or request trace (a statistic of your own: [Integrating](Integrating.md#statistics)).
 - **More than one kernel on a Rev core.** Rev takes one coprocessor per core, so two different kernels,
@@ -215,6 +235,8 @@ docs link here instead of keeping lists of their own.
   result other than bicg and mvt, element types other than float32 (the test data also supports float64),
   datasets other than MINI. Kernels of your own work through the same flow (`vadd_relu`,
   [Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
+- **A TensorFlow model on a Rev core, or in a program of your own.** EELS passes without a core and on a Vanadis
+  core. TFLite models have not been run here.
 - **More than two kernels on the no-core path.**
 - **Memory above 128 GiB.**
 - **The flow at a base of 4 GiB or more:** bambu's own testbench fails there, so the kernel was not run
@@ -241,6 +263,8 @@ These are known gaps in the checks ([Addressing](Addressing.md) has the detail):
 - **Several coprocessors on one Rev core:** the options are in
   [Extension](Extension.md#for-the-rev-discussion-on-several-coprocessors).
 - **More than one core**, sharing memory with one or more kernels.
+- **The boundaries between the repositories:** what crosses past the bambu output directory, and where each piece
+  should live ([Maintaining](Maintaining.md#where-the-boundaries-leak)).
 - **An AXI interface**, if a kernel needs one ([DESIGN](DESIGN.md#the-kernel-connects-through-bambus-native-memory-ports)).
 
 What has been measured is in [Results](Results.md); why the system is built this way is in [DESIGN](DESIGN.md).

@@ -6,9 +6,10 @@ call the right one. This page says what each builds, what it is for and how to c
 pictures are what SST builds (`scripts/gen_topology.sh` makes them from the configurations; they
 show components and links, and the parameters are in the Python and the options below).
 
-Every configuration that takes a kernel needs it built first (`scripts/polybench_host.sh <kernel>`
-or `scripts/gemm_mini.sh`), which makes `--model-dir` (the verilator-sst model and
-`kernel_memory.json`) and `--run-dir` (bambu's testbench output). By hand, `source scripts/env.sh` for `sst`
+Every configuration that takes a kernel needs it prepared first (`scripts/prepare_kernel.sh <model_dir>`, which
+`scripts/polybench_host.sh <kernel>` and `scripts/gemm_mini.sh` run). That makes `--element-dir` (`build/<kernel>/element`:
+the verilator-sst model and `kernel_memory.json`) and links `--model` (`build/<kernel>/model_dir`: the model directory,
+bambu's testbench output and `model.json`). By hand, `source scripts/env.sh` for `sst`
 and put this repository's elements on the path: `SST_LIB_PATH=build/elements sst configs/...` (the scripts do
 this). The configurations add each kernel's model library themselves.
 
@@ -78,7 +79,7 @@ kernel, waits, compares the result with bambu's expected image). `scripts/polybe
 it on an ideal memory and behind an L1.
 
 ```bash
-sst configs/kernel.py -- --device gemm --run-dir <bambu tb dir> --model-dir build/gemm/model \
+sst configs/kernel.py -- --device gemm --model build/gemm/model_dir --element-dir build/gemm/element \
     [--no-cache] [--mem-latency 50ns] [--ideal-latency 0] [--runs 3] [--heap-target 0x50000000]
 ```
 
@@ -95,8 +96,8 @@ moved to its own address (`--target0`, `--target1`) and checks its own result. T
 kernel need verilator-sst with the per-instance VPI fix (see the top-level README).
 
 ```bash
-sst configs/kernel_pair.py -- --device atax --run-dir <atax run> --model-dir <atax model> \
-    --device1 gesummv --run-dir1 <gesummv run> --model-dir1 <gesummv model>
+sst configs/kernel_pair.py -- --device atax --model <atax>/model_dir --element-dir <atax>/element \
+    --device1 gesummv --model1 <gesummv>/model_dir --element-dir1 <gesummv>/element
 ```
 
 ## system.py
@@ -113,9 +114,9 @@ caches, so the program's pointers are the kernel's. Up to four kernels, one per 
 ![system.py, four kernels](../docs/img/topology/vanadis_4kernels.svg)
 
 ```bash
-sst configs/system.py -- --exe sw/gemm --device gemm --model-dir build/gemm/model
-sst configs/system.py -- --exe <prog> --device gemm --model-dir <m> \
-    --kernel symm:<symm model>:0x50000000 --kernel mvt:<mvt model>:0x51000000     # more units
+sst configs/system.py -- --exe sw/gemm --device gemm --element-dir build/gemm/element
+sst configs/system.py -- --exe <prog> --device gemm --element-dir <gemm>/element \
+    --kernel symm:<symm>/element:0x50000000 --kernel mvt:<mvt>/element:0x51000000     # more units
 ```
 
 The program must be linked with each kernel's memory: `-Wl,--defsym=KHEAP=<address>` (and `KHEAP1` to `KHEAP3`
@@ -134,7 +135,7 @@ A Rev core with the kernel as its coprocessor (Rev's `RevMemCoProc`, `Xcoproc` i
 kernel's memory port and the core's meet at one bus and one L1.
 
 ```bash
-sst configs/rev_system.py -- --exe sw/rev/gemm.exe --device gemm --model-dir build/gemm/model
+sst configs/rev_system.py -- --exe sw/rev/gemm.exe --device gemm --element-dir build/gemm/element
 ```
 
 Options: `--cpu-clock`, `--kernel-clock`, `--mem-latency`, `--read-size`, `--queue-size`, `--max-cycles`, `--stats-file`,
@@ -165,9 +166,9 @@ cycles.
 
 | File | Use |
 |---|---|
-| `bambu_model.py` | `add_model(owner, device, model_dir, clock)` makes the kernel's model in an owner's `model` slot with the owner and model at one clock (they must match), and puts its library on `SST_LIB_PATH`; every configuration uses it |
-| `bambu_rev.py` | `add_kernel(cpu, device, model_dir=...)` makes the kernel a coprocessor of a Rev core you built and returns its memory interface to connect to your memory ([Integrating](../docs/Integrating.md)) |
-| `bambu_check.py` | `check(model_dir, ...)`: before the run, checks the kernel's memory lies where the system serves memory, and that the program maps it |
+| `bambu_model.py` | `add_model(owner, device, element_dir, clock)` makes the kernel's model in an owner's `model` slot with the owner and model at one clock (they must match), and puts its library on `SST_LIB_PATH`; every configuration uses it |
+| `bambu_rev.py` | `add_kernel(cpu, device, element_dir=...)` makes the kernel a coprocessor of a Rev core you built and returns its memory interface to connect to your memory ([Integrating](../docs/Integrating.md)) |
+| `bambu_check.py` | `check(element_dir, ...)`: before the run, checks the kernel's memory lies where the system serves memory, and that the program maps it |
 | `bambu_stats.py` | `output("stats.csv")` / `enable(component)`: the kernel's per-run statistics to CSV ([Integrating](../docs/Integrating.md#statistics) lists them), and `enable_component` for any other component's |
 
 Regenerate the pictures after changing a configuration: `scripts/gen_topology.sh`.

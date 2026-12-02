@@ -2,12 +2,12 @@
 # bambu_check.py
 #
 # A static check, before the simulation starts, that the kernel's own memory (the heap bambu
-# allocated at synthesis, recorded by scripts/build_kernel.sh in <model_dir>/kernel_memory.json)
+# allocated at synthesis, recorded by scripts/build_kernel.sh in <element_dir>/kernel_memory.json)
 # lies where the system provides memory. It catches the simple misconfigurations that otherwise
 # show up as "response to a request that was not sent" or, with Rev, as silent corruption.
 #
 #   import bambu_check
-#   bambu_check.check(model_dir, ctrl_start=0, ctrl_end=0x7FFFFFFF, backend_size="2GiB",
+#   bambu_check.check(element_dir, ctrl_start=0, ctrl_end=0x7FFFFFFF, backend_size="2GiB",
 #                     rev_mem_size=1 << 30)
 #
 # ctrl_start, ctrl_end   the memory controller's addr_range_start and addr_range_end (inclusive)
@@ -22,7 +22,7 @@
 #                        relocation_params and docs/Addressing.md); the check is then on the moved range
 # host=True              BambuKernelHost: the memory is all of bambu's image, not just the heap
 #
-#   bambu_check.check_instances(model_dir, [t0, t1], ...)    several instances of one kernel in one
+#   bambu_check.check_instances(element_dir, [t0, t1], ...)    several instances of one kernel in one
 #                        system: each checked as above, and no two overlapping
 #
 # valid_range(ctrl_start, ctrl_end, backend_size) is the same system's served range for the kernel's
@@ -61,9 +61,9 @@ def valid_range(ctrl_start, ctrl_end, backend_size):
     return ctrl_start, min(ctrl_end, ctrl_start + size(backend_size) - 1)
 
 
-def heap(model_dir):
+def heap(element_dir):
     """(base, end) of the kernel's own memory, [base, end), or None if it has none or is not recorded."""
-    path = os.path.join(model_dir, "kernel_memory.json")
+    path = os.path.join(element_dir, "kernel_memory.json")
     try:
         with open(path) as f:
             info = json.load(f)
@@ -82,17 +82,17 @@ def moved(heap_range, heap_target):
     return (base, end) if heap_target is None else (heap_target, heap_target + end - base)
 
 
-def relocation_params(model_dir, heap_target, host=False):
+def relocation_params(element_dir, heap_target, host=False):
     """The relocateFrom/Size/To parameters of a kernel component that move the kernel's memory to
-    heap_target, from <model_dir>/kernel_memory.json; {} if heap_target is None. With host=True (BambuKernelHost)
+    heap_target, from <element_dir>/kernel_memory.json; {} if heap_target is None. With host=True (BambuKernelHost)
     the window is all of bambu's image, the heap and the argument data above it, as window(host=True) gives: the
     static checks and the run then use the same window, computed here only."""
     if heap_target is None:
         return {}
-    w = window(model_dir, host)
+    w = window(element_dir, host)
     if w is None:
         sys.exit("bambu_check: relocation needs %s/kernel_memory.json (rebuild the model with "
-                 "scripts/build_kernel.sh)" % model_dir)
+                 "scripts/build_kernel.sh)" % element_dir)
     return {"relocateFrom": w[0], "relocateSize": w[1] - w[0], "relocateTo": heap_target}
 
 
@@ -137,23 +137,23 @@ def problems(heap_range, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, 
     return errors, warnings
 
 
-def check(model_dir, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, heap_target=None, host=False,
+def check(element_dir, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, heap_target=None, host=False,
           rev_exe=None, rev_max_heap=None):
     """Check the kernel's memory against the system; exit with the reasons if it cannot work."""
-    check_instances(model_dir, [heap_target], ctrl_start, ctrl_end, backend_size, rev_mem_size, host,
+    check_instances(element_dir, [heap_target], ctrl_start, ctrl_end, backend_size, rev_mem_size, host,
                     rev_exe, rev_max_heap)
 
 
-def check_instances(model_dir, targets, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, host=False,
+def check_instances(element_dir, targets, ctrl_start, ctrl_end, backend_size, rev_mem_size=None, host=False,
                     rev_exe=None, rev_max_heap=None):
     """Check several instances of the kernel in one system: each against the system, and no two
     overlapping. targets are where each instance's memory goes (None: where it was built).
     host: the memory is all of bambu's image (BambuKernelHost), the heap and the argument data
     above it, not just the heap; a model without image_end in kernel_memory.json is checked as the heap."""
-    h = heap(model_dir)
+    h = heap(element_dir)
     if h is None:
         return
-    win = window(model_dir, host)   # the same window relocation_params gives the run
+    win = window(element_dir, host)   # the same window relocation_params gives the run
     errors, warnings, spans = [], [], []
     for i, t in enumerate(targets):
         label = "instance %d: " % i if len(targets) > 1 else ""
@@ -206,12 +206,12 @@ def load_segments(exe):
     return merged
 
 
-def check_program(model_dir, exe, heap_target=None, unit=0):
+def check_program(element_dir, exe, heap_target=None, unit=0):
     """For a core whose memory is mapped by the program (Vanadis): the program must map the kernel's
     own memory (where it is, or at heap_target) in its ELF segments, or the kernel's first access is to
     an unmapped page. Exit with the address and the link flags if it does not (sw/link.ld). unit is the
     kernel's RoCC unit: its memory is KHEAP (unit 0) or KHEAP1 to KHEAP3 in sw/link.ld."""
-    h = heap(model_dir)
+    h = heap(element_dir)
     if h is None:
         return
     base, end = moved(h, heap_target)
@@ -259,14 +259,14 @@ def vanadis_phdr_address(exe):
     return phdr
 
 
-def window(model_dir, host=False):
+def window(element_dir, host=False):
     """(base, end) of a kernel's memory: its heap, or with host=True all of bambu's image (the heap and the
     argument data above it, what BambuKernelHost moves); None if it is not recorded."""
-    h = heap(model_dir)
+    h = heap(element_dir)
     if h is None or not host:
         return h
     try:
-        with open(os.path.join(model_dir, "kernel_memory.json")) as f:
+        with open(os.path.join(element_dir, "kernel_memory.json")) as f:
             return (h[0], json.load(f).get("image_end", h[1]))
     except OSError:
         return h
@@ -274,12 +274,12 @@ def window(model_dir, host=False):
 
 def check_disjoint(kernels, host=False):
     """Several kernels in one system (one per RoCC unit of a Vanadis core, or the host instances of
-    kernel_pair.py): [(model_dir, heap_target)]. The memory of no two may overlap, each as it will be (moved to
+    kernel_pair.py): [(element_dir, heap_target)]. The memory of no two may overlap, each as it will be (moved to
     its heap_target; host=True: all of bambu's image). Kernels built for the same address (the default
     0x40000000) need different targets."""
     spans = []
-    for i, (model_dir, target) in enumerate(kernels):
-        h = window(model_dir, host)
+    for i, (element_dir, target) in enumerate(kernels):
+        h = window(element_dir, host)
         if h is not None:
             spans.append((i, moved(h, target)))
     errors = []

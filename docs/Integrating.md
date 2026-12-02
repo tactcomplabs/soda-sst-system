@@ -23,7 +23,7 @@ differs.
 
 | You need | Where it comes from |
 |---|---|
-| the kernel's hardware model (a verilator-sst library) | `scripts/polybench_host.sh <kernel>` (PyTorch, soda-opt, bambu, Verilator); lands in `build/<kernel>/model` |
+| the kernel's hardware model (a verilator-sst library) | `scripts/polybench_host.sh <kernel>` (PyTorch, soda-opt, bambu, Verilator), or `scripts/prepare_kernel.sh <model_dir>` for a model directory you have ([ModelFormat](ModelFormat.md)); lands in `build/<kernel>/element` |
 | a header to call it from C | `scripts/package_kernel.sh <kernel>`: `build/<kernel>/package/<kernel>_kernel.h` and `bambu_kernel.h` |
 | the kernel's constants, if it has any (trmm, symm) | the same step: `<kernel>_globals.mem` |
 | the SST elements (`sodarev`) | built by CMake (`cmake -S . -B build/elements -DVERILATOR_SST_SRC=...`; the scripts do it) |
@@ -95,7 +95,7 @@ cpu.addParams({..., "enableMemH": 1, "memSize": 1 << 30})     # memHierarchy for
 ctrl = cpu.setSubComponent("memory", "revcpu.RevBasicMemCtrl")
 core_if = ctrl.setSubComponent("memIface", "memHierarchy.standardInterface")
 
-kernel_if = bambu_rev.add_kernel(cpu, "gemm", model_dir="build/gemm/model")   # globals_file=... if it has
+kernel_if = bambu_rev.add_kernel(cpu, "gemm", element_dir="build/gemm/element")   # globals_file=... if it has
                                                                               # constants; kernel_clock=...
 bus = sst.Component("bus", "memHierarchy.Bus")                # both ports in front of ONE cache
 sst.Link("core_bus").connect((core_if, "lowlink", "1ns"), (bus, "highlink0", "1ns"))
@@ -103,7 +103,7 @@ sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1",
 sst.Link("bus_l1").connect((bus, "lowlink0", "1ns"), (l1, "highlink", "1ns"))
 ...
 import bambu_check                                           # once the memory is configured
-bambu_check.check("build/gemm/model", ctrl_start=0, ctrl_end=0x7FFFFFFF, backend_size="2GiB",
+bambu_check.check("build/gemm/element", ctrl_start=0, ctrl_end=0x7FFFFFFF, backend_size="2GiB",
                   rev_mem_size=1 << 30)                       # stops with the reasons if the kernel's memory
                                                               # does not fit (docs/Addressing.md)
 ```

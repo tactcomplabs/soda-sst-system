@@ -28,10 +28,9 @@ set -e -o pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$HERE/scripts/env.sh"
 WORK="$(cd "${1:-$HERE/build/gemm}" && pwd)"
-RUN="$WORK/exp/output/bambu-devpanda-tb/baseline"
+MODEL="$WORK/model_dir"
 export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 mkdir -p "$WORK/relocate" && cd "$WORK/relocate"
-[ -f "$WORK/model/kernel_memory.json" ] || "$HERE/scripts/kernel_memory.py" "$RUN" "$WORK/model/kernel_memory.json"
 
 cases=0; failed=0
 # check EXPECT OUTPUT LOG: print OUTPUT (the lines picked from the run), then judge it against EXPECT
@@ -57,7 +56,7 @@ check() {
 # rev EXPECT [rev_system.py options]
 rev() {
   local want="$1"; shift
-  sst "$HERE/configs/rev_system.py" -- --exe "$HERE/sw/rev/gemm.exe" --device gemm --model-dir "$WORK/model" "$@" > rev.log 2>&1 || true
+  sst "$HERE/configs/rev_system.py" -- --exe "$HERE/sw/rev/gemm.exe" --device gemm --element-dir "$WORK/element" "$@" > rev.log 2>&1 || true
   check "$want" "$(grep -E "bambu_check: the kernel's|bambu_check: warning|per run|PASSED|FAILED|FATAL" rev.log | cut -c1-260 || true)" rev.log
 }
 
@@ -89,7 +88,7 @@ if command -v riscv64-elf-gcc > /dev/null && [ -f "$HERE/build/elements/libsodak
   vanadis() {
     local want="$1"; shift
     rm -f stdout-* stderr-*
-    sst "$HERE/configs/system.py" -- --device gemm --model-dir "$WORK/model" "$@" > vanadis.log 2>&1 || true
+    sst "$HERE/configs/system.py" -- --device gemm --element-dir "$WORK/element" "$@" > vanadis.log 2>&1 || true
     check "$want" "$( (grep -E "bambu_check: |FATAL" vanadis.log | cut -c1-230; cat stdout-* 2>/dev/null | grep -E "per run|wrong|PASSED|FAILED") || true)" vanadis.log
   }
   # multi EXPECT KERNEL...: scripts/polybench_vanadis_multi.sh
@@ -107,18 +106,18 @@ if command -v riscv64-elf-gcc > /dev/null && [ -f "$HERE/build/elements/libsodak
   vanadis "bambu_check: the program .* does not map the kernel's memory" --exe "$HERE/sw/gemm" --heap-target 0x50000000
   echo "== Vanadis, two gemm kernels on custom-0 and custom-1, the second moved to 0x50000000 (gemm2.c, KHEAP1)"
   make -C "$HERE/sw" -B gemm2 RUNS=3 > /dev/null
-  vanadis pass --exe "$HERE/sw/gemm2" --kernel gemm:"$WORK/model":0x50000000
-  if [ -f "$HERE/build/atax/model/build/libverilatorsstataxDirect.dylib" ] && [ -f "$HERE/build/gesummv/model/build/libverilatorsstgesummvDirect.dylib" ]; then
+  vanadis pass --exe "$HERE/sw/gemm2" --kernel gemm:"$WORK/element":0x50000000
+  if [ -f "$HERE/build/atax/element/build/libverilatorsstataxDirect.dylib" ] && [ -f "$HERE/build/gesummv/element/build/libverilatorsstgesummvDirect.dylib" ]; then
     echo "== Vanadis, two different kernels (atax, gesummv) at once, the second at 0x50000000 (drivern.c)"
     multi pass atax gesummv
   fi
-  if [ -f "$HERE/build/atax/model/build/libverilatorsstataxDirect.dylib" ] && [ -f "$HERE/build/gesummv/model/build/libverilatorsstgesummvDirect.dylib" ] &&
-     [ -f "$HERE/build/bicg/model/build/libverilatorsstbicgDirect.dylib" ]; then
+  if [ -f "$HERE/build/atax/element/build/libverilatorsstataxDirect.dylib" ] && [ -f "$HERE/build/gesummv/element/build/libverilatorsstgesummvDirect.dylib" ] &&
+     [ -f "$HERE/build/bicg/element/build/libverilatorsstbicgDirect.dylib" ]; then
     echo "== Vanadis, three different kernels (atax, gesummv, bicg) at once, units 0 to 2"
     multi pass atax gesummv bicg
   fi
   echo "== Vanadis, two kernels given the same memory: the static check"
-  vanadis "bambu_check: kernels 0 and 1 overlap" --exe "$HERE/sw/gemm2" --kernel gemm:"$WORK/model"
+  vanadis "bambu_check: kernels 0 and 1 overlap" --exe "$HERE/sw/gemm2" --kernel gemm:"$WORK/element"
   rm -f "$HERE/sw/gemm_k50"
 else
   echo "== Vanadis: skipped (no riscv64-elf-gcc or no SST elements)"
@@ -129,7 +128,7 @@ fi
 # that both engines drive one model, and each instance's request counts differ from a single run's:
 # so compare them, not just PASSED.
 echo "== one instance, for the request counts"
-single=$(sst "$HERE/configs/kernel.py" -- --device gemm --run-dir "$RUN" --model-dir "$WORK/model" 2>&1 |
+single=$(sst "$HERE/configs/kernel.py" -- --device gemm --model "$MODEL" --element-dir "$WORK/element" 2>&1 |
          grep -E "BambuKernelHost: PASSED" | sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 reads \2 writes/' || true)
 echo "$single"
 if [ -z "$single" ]; then
@@ -137,15 +136,15 @@ if [ -z "$single" ]; then
 fi
 cases=$((cases + 1))
 # two different kernels on the host path: each instance must show the request counts of its kernel's single run
-if [ -d "$HERE/build/atax/model" ] && [ -d "$HERE/build/gesummv/model" ]; then
+if [ -d "$HERE/build/atax/element" ] && [ -d "$HERE/build/gesummv/element" ]; then
   echo "== two different kernels (atax, gesummv) on one L1 and memory (host path)"
-  single() { sst "$HERE/configs/kernel.py" -- --device "$1" --run-dir "$HERE/build/$1/exp/output/bambu-devpanda-tb/baseline" \
-               --model-dir "$HERE/build/$1/model" 2>&1 | grep "BambuKernelHost: PASSED" |
+  single() { sst "$HERE/configs/kernel.py" -- --device "$1" --model "$HERE/build/$1/model_dir" \
+               --element-dir "$HERE/build/$1/element" 2>&1 | grep "BambuKernelHost: PASSED" |
                sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 reads \2 writes/' || true; }
   sa=$(single atax); sg=$(single gesummv)
-  sst "$HERE/configs/kernel_pair.py" -- --device atax --run-dir "$HERE/build/atax/exp/output/bambu-devpanda-tb/baseline" \
-      --model-dir "$HERE/build/atax/model" --device1 gesummv \
-      --run-dir1 "$HERE/build/gesummv/exp/output/bambu-devpanda-tb/baseline" --model-dir1 "$HERE/build/gesummv/model" 2>&1 |
+  sst "$HERE/configs/kernel_pair.py" -- --device atax --model "$HERE/build/atax/model_dir" \
+      --element-dir "$HERE/build/atax/element" --device1 gesummv \
+      --model1 "$HERE/build/gesummv/model_dir" --element-dir1 "$HERE/build/gesummv/element" 2>&1 |
     grep -E "BambuKernelHost: (PASSED|FAILED)|bambu_check|FATAL" | tee pair2.log | cut -c1-150 || true
   sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 reads \2 writes/' pair2.log > pair2.counts
   cases=$((cases + 1))
@@ -157,7 +156,7 @@ if [ -d "$HERE/build/atax/model" ] && [ -d "$HERE/build/gesummv/model" ]; then
 fi
 
 echo "== two instances at 0x40000000 and 0x50000000 on one L1 and memory"
-sst "$HERE/configs/kernel_pair.py" -- --device gemm --run-dir "$RUN" --model-dir "$WORK/model" 2>&1 > pair.log || true
+sst "$HERE/configs/kernel_pair.py" -- --device gemm --model "$MODEL" --element-dir "$WORK/element" 2>&1 > pair.log || true
 grep -E "bambu_check|PASSED|FAILED|FATAL|Simulation is complete" pair.log | cut -c1-150 || true
 cases=$((cases + 1))
 bad=$(grep -E "BambuKernelHost: (PASSED|FAILED)" pair.log | sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 reads \2 writes/' | grep -vc "^$single$" || true)

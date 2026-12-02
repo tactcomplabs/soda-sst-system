@@ -17,7 +17,7 @@ translates.
 | 2 | **The kernel's own memory is served.** A bambu kernel with `malloc` or constant tables keeps them at a fixed address, 0x40000000 and up unless built elsewhere (about 386 KiB for gemm; `kernel_memory.json` in the model directory records it). It can be moved without rebuilding (`heap_target`, `--heap-target`: [Addressing](Addressing.md)) | the memory controller's range and the backend's `mem_size` reach the end of it, and Rev's `memSize` (its stack ends at the top of it) stays below it | the program is linked with it (`-Wl,--defsym=KHEAP=...` and `sw/link.ld`), so the OS maps it; the physical memory only needs room for the pages |
 | 3 | **The kernel's memory starts zero** (bambu's `malloc` state; constants are written on top) | `"backing": "malloc", "backing_init_zero": True` on the memory controller | the same on the memory controller, as `configs/system.py` sets it |
 | 4 | **The program's pointers are in memory that is served** | in the controller's range and clear of the kernel's memory | in the program's own mapped memory, as any pointer is |
-| 5 | **The kernel's model library can be found**: `<model_dir>/build`, from `scripts/build_kernel.sh` | `bambu_rev.add_kernel` adds it to `SST_LIB_PATH` | add it as `configs/system.py` does |
+| 5 | **The kernel's model library can be found**: `<element_dir>/build`, from `scripts/build_kernel.sh` | `bambu_rev.add_kernel` adds it to `SST_LIB_PATH` | add it as `configs/system.py` does |
 | 6 | **The kernel's parameters are set as the configurations set them.** The kernel components' own defaults differ: `readSize` is 0 (read the whole 8-byte channel, as bambu's testbench does), while the configurations use 1 ([Addressing](Addressing.md#3-how-the-kernel-accesses-memory)) | `bambu_rev.add_kernel` sets them (`read_size=1` by default) | set `readSize: 1`, `clockFreq`, `maxCycles` and the rest as `configs/system.py` does |
 
 [`configs/bambu_check.py`](../configs/README.md#helpers-for-your-own-configuration) catches a system that breaks 2
@@ -37,11 +37,11 @@ sets the kernel's parameters.
 ```python
 import sys; sys.path.insert(0, "<soda-sst-system>/configs")   # where the helpers are
 import bambu_rev, bambu_check
-bambu_check.check(model_dir, ctrl_start=0, ctrl_end=MEM_END, backend_size=BACKEND_SIZE,
+bambu_check.check(element_dir, ctrl_start=0, ctrl_end=MEM_END, backend_size=BACKEND_SIZE,
                   rev_mem_size=MEM_SIZE, rev_exe=exe)                       # 2, and the program's own image (rev_exe)
 cpu = sst.Component("cpu", "revcpu.RevCPU")           # "machine" with _Xcoproc, "enableMemH": 1
 ...                                                   # the core's memory interface, core_if, as usual
-kernel_if = bambu_rev.add_kernel(cpu, "gemm", model_dir,
+kernel_if = bambu_rev.add_kernel(cpu, "gemm", element_dir,
                                  valid_range=bambu_check.valid_range(0, MEM_END, BACKEND_SIZE))
 sst.Link("core_bus").connect((core_if, "lowlink", "1ns"), (bus, "highlink0", "1ns"))      # 1: one bus in
 sst.Link("kernel_bus").connect((kernel_if, "lowlink", "1ns"), (bus, "highlink1", "1ns"))  # front of one L1
@@ -64,7 +64,7 @@ kernels and change the rest. The parts to keep:
   memory), `check_disjoint` (kernels do not overlap), and `SST_LIB_PATH` for each model.
 * **The RoCC unit**, one per kernel on the core (`cpu.setSubComponent("rocc", "sodakernel.BambuKernelRoCC", n)`),
   with its parameters (`clockFreq`, `maxCycles`, `readSize`, `validStart`/`validEnd`,
-  `bambu_check.relocation_params(model_dir, heap_target)`), its `model` and its `memory_interface`.
+  `bambu_check.relocation_params(element_dir, heap_target)`), its `model` and its `memory_interface`.
 * **The link** from each unit's memory interface to a high port of the processor bus that sits in front of the data
   TLB (`highlink1` for unit 0, `highlink2` for unit 1, ...).
 * **The OS parameter** `program_header_address`, when a program has the kernel's memory linked high
