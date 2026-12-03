@@ -13,7 +13,7 @@ script that needs it sources it itself.
 | then run it on a Rev core | `scripts/polybench_rev.sh <kernel>` |
 | or on a Vanadis core | `scripts/polybench_vanadis.sh <kernel>` |
 | several different kernels on one Vanadis core | `scripts/polybench_vanadis_multi.sh <k1> <k2> [<k3> [<k4>]]` |
-| call a kernel from my own C program | `scripts/package_kernel.sh <kernel>` ([Integrating](../docs/Integrating.md)), then `scripts/example_user.sh` for worked examples |
+| call a kernel from my own C program | `scripts/package_kernel.sh <kernel>` ([Integrating](../docs/Integrating.md)), then `scripts/example_user.sh` for worked examples (`scripts/example_eels.sh` for the TensorFlow model EELS) |
 | regenerate the topology pictures | `scripts/gen_topology.sh` |
 | regenerate every number in docs/Results.md | `scripts/results.sh` (after `polybench_host.sh` for each kernel) |
 
@@ -39,6 +39,7 @@ soda-benchmarks make the model directory (in `build/sb/<kernel>/`) and then prep
 |---|---|
 | `package_kernel.sh` | gathers what you need in `build/<kernel>/package/`: the generated header `<kernel>_kernel.h`, `bambu_kernel.h` (Rev) and `USE.txt`, and `package/vanadis/` with the same for a Vanadis core |
 | `example_user.sh` | builds and runs every program in [`examples/rev_user/`](../examples/rev_user/README.md): three on Rev, and on Vanadis (if `riscv64-elf-gcc` is present) those three plus trmm/symm and two kernels at once |
+| `example_eels.sh [model_dir]` | `examples/rev_user/eels.c`: the TensorFlow model EELS from a program of your own, on Rev and on Vanadis; separate from `example_user.sh` because it takes about an hour and a half |
 | `example_memcoproc.sh` | `examples/rev_memcoproc/`: a coprocessor of your own on Rev's `RevMemCoProc`, no bambu |
 
 ## Checks and tests

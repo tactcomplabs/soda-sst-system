@@ -25,7 +25,7 @@ differs.
 |---|---|
 | the kernel's hardware model (a verilator-sst library) | `scripts/polybench_host.sh <kernel>` (PyTorch, soda-opt, bambu, Verilator), or `scripts/prepare_kernel.sh <model_dir>` for a model directory you have ([ModelFormat](ModelFormat.md)); lands in `build/<kernel>/element` |
 | a header to call it from C | `scripts/package_kernel.sh <kernel>`: `build/<kernel>/package/<kernel>_kernel.h` and `bambu_kernel.h` |
-| the kernel's constants, if it has any (trmm, symm) | the same step: `<kernel>_globals.mem` |
+| the kernel's constants, if it has any (trmm, symm, EELS' weights) | the same step: `<kernel>_globals.mem` |
 | the SST elements (`sodarev`) | built by CMake (`cmake -S . -B build/elements -DVERILATOR_SST_SRC=...`; the scripts do it) |
 | a Rev with the `coproc-ext` branch | `tactcomplabs/rev`, branch `coproc-ext`: the Xcoproc extension, and Rev forwarding init, setup, finish and complete to its coprocessor |
 

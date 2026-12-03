@@ -59,7 +59,7 @@ Some responsibilities are implemented more than once. A change to one place must
 | Responsibility | Where | Kept in step by |
 |---|---|---|
 | bambu's image format (`w`/`m` lines of `tb_*.mem`) | `src/BambuImage.cpp` (C++) and `scripts/bambu_image.py` (Python: `gen_driver.py`, `gen_kernel_api.py`, `kernel_memory.py`) | one reader per language, each pointing at the other |
-| the kernel's constants (trmm, symm) into its memory | bambu's image (no core, `BambuKernelHost`), the Device (`globalsFile`, in init phase 0; Rev), `sw/driver.c` (generic Vanadis driver), the generated `<kernel>_start` (Vanadis programs) | nothing |
+| the kernel's constants (trmm, symm, EELS' weights) into its memory | bambu's image (no core, `BambuKernelHost`), the Device (`globalsFile`, in init phase 0; Rev), `sw/driver.c` (generic Vanadis driver), the generated `<kernel>_start` (Vanadis programs) | nothing |
 | the relocation window without a core (all of the image) | `bambu_check.relocation_params(..., host=True)`, from `kernel_memory.json` | one place: the run gets the window as parameters, and the static check uses the same function's `window` |
 | the cache line size for relocation | `bambu_check.py` (64, fixed) and the engine (`setLineSize`, the memory interface's real one) | nothing |
 | the kernel's clock | the owner's `clockFreq` and the model's `clockFreq` | `configs/bambu_model.py`'s `add_model`, which every configuration uses, sets both from one value; a configuration that makes the model by hand must do the same (the C++ cannot check it) |
@@ -196,7 +196,7 @@ ownership, so read it before moving work from one repository to another.
 
 The engine needs only the bambu output directory. `build_kernel.sh`, `kernel_memory.py`, `configs/kernel.py` and
 `gen_driver.py` take it as an argument, so a kernel from any front end runs: the TensorFlow model EELS passes without a
-core and on a Vanadis core ([Overview](Overview.md#the-bambu-side)). Whatever this repository reads beyond that
+core and on both cores, also from a program of its own ([Overview](Overview.md#the-bambu-side)). Whatever this repository reads beyond that
 directory ties it to how soda-benchmarks works inside.
 
 [ModelFormat](ModelFormat.md) defines the hand-off: the bambu output directory plus a description, `model.json`,
@@ -241,6 +241,7 @@ bambu, torch-mlir, Rev) are in [Results](Results.md)'s provenance block, which `
 | Relocation, the range check, `bambu_check` | `tests/relocate_test.sh` | the 17 Rev and Vanadis cases, including the checks that must stop a run, and the no-core comparisons of request counts (two kernels, two instances) |
 | The read width | `tests/pageend_test.sh <kernels>` | reads at the end of the program's data on Vanadis |
 | An owner, the instructions, the C API, the generated headers | `scripts/example_user.sh`, then `scripts/results.sh` | own programs on both cores, two RoCC units, trmm/symm constants; the generic drivers |
+| The same, for a TensorFlow model or a kernel's constants on Rev | `scripts/example_eels.sh` (about an hour and a half) | EELS from a program of its own on both cores, its weights as constants (`--globals` on Rev, the header on Vanadis), its result against TensorFlow's |
 | Rev's coprocessor base, `Xcoproc` | `scripts/example_memcoproc.sh`, `scripts/overlap.sh` | a coprocessor of your own; the core working while the kernel runs |
 | A configuration or helper | `scripts/gen_topology.sh` (builds every configuration's graph, and says why one fails), then the runs of that path | the configurations still build; the pictures still match |
 | The flow, or a dependency's version | `FRESH=1 scripts/results.sh` | every kernel rebuilt from PyTorch and measured |

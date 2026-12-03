@@ -8,7 +8,7 @@
 #   <kernel>_kernel.h     the functions a program calls (<kernel>_run, <kernel>_start), the PyTorch
 #                         module's argument order, sizes
 #   bambu_kernel.h        the instructions they use, and what a program must keep to
-#   <kernel>_globals.mem  the kernel's own constants, only for kernels that have some (trmm, symm)
+#   <kernel>_globals.mem  the kernel's own constants, only for kernels that have some (trmm, symm, EELS)
 #   USE.txt               how to compile the program and what to add to the SST configuration
 #
 # The kernel's hardware model (the library that add_kernel in configs/bambu_rev.py loads) stays in

@@ -170,7 +170,9 @@ images), not the framework the kernel came from, so any kernel bambu builds with
   `models/tensorflow/EELS` (with TensorFlow's Python first on `PATH`) makes the model directory, with the check
   against what TensorFlow computes from the model's inputs in its `model.json`, and with the settings of
   [The bambu side](#the-bambu-side); `scripts/prepare_kernel.sh <that directory>` prepares it here (`build/eels`).
-  It passes without a core and on a Vanadis core (`polybench_vanadis.sh eels`).
+  It passes without a core, on a Vanadis core and on a Rev core (`polybench_vanadis.sh eels`,
+  `polybench_rev.sh eels`), and called from a program of your own on both (`scripts/example_eels.sh`,
+  [examples/rev_user](../examples/rev_user/README.md)). It is slow: about an hour on Vanadis.
 - **Any other bambu output directory,** such as a TFLite model: soda-benchmarks' `models/` Makefiles make one
   (tf-opt in place of torch-mlir, the same soda-opt and bambu after it) with
   `make output/bambu-devpanda-tb/baseline/07_results.txt BAMBU_DEVICE=nangate45 BAMBU_MEMPOLICY=NO_BRAM`; their own
@@ -235,8 +237,8 @@ docs link here instead of keeping lists of their own.
   result other than bicg and mvt, element types other than float32 (the test data also supports float64),
   datasets other than MINI. Kernels of your own work through the same flow (`vadd_relu`,
   [Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
-- **A TensorFlow model on a Rev core, or in a program of your own.** EELS passes without a core and on a Vanadis
-  core. TFLite models have not been run here.
+- **TFLite models,** which have no framework reference in soda-benchmarks yet, so `prepare_kernel.sh` refuses
+  them.
 - **More than two kernels on the no-core path.**
 - **Memory above 128 GiB.**
 - **The flow at a base of 4 GiB or more:** bambu's own testbench fails there, so the kernel was not run
