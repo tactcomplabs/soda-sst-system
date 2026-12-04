@@ -1,0 +1,17 @@
+<section id="kernel-memory">
+<div class="head">
+<p class="eyebrow">WHAT TO EXPECT</p>
+<h2>The kernel’s own memory lives at 0x40000000</h2>
+</div>
+<div class="yah"><p class="lbl">YOU ARE HERE</p><p class="pill">build/sb/&lt;k&gt;/ model dir</p><p class="on">build/&lt;k&gt;/element/kernel_memory.json</p><p class="pill">run dirs</p><p class="pill">package/</p><p class="pill">results/</p></div>
+<p>bambu’s malloc pool and constant tables sit at an address fixed at synthesis, about 386 KiB for gemm. The program doesn’t own that memory, but the system must serve it.</p>
+<table>
+<tr><th style="width:24%">Mechanism</th><th style="width:40%">What it does</th><th style="width:36%">When you meet it</th></tr>
+<tr><td>kernel_memory.json</td><td>records where that memory is</td><td>written by prepare_kernel.sh</td></tr>
+<tr><td>bambu_check</td><td>catches a system that doesn’t serve it, before the run</td><td>the run stops at startup: “bambu_check: …”</td></tr>
+<tr><td>--valid-range</td><td>catches a bad argument pointer at run time</td><td>a run stops, naming the address</td></tr>
+<tr><td>KHEAP (Vanadis)</td><td>reserves the range when the program is linked</td><td>building a Vanadis program</td></tr>
+<tr><td>--heap-target</td><td>moves it at run time: no rebuild, no extra cycles</td><td>two kernels, or no memory at 0x40000000</td></tr>
+</table>
+<aside>5 minutes for this and the next two slides. Relocation (--heap-target) is almost always better than rebuilding with bambu --base-address. Every kernel after the first in one system gets its own --heap-target.</aside>
+</section>

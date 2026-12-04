@@ -1,0 +1,16 @@
+<section id="choose-path">
+<div class="head">
+<p class="eyebrow">CHOOSE A PATH</p>
+<h2>Start without a core; add one for software in the loop</h2>
+</div>
+<table>
+<tr><th style="width:16%"></th><th style="width:28%">No core</th><th style="width:28%">Rev core</th><th style="width:28%">Vanadis core</th></tr>
+<tr><td>Use it to</td><td>check the RTL in a memory system; see what latency costs it</td><td>drive the kernel from a program, with the simplest setup</td><td>run with an MMU and OS, or several kernels on one core</td></tr>
+<tr><td>Script</td><td>polybench_host.sh</td><td>polybench_rev.sh</td><td>polybench_vanadis.sh, _multi.sh</td></tr>
+<tr><td>Kernels</td><td>1, or 2 (kernel_pair.py)</td><td>1</td><td>1 to 4</td></tr>
+<tr><td>Program</td><td>none: bambu’s test image</td><td>newlib C, no printf or malloc</td><td>freestanding C, no libc</td></tr>
+<tr><td>Know that</td><td>the only path with an ideal-memory reference</td><td>no MMU, so no page-mapping cost</td><td>the first run is slow: pages are mapped on first touch</td></tr>
+</table>
+<p class="small">Both cores call the kernel through the same C API, so switching cores later costs little.</p>
+<aside>Rule of thumb: “Is my Verilog right, and how sensitive is it to memory?” No core. “How does it behave next to real software?” Rev for simplicity; Vanadis if virtual memory matters or you need more than one kernel.</aside>
+</section>

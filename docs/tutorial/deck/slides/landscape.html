@@ -1,0 +1,40 @@
+<section id="landscape">
+<div class="head">
+<p class="eyebrow">THE LANDSCAPE</p>
+<h2>Several projects, one hand-off</h2>
+</div>
+<div style="display:grid; grid-template-columns:1080px 1fr; gap:56px; align-items:start">
+<div class="stack" style="gap:16px">
+<div class="lane">
+<p class="lane-label">soda-benchmarks · build time</p>
+<div class="row">
+<div class="node"><p class="t">PyTorch or TensorFlow</p></div>
+<x-shape kind="arrow-right" class="arr-r"></x-shape>
+<div class="node"><p class="t">torch-mlir or tf-opt</p></div>
+<x-shape kind="arrow-right" class="arr-r"></x-shape>
+<div class="node"><p class="t">soda-opt</p></div>
+<x-shape kind="arrow-right" class="arr-r"></x-shape>
+<div class="node"><p class="t">bambu</p></div>
+</div>
+</div>
+<x-shape kind="arrow-down" class="arr-d"></x-shape>
+<div class="handoff"><p class="t">bambu output directory + model.json: the hand-off</p></div>
+<x-shape kind="arrow-down" class="arr-d"></x-shape>
+<div class="lane">
+<p class="lane-label">soda-sst-system · run time</p>
+<div class="row">
+<div class="node"><p class="t">verilator-sst</p><p class="d">the kernel as an SST model</p></div>
+<div class="node"><p class="t">SST 16.0</p><p class="d">core and memHierarchy</p></div>
+<div class="node"><p class="t">Vanadis or Rev</p><p class="d">the cores</p></div>
+</div>
+</div>
+</div>
+<div class="stack">
+<p class="code">$SODA_ROOT/<br>&#160;&#160;soda-sst-system/<br>&#160;&#160;soda-benchmarks/<br>&#160;&#160;verilator-sst/<br>&#160;&#160;torch-mlir/</p>
+<p class="small"><b>source scripts/env.sh</b> sets SODA_ROOT, SST_HOME, REV_SRC and RVCC; every script sources it itself.</p>
+<p class="small">The forks and feature branches are kept on purpose; the README names the commit needed from each (Appendix A).</p>
+<p class="small">macOS only, for now.</p>
+</div>
+</div>
+<aside>4 minutes. Don’t read the branch table here: it’s Appendix A, as a handout. The point is the hand-off: everything after the bambu output directory and its model.json doesn’t care what produced it.</aside>
+</section>

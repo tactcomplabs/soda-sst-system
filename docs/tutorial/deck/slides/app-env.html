@@ -1,0 +1,17 @@
+<section id="app-env">
+<div class="head">
+<p class="eyebrow">APPENDIX A, CONTINUED</p>
+<h2>Where things go: scripts/env.sh</h2>
+</div>
+<table class="big">
+<tr><th style="width:22%">Variable</th><th style="width:38%">Default</th><th style="width:40%">What it is</th></tr>
+<tr><td>SODA_ROOT</td><td>the directory above this repository</td><td>where the repositories are</td></tr>
+<tr><td>SST_HOME</td><td>~/SSTstable/sst16.0</td><td>the SST install; env.sh puts its bin/ on PATH</td></tr>
+<tr><td>SST_ELEMENTS_SRC</td><td>$SST_HOME/elements-src/sst-elements/src</td><td>the sst-elements source: the build needs Vanadis’s RoCC header</td></tr>
+<tr><td>TORCH_MLIR_DIR</td><td>$SODA_ROOT/torch-mlir</td><td>its venv runs the PyTorch side of the flow</td></tr>
+<tr><td>REV_SRC</td><td>~/git/rev</td><td>the Rev source tree (Rev only)</td></tr>
+<tr><td>RVCC</td><td>riscv64-unknown-elf-gcc in Rev’s toolchain</td><td>Rev’s newlib compiler (Rev only)</td></tr>
+</table>
+<p class="small">Export any of them before running a script to override it. After changing REV_SRC or SST_ELEMENTS_SRC, delete build/elements.</p>
+<aside>Handout.</aside>
+</section>

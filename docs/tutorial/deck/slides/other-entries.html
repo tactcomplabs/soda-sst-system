@@ -1,0 +1,28 @@
+<section id="other-entries">
+<div class="head">
+<p class="eyebrow">YOUR KERNELS</p>
+<h2>Other ways in, and how long things take</h2>
+</div>
+<div class="cols" style="grid-template-columns:1fr 680px">
+<div class="stack" style="gap:16px">
+<div class="card" style="padding:20px 28px"><p class="txt"><b>EELS, a TensorFlow model:</b> make model in models/tensorflow/EELS, then prepare_kernel.sh &lt;dir&gt;.</p></div>
+<div class="card" style="padding:20px 28px"><p class="txt"><b>TFLite, float32 interface:</b> make model in models/tflite/&lt;model&gt;; checked against TFLite.</p></div>
+<div class="card" style="padding:20px 28px"><p class="txt"><b>Any bambu output directory:</b> build_kernel.sh by hand; checked against tb_expected.mem only.</p></div>
+<div class="card" style="padding:20px 28px"><p class="txt"><b>Not C kernels:</b> the C route gives AXI ports, not bambu’s native ones.</p></div>
+</div>
+<div class="stack">
+<h3>How long</h3>
+<table>
+<tr><th style="width:62%">Run</th><th style="width:38%">About</th></tr>
+<tr><td>gemm_mini.sh</td><td>3 minutes</td></tr>
+<tr><td>results.sh, 13 kernels</td><td>20 minutes</td></tr>
+<tr><td>FRESH=1 results.sh</td><td>50 minutes</td></tr>
+<tr><td>EELS on Vanadis</td><td>an hour</td></tr>
+<tr><td>example_eels.sh</td><td>1.5 hours</td></tr>
+<tr><td>results.sh tflite</td><td>days</td></tr>
+</table>
+<p class="small">For anything long, show captured output.</p>
+</div>
+</div>
+<aside>Map callout: the model directory is the one entry point, whichever route made it; prepare_kernel.sh turns any of them into build/&lt;k&gt;/.</aside>
+</section>

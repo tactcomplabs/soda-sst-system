@@ -1,0 +1,23 @@
+<section id="results">
+<div class="head">
+<p class="eyebrow">WHAT TO EXPECT</p>
+<h2>Reading the numbers: gemm in every setup</h2>
+</div>
+<div style="display:grid; grid-template-columns:1080px 1fr; gap:56px; align-items:start">
+<table class="big">
+<tr><th style="width:38%">Setup</th><th style="width:42%">Kernel cycles, 3 runs</th><th style="width:20%">First run vs ideal</th></tr>
+<tr><td>ideal memory</td><td>123,482 123,416 123,426</td><td>1.0×</td></tr>
+<tr><td>no core, L1, 50 ns</td><td>286,132 273,417 272,327</td><td>2.3×</td></tr>
+<tr><td>no core, no cache, 50 ns</td><td>2,006,472</td><td>16×</td></tr>
+<tr><td>Rev core</td><td>352,404 353,805 352,720</td><td>2.9×</td></tr>
+<tr><td>Vanadis core</td><td>455,286 426,068 425,993</td><td>3.7×</td></tr>
+</table>
+<div class="stack" style="gap:20px">
+<p class="small"><b>The first run is cold:</b> caches, and on Vanadis unmapped pages and a cold TLB.</p>
+<p class="small"><b>Setups differ as whole systems:</b> memory, links, clocks, the core’s own traffic.</p>
+<p class="small"><b>Every number is reproducible:</b> scripts/results.sh regenerates them and records the commits it used in meta.txt.</p>
+</div>
+</div>
+<p class="small muted">From docs/Results.md: a results.sh run at commit d1f58fc, every kernel rebuilt from PyTorch.</p>
+<aside>The ideal row’s later runs differ by a few cycles because the kernel’s own malloc state stays in its memory between runs.</aside>
+</section>

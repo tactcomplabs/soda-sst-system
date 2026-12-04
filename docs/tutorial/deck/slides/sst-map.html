@@ -1,0 +1,18 @@
+<section id="sst-map">
+<div class="head">
+<p class="eyebrow">SST FOR PEOPLE WHO KNOW ANOTHER SIMULATOR</p>
+<h2>A discrete-event simulator, configured in Python</h2>
+</div>
+<p>A Python configuration builds a graph of components joined by links; <b>sst config.py -- &lt;options&gt;</b> runs it.</p>
+<table class="big">
+<tr><th style="width:24%">SST term</th><th style="width:38%">Think of it as</th><th style="width:38%">Here</th></tr>
+<tr><td>component, subcomponent</td><td>a module or SimObject</td><td>the kernel model, in its owner’s slot</td></tr>
+<tr><td>link, port</td><td>a timed channel (1 ns link = 1 ns later)</td><td>core ↔ L1 ↔ memory controller</td></tr>
+<tr><td>element library</td><td>a plugin, found on SST_LIB_PATH</td><td>sodakernel, sodarev, and one per kernel</td></tr>
+<tr><td>memHierarchy</td><td>the cache and DRAM models</td><td>highlink faces the core, lowlink faces memory</td></tr>
+<tr><td>StandardMem</td><td>the memory request interface</td><td>the engine turns bambu’s ports into these</td></tr>
+<tr><td>statistic</td><td>a counter, written to CSV</td><td>kernel_cycles, CacheHits</td></tr>
+<tr><td>sst-info lib.Component</td><td>the manual page</td><td>lists parameters, ports and statistics</td></tr>
+</table>
+<aside>5 minutes for this and the next slide. Most of the audience knows gem5 or a similar simulator, or RTL simulation: map each term to what they know.</aside>
+</section>

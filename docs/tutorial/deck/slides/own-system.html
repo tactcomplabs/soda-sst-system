@@ -1,0 +1,28 @@
+<section id="own-system">
+<div class="head">
+<p class="eyebrow">YOUR OWN SYSTEM</p>
+<h2>Putting the kernel in an SST system of your own</h2>
+</div>
+<div class="cols3">
+<div class="card">
+<p class="tag">REV</p>
+<h3>One call</h3>
+<p class="txt">bambu_rev.add_kernel(…) in configs/bambu_rev.py attaches the kernel as the core’s coprocessor and joins it to your caches.</p>
+</div>
+<div class="card">
+<p class="tag">VANADIS</p>
+<h3>Copy the kernel parts</h3>
+<p class="txt">Take the kernel parts of configs/system.py: one RoCC unit per kernel, each with its port on the core’s cache.</p>
+</div>
+<div class="card">
+<p class="tag">ANOTHER CORE</p>
+<h3>A fourth owner</h3>
+<p class="txt">A core with neither RoCC nor a coprocessor interface needs a new owner, for example a memory-mapped device.</p>
+</div>
+</div>
+<div class="card" style="flex-direction:row; align-items:center; gap:32px">
+<x-icon name="Clock" style="width:56px; height:56px; color:#1F7A8C"></x-icon>
+<p class="lead">_start returns at once, so the core works while the kernel runs. scripts/overlap.sh shows it.</p>
+</div>
+<aside>docs/OwnSystem.md is the guide; docs/Integrating.md is the reference for both cores. examples/rev_user/system.py is a configured system of your own, with --stats-file.</aside>
+</section>

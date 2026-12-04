@@ -1,0 +1,33 @@
+<section id="flow">
+<div class="head">
+<p class="eyebrow">THE FLOW</p>
+<h2>One kernel, stage by stage</h2>
+</div>
+<div class="lane">
+<p class="lane-label">In soda-benchmarks, started by scripts/polybench_host.sh &lt;kernel&gt;</p>
+<div class="row" style="align-items:stretch">
+<div class="node"><p class="t">PyTorch</p><p class="d">the kernel as an nn.Module, with real input data</p></div>
+<x-shape kind="arrow-right" class="arr-r" style="align-self:center"></x-shape>
+<div class="node"><p class="t">torch-mlir</p><p class="d">the model as MLIR</p></div>
+<x-shape kind="arrow-right" class="arr-r" style="align-self:center"></x-shape>
+<div class="node"><p class="t">soda-opt</p><p class="d">outlines the kernel for bambu</p></div>
+<x-shape kind="arrow-right" class="arr-r" style="align-self:center"></x-shape>
+<div class="node"><p class="t">bambu</p><p class="d">Verilog and its testbench images</p></div>
+<x-shape kind="arrow-right" class="arr-r" style="align-self:center"></x-shape>
+<div class="node" style="background:#E0A458; border-color:#E0A458"><p class="t">model directory</p><p class="d" style="color:#14202E">with model.json: the hand-off</p></div>
+</div>
+</div>
+<x-shape kind="arrow-down" class="arr-d"></x-shape>
+<div class="lane">
+<p class="lane-label">In soda-sst-system</p>
+<div class="row" style="align-items:stretch">
+<div class="node"><p class="t">prepare_kernel.sh</p><p class="d">checks model.json, builds the Verilated kernel with verilator-sst</p></div>
+<x-shape kind="arrow-right" class="arr-r" style="align-self:center"></x-shape>
+<div class="node"><p class="t">build/&lt;kernel&gt;/</p><p class="d">the work directory: model_dir link and element/</p></div>
+<x-shape kind="arrow-right" class="arr-r" style="align-self:center"></x-shape>
+<div class="node"><p class="t">sst configs/….py</p><p class="d">kernel.py (no core), system.py (Vanadis), rev_system.py (Rev)</p></div>
+</div>
+</div>
+<p class="small">The Verilated kernel becomes an SST subcomponent, the “Direct” model; its owner reads and writes the kernel’s ports. Every later step reads only the work directory.</p>
+<aside>8 minutes, with Demo 1 running. polybench_host.sh drives soda-benchmarks’ sb_cli to make the model directory, then calls prepare_kernel.sh. A model directory from anywhere else (EELS, TFLite) enters at prepare_kernel.sh.</aside>
+</section>

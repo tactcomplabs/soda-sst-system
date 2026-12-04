@@ -1,0 +1,25 @@
+<section id="checks">
+<div class="head">
+<p class="eyebrow">THE FLOW</p>
+<h2>Three checks make the chain trustworthy</h2>
+</div>
+<div class="cols3">
+<div class="card">
+<p class="num">1</p>
+<h3>PyTorch matches bambu’s native run</h3>
+<p class="txt">soda-benchmarks compares PyTorch’s result with bambu’s native run of the lowered kernel. The verdict is recorded in model.json, and prepare_kernel.sh refuses a model that failed.</p>
+</div>
+<div class="card">
+<p class="num">2</p>
+<h3>bambu’s testbench passes</h3>
+<p class="txt">Verilator runs bambu’s pure-Verilog testbench on real inputs. 07_results.txt holds the verdict and the cycle count.</p>
+</div>
+<div class="card">
+<p class="num">3</p>
+<h3>Ideal memory = bambu − 2</h3>
+<p class="txt">In SST with --ideal-latency 0, the engine takes bambu’s cycles less the 2 of the start handshake, on all 13 PolyBench kernels.</p>
+</div>
+</div>
+<p class="lead">After that, any extra cycles in a run are the memory system’s.</p>
+<aside>This is why a number from a core run can be trusted: the kernel itself is pinned down three ways before the system is added.</aside>
+</section>

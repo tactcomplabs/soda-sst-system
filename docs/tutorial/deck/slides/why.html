@@ -1,0 +1,21 @@
+<section id="why">
+<div class="head">
+<p class="eyebrow">WHY THIS EXISTS</p>
+<h2>bambu’s testbench proves the RTL, not the system</h2>
+</div>
+<div style="display:grid; grid-template-columns:760px 1fr; gap:64px; align-items:start">
+<div class="stack">
+<p>The testbench is the whole simulation: it holds the memory, starts the kernel and checks the answer.</p>
+<p class="lead">soda-sst-system replaces the testbench with a system.</p>
+<p>A core sets up the data, starts the kernel and checks the result; the kernel’s requests go through a real memHierarchy.</p>
+<div class="card" style="padding:24px 28px; gap:8px">
+<p class="txt"><b>RTL/HLS:</b> your testbench proves it correct; this shows it next to a core and memory.</p>
+<p class="txt"><b>Other simulators:</b> cycle-accurate RTL inside a timing simulator, not a model.</p>
+</div>
+</div>
+<div style="background:#FDFCF8; border-radius:16px; padding:24px">
+<img src="/_blob/07291fff48fbb9dd012fb5aa43209ed6" alt="From a kernel to a system: soda-benchmarks turns a PyTorch kernel into Verilog with soda-opt and bambu; verilator-sst makes it an SST model; in soda-sst-system the BambuKernelEngine is held by one of three owners (no core, a Vanadis core or a Rev core) and joined to memHierarchy" style="width:792px; height:480px; object-fit:contain">
+</div>
+</div>
+<aside>4 minutes. The figure is docs/img/flow_and_hosts.svg. Say both framings: hardware people hear "correct vs in a system"; simulator people hear "real RTL in the timing model".</aside>
+</section>

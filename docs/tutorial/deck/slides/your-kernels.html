@@ -1,0 +1,19 @@
+<section id="your-kernels">
+<div class="head">
+<p class="eyebrow">YOUR KERNELS</p>
+<h2>Any PolyBench kernel, on any path</h2>
+</div>
+<div class="yah"><p class="lbl">YOU ARE HERE</p><p class="on">build/sb/&lt;k&gt;/ model dir</p><p class="on">build/&lt;k&gt;/ work dir</p><p class="pill">run dirs</p><p class="pill">package/</p><p class="pill">results/</p></div>
+<p class="code">scripts/polybench_host.sh atax&#160;&#160;&#160;&#160;&#160;# PyTorch → Verilog → SST, no core<br>scripts/polybench_rev.sh atax&#160;&#160;&#160;&#160;&#160;&#160;# the same Verilog on a Rev core<br>scripts/polybench_vanadis.sh atax&#160;&#160;# on a Vanadis core<br>scripts/polybench_vanadis_multi.sh atax gesummv bicg&#160;&#160;# up to 4 at once</p>
+<div class="cols">
+<div class="card">
+<p class="tag">THE KERNELS</p>
+<p class="txt">atax, bicg, doitgen, gemm, gemver, gesummv, mvt, symm, syr2k, syrk, threemm, trmm, twomm; plus the custom vadd_relu. MINI dataset, float32, PolyBench’s own input data.</p>
+</div>
+<div class="card">
+<p class="tag">THE ORDER</p>
+<p class="txt">polybench_host.sh first: it builds build/&lt;k&gt;/. The core scripts reuse it. Several kernels on Vanadis write build/multi_&lt;k1&gt;_&lt;k2&gt;…/.</p>
+</div>
+</div>
+<aside>6 minutes for this and the next slide. Show these commands; don’t run them live unless there’s time. Kernel names are as soda-benchmarks lists them (python -m sb_cli list in its venv).</aside>
+</section>

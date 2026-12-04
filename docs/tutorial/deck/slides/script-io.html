@@ -1,0 +1,17 @@
+<section id="script-io">
+<div class="head">
+<p class="eyebrow">WHAT EACH STEP WRITES</p>
+<h2>What each script reads and writes</h2>
+</div>
+<table class="big">
+<tr><th style="width:30%">Script</th><th style="width:28%">Reads</th><th style="width:42%">Writes</th></tr>
+<tr><td>polybench_host.sh &lt;k&gt;</td><td>the kernel’s name</td><td>build/sb/&lt;k&gt;/ (model dir), then build/&lt;k&gt;/</td></tr>
+<tr><td>prepare_kernel.sh &lt;dir&gt;</td><td>a model directory, from any source</td><td>build/&lt;k&gt;/: model_dir, element/</td></tr>
+<tr><td>polybench_rev.sh &lt;k&gt;</td><td>build/&lt;k&gt;/</td><td>kernel_data.h, driver_rev.exe, rev_run/</td></tr>
+<tr><td>polybench_vanadis.sh &lt;k&gt;</td><td>build/&lt;k&gt;/</td><td>kernel_data.h, vanadis_run/</td></tr>
+<tr><td>package_kernel.sh &lt;k&gt;</td><td>build/&lt;k&gt;/model_dir/model.json</td><td>build/&lt;k&gt;/package/ (+ vanadis/)</td></tr>
+<tr><td>example_user.sh</td><td>package/, examples/rev_user/</td><td>&lt;k&gt;.exe, example_run/ (+ _vanadis)</td></tr>
+<tr><td>results.sh</td><td>every build/&lt;k&gt;/</td><td>build/results/: tables.md, logs/, meta.txt</td></tr>
+</table>
+<aside>A run prints its result to the terminal. --stats-file writes the same per-run statistics as CSV, and results.sh keeps every run’s log in build/results/logs/&lt;k&gt;.&lt;setup&gt;.log.</aside>
+</section>

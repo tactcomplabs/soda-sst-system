@@ -1,0 +1,29 @@
+<section id="sst-run">
+<div class="head">
+<p class="eyebrow">SST FOR PEOPLE WHO KNOW ANOTHER SIMULATOR</p>
+<h2>A run’s phases, and the two cores</h2>
+</div>
+<div class="cols3">
+<div class="card">
+<p class="tag">PHASES</p>
+<p class="txt"><b>init:</b> before time starts. Memory is written for free: bambu’s image and the kernel’s constants load here.</p>
+<p class="txt"><b>setup, run:</b> the clocks tick; the kernel runs.</p>
+<p class="txt"><b>complete, finish:</b> results and PASSED or FAILED are printed.</p>
+</div>
+<div class="card">
+<p class="tag">VANADIS</p>
+<h3>Out of order, with an OS</h3>
+<p class="txt">An MMU and an emulated Linux: virtual memory, pages mapped on first touch.</p>
+<p class="txt">Takes accelerators through RoCC (custom-0 to custom-3), up to four.</p>
+<p class="txt">Programs are freestanding C, built with riscv64-elf-gcc.</p>
+</div>
+<div class="card">
+<p class="tag">REV</p>
+<h3>Simple and direct</h3>
+<p class="txt">A cost per instruction, no MMU: program addresses go straight to memory.</p>
+<p class="txt">Takes one coprocessor through Xcoproc, on the coproc-ext branch.</p>
+<p class="txt">Programs are newlib C, built with Rev’s toolchain (RVCC).</p>
+</div>
+</div>
+<aside>Phases matter because init is how bambu’s memory image gets into the system without costing simulated time.</aside>
+</section>

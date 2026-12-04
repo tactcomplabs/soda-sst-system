@@ -1,0 +1,18 @@
+<section id="app-words">
+<div class="head">
+<p class="eyebrow">APPENDIX D</p>
+<h2>Words these docs use</h2>
+</div>
+<table>
+<tr><th style="width:24%">Word</th><th style="width:76%">Means</th></tr>
+<tr><td>model directory</td><td>bambu’s output directory plus model.json: the hand-off from soda-benchmarks</td></tr>
+<tr><td>work directory</td><td>build/&lt;kernel&gt;/: the link model_dir, element/, and what the core scripts write</td></tr>
+<tr><td>owner</td><td>the component that holds the kernel and starts it: BambuKernelHost, RoCC or RevCoProc</td></tr>
+<tr><td>no-core path, host</td><td>configs/kernel.py; logs call it the host (“BambuKernelHost: PASSED”)</td></tr>
+<tr><td>Direct model</td><td>verilator-sst’s subcomponent around the Verilated kernel, built as verilatorsst&lt;k&gt;Direct</td></tr>
+<tr><td>generic driver</td><td>sw/driver.c, sw/rev/driver.c: a program generated from bambu’s testbench for any kernel</td></tr>
+<tr><td>the kernel’s heap</td><td>bambu’s malloc pool and constant tables, at 0x40000000 unless moved</td></tr>
+<tr><td>device</td><td>several things: the kernel’s name (--device gemm), bambu’s target library, BambuKernelDevice</td></tr>
+</table>
+<aside>Handout. The full SST glossary is in docs/Overview.md, “SST in brief”.</aside>
+</section>
