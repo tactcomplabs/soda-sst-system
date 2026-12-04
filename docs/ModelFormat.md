@@ -81,7 +81,7 @@ graph names both); otherwise `p0`, `p1`, ... for inputs and `out`, `out0`, `out1
 | `parameters[].role` | `input`, `output`, or `inout` (read and written) | the C API (results last), the drivers' checks |
 | `parameters[].type`, `shape` | element type and shape; `[]` for a scalar | the C API's sizes (`BICG_A_ELEMS`) |
 | `parameters[].position` | the argument's place in the framework's own signature, results after inputs. The C API presents the arguments in this order and hides the kernel's | `gen_kernel_api.py` |
-| `reference` | **required.** The model source's check of the kernel against the framework it came from: `kind` (`pytorch`, `tensorflow`, `tflite`, ...), `passed`, `largest_error`, `tolerance`. This repository refuses a model without it, or with `passed` false ([why](#why-the-reference-is-required)) | `scripts/model.py`; `results.sh` reports it |
+| `reference` | **required.** The model source's check of the kernel against the framework it came from: `kind` (`pytorch`, `tensorflow`, `tflite`, ...), `passed`, `largest_error`, `tolerance` (relative above 1, absolute below), and for a quantized result also `tolerance_abs` and `largest_abs_error`: an element passes within either tolerance. This repository refuses a model without it, or with `passed` false ([why](#why-the-reference-is-required)) | `scripts/model.py`; `results.sh` reports it |
 | `interface` | how the kernel connects: everything that depends on the tool that made it | below |
 
 Every parameter is passed by address: the kernel receives a pointer and reaches the data through its memory
@@ -122,8 +122,16 @@ check here. Only a comparison with the framework's own result catches it, and on
 framework. So the source makes the comparison, and this repository accepts only a model that passed it.
 
 A model source that has no framework result for a kernel cannot describe it yet. soda-benchmarks has one for its
-PyTorch kernels (`torchscript.py --emit-testdata`) and for the TensorFlow model EELS (`scripts/tf_testdata.py`, which
-runs the frozen graph the kernel was made from); its TFLite models and C examples have none yet.
+PyTorch kernels (`torchscript.py --emit-testdata`), for the TensorFlow model EELS (`scripts/tf_testdata.py`, which
+runs the frozen graph the kernel was made from) and for its TFLite models with a float interface
+(`scripts/tflite_testdata.py`, which runs the `.tflite` file). Its int8-interface TFLite model and C examples have
+none yet.
+
+**Why a quantized result has an absolute tolerance.** The TFLite models are quantized inside: their float input is
+quantized to int8, every layer computes in integers, and the result is dequantized. The kernel's integer arithmetic
+comes from TOSA's lowering, not from TFLite's own kernels, and a quantized softmax, for one, approximates the
+exponential differently and lands a step away. A relative tolerance of 1e-3 is a quarter of a step for a softmax
+result (1/256), so the reference also allows two of the result's quantization steps (`tolerance_abs`).
 
 ## What is not in the description
 

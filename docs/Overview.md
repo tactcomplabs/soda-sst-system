@@ -173,7 +173,15 @@ images), not the framework the kernel came from, so any kernel bambu builds with
   It passes without a core, on a Vanadis core and on a Rev core (`polybench_vanadis.sh eels`,
   `polybench_rev.sh eels`), and called from a program of your own on both (`scripts/example_eels.sh`,
   [examples/rev_user](../examples/rev_user/README.md)). It is slow: about an hour on Vanadis.
-- **Any other bambu output directory,** such as a TFLite model: soda-benchmarks' `models/` Makefiles make one
+- **The TFLite models with a float32 interface** (soda-benchmarks' `models/tflite`: `anomaly_detection`,
+  `keyword_spotting`, `visual_wake_words`): the same way, `make model` in the model's directory. The check is against
+  TFLite's interpreter running the same `.tflite` file. These models are quantized inside, so two things differ
+  from EELS ([ModelFormat](ModelFormat.md#why-the-reference-is-required)): the inputs are drawn
+  from the range the model's input quantization represents, because tf-opt's lowering wraps outside it where TFLite
+  saturates; and a result passes within two quantization steps as well, because TOSA's integer softmax is not
+  TFLite's. `anomaly_detection` passes without a core and on both cores; `keyword_spotting` passes without a core.
+  `image_classification` has an int8 interface, which the model format does not describe yet.
+- **Any other bambu output directory:** soda-benchmarks' `models/` Makefiles make one
   (tf-opt in place of torch-mlir, the same soda-opt and bambu after it) with
   `make output/bambu-devpanda-tb/baseline/07_results.txt BAMBU_DEVICE=nangate45 BAMBU_MEMPOLICY=NO_BRAM`; their own
   defaults are an FPGA device and `ALL_BRAM`. It has no `model.json`, so `prepare_kernel.sh` refuses it. By hand,
@@ -237,8 +245,8 @@ docs link here instead of keeping lists of their own.
   result other than bicg and mvt, element types other than float32 (the test data also supports float64),
   datasets other than MINI. Kernels of your own work through the same flow (`vadd_relu`,
   [Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
-- **TFLite models,** which have no framework reference in soda-benchmarks yet, so `prepare_kernel.sh` refuses
-  them.
+- **TFLite models with an integer interface** (`image_classification`): the model format has no integer
+  element types yet, so soda-benchmarks makes no model directory for them.
 - **More than two kernels on the no-core path.**
 - **Memory above 128 GiB.**
 - **The flow at a base of 4 GiB or more:** bambu's own testbench fails there, so the kernel was not run
