@@ -1,7 +1,8 @@
 # Results
 
-Every number here comes from one run of `scripts/results.sh`, which uses the commands the other docs give
-and records how it ran. The reasons behind the setup are in [DESIGN](DESIGN.md). The results on moving the
+Every number here comes from a run of `scripts/results.sh`, which uses the commands the other docs give
+and records how it ran: one run for the 13 PolyBench kernels, and one of `scripts/results.sh tflite` for the
+TFLite models, with its own record in [their section](#the-tflite-models). The reasons behind the setup are in [DESIGN](DESIGN.md). The results on moving the
 kernel's memory and on several kernels at once are in [Addressing](Addressing.md), next to the mechanism they
 test.
 
@@ -10,6 +11,7 @@ test.
 ```bash
 FRESH=1 scripts/results.sh       # rebuild the 13 kernels from PyTorch, then measure everything (about 50 minutes)
 scripts/results.sh               # the same on the kernels already built (about 20 minutes)
+FRESH=1 scripts/results.sh tflite   # the TFLite models from TFLite, into build/results-tflite/ (days)
 ```
 
 It writes `build/results/`: `tables.md` (the tables below, made by `scripts/results_tables.py`), `results.tsv`
@@ -205,3 +207,13 @@ above the longer of the two; a version that waits before working fails it.
 * The overlapped time is the longer of the two, to within a few cycles: whichever is shorter is hidden.
 * Sharing the L1 costs about 1.7% when the kernel is the longer one (714,408 against 702,675), because the work's
   lines and the kernel's compete for 16 KiB.
+
+## The TFLite models
+
+`anomaly_detection`, `keyword_spotting` and `visual_wake_words`, from soda-benchmarks' `models/tflite`
+([Overview](Overview.md#the-bambu-side)), measured by `scripts/results.sh tflite` into `build/results-tflite/`
+in the same setups as the PolyBench kernels, with one run in each (`RUNS=1`): `visual_wake_words` alone takes
+days on a Vanadis core. Their reference is TFLite's interpreter, and a result passes within two quantization steps
+as well as within the tolerance ([ModelFormat](ModelFormat.md#why-the-reference-is-required)).
+
+Not measured yet.

@@ -67,7 +67,7 @@ Some responsibilities are implemented more than once. A change to one place must
 | the model subcomponent, its parameters and `SST_LIB_PATH` | `configs/bambu_model.py` (`add_model`, `add_library`) | one place: every configuration and `bambu_rev` use it |
 | the Vanadis compile flags | `sw/Makefile`, `polybench_vanadis.sh`, `polybench_vanadis_multi.sh`, `pageend_test.sh`, `example_user.sh` (`-O1`, the others `-O2`), `package_kernel.sh`'s `USE.txt` | nothing |
 | `REV_SRC` / `RVCC` defaults | `scripts/env.sh`, and again in the Rev scripts, `sw/rev/Makefile`, `CMakeLists.txt` | the same literal strings |
-| the 13 kernel names | `results.sh`, `results_tables.py`, README | nothing |
+| the 13 kernel names, and the TFLite models' | `results.sh`, `results_tables.py`, README | nothing |
 
 ## The owner contract
 

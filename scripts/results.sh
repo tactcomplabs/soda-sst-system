@@ -2,22 +2,30 @@
 # Regenerate every number of docs/Results.md, with the commands the docs give, and record how.
 #
 #   scripts/results.sh [kernel ...]      (default: the 13 PolyBench kernels)
+#   scripts/results.sh tflite            the TFLite models: anomaly_detection, keyword_spotting, visual_wake_words
 #
-#   RUNS   kernel runs back to back in each run (default 3; the first has cold caches)
-#   JOBS   kernels measured at once (default 4; each kernel's own runs are one after another)
-#   FRESH  1: first rebuild each kernel from PyTorch with scripts/polybench_host.sh, one at a time (the
-#          builds share build/elements), moving the old build and its soda-benchmarks experiment
-#          (build/sb/<kernel>) to build/_previous/. Use it for
-#          numbers to publish, so none rests on an older build or an older soda-benchmarks.
+#   RUNS   kernel runs back to back in each run (default 3, or 1 for tflite; the first has cold caches)
+#   JOBS   simulations at once (default 4, or 3 for tflite). A kernel's no-core runs and its core runs are
+#          two jobs, each one run after another; the core runs share the kernel's work directory.
+#   FRESH  1: first rebuild each kernel from its framework, one at a time (the builds share
+#          build/elements), moving the old work directory to build/_previous/. A PolyBench kernel is rebuilt
+#          from PyTorch with scripts/polybench_host.sh (its soda-benchmarks experiment, build/sb/<kernel>,
+#          moves too); a TFLite model with `make -B model` in soda-benchmarks' models/tflite/<kernel> (needs
+#          TensorFlow's Python first on PATH), then scripts/prepare_kernel.sh. Use it for numbers to publish,
+#          so none rests on an older build or an older soda-benchmarks.
 #
-# For each kernel: bambu's own testbench cycles, the check of bambu's native run against PyTorch, and
+# Without FRESH, a TFLite model is prepared first (scripts/prepare_kernel.sh, which rebuilds its element
+# only when model.json is newer), from soda-benchmarks' models/tflite/<kernel>/output/bambu-devpanda-tb/baseline.
+#
+# For each kernel: bambu's own testbench cycles, the check of bambu's native run against its framework, and
 # SST on the no-core path (ideal memory, and behind a 16 KiB L1 with 50 ns memory), on a Rev core
 # (scripts/polybench_rev.sh) and on a Vanadis core (scripts/polybench_vanadis.sh). For gemm also the
 # methodology runs: the extra-latency sweep on ideal memory, no cache, read width 0 on both cores, the
 # kernel at 200 MHz, and the core working while the kernel runs (scripts/overlap.sh).
 #
 # Needs each kernel built first (scripts/polybench_host.sh <kernel>); the Rev rows need Rev and its
-# compiler, the Vanadis rows riscv64-elf-gcc. Writes build/results/ (replacing what is there):
+# compiler, the Vanadis rows riscv64-elf-gcc. Writes build/results/, or build/results-tflite/ for tflite
+# (replacing what is there):
 #   meta.txt      the commit (and whether the tree had changes), date, tool versions and settings
 #   results.tsv   one row per kernel and setup: kernel, setup, status, values
 #   tables.md     the tables of docs/Results.md, made by scripts/results_tables.py
@@ -30,33 +38,49 @@ set -e -o pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$HERE/scripts/env.sh"
 export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
+TFLITE="anomaly_detection keyword_spotting visual_wake_words"
+SB="$SODA_ROOT/soda-benchmarks"
+OUT="$HERE/build/results"
+if [ "$*" = tflite ]; then
+  KERNELS="$TFLITE"; OUT="$HERE/build/results-tflite"; RUNS="${RUNS:-1}"; JOBS="${JOBS:-3}"
+elif [ "$#" -gt 0 ]; then KERNELS="$*"; else
+  KERNELS="atax bicg doitgen gemm gemver gesummv mvt symm syr2k syrk threemm trmm twomm"
+fi
 RUNS="${RUNS:-3}"
 JOBS="${JOBS:-4}"
 export RUNS
-if [ "$#" -gt 0 ]; then KERNELS="$*"; else
-  KERNELS="atax bicg doitgen gemm gemver gesummv mvt symm syr2k syrk threemm trmm twomm"
-fi
-OUT="$HERE/build/results"
+is_tflite() { case " $TFLITE " in *" $1 "*) return 0 ;; esac; return 1; }
 rm -rf "$OUT"
 mkdir -p "$OUT/logs" "$OUT/runs"
 
 if [ "${FRESH:-0}" = 1 ]; then
   mkdir -p "$HERE/build/_previous"
   for k in $KERNELS; do
-    echo "results.sh: rebuilding $k from PyTorch"
+    echo "results.sh: rebuilding $k from its framework"
     for d in "$k" "sb/$k"; do   # the work directory and soda-benchmarks' experiment
       if [ -d "$HERE/build/$d" ]; then
         rm -rf "$HERE/build/_previous/$d"; mkdir -p "$(dirname "$HERE/build/_previous/$d")"
         mv "$HERE/build/$d" "$HERE/build/_previous/$d"
       fi
     done
-    "$HERE/scripts/polybench_host.sh" "$k" > "$OUT/logs/$k.build.log" 2>&1 ||
+    if is_tflite "$k"; then
+      { make -B -C "$SB/models/tflite/$k" model &&
+        "$HERE/scripts/prepare_kernel.sh" "$SB/models/tflite/$k/output/bambu-devpanda-tb/baseline"; }
+    else
+      "$HERE/scripts/polybench_host.sh" "$k"
+    fi > "$OUT/logs/$k.build.log" 2>&1 ||
       { echo "results.sh: building $k failed: $OUT/logs/$k.build.log" >&2; exit 1; }
+  done
+else
+  for k in $KERNELS; do
+    is_tflite "$k" || continue
+    "$HERE/scripts/prepare_kernel.sh" "$SB/models/tflite/$k/output/bambu-devpanda-tb/baseline" > "$OUT/logs/$k.build.log" 2>&1 ||
+      { echo "results.sh: preparing $k failed: $OUT/logs/$k.build.log" >&2; exit 1; }
   done
 fi
 for k in $KERNELS; do
   [ -f "$HERE/build/$k/element/build/libverilatorsst${k}Direct.dylib" ] ||
-    { echo "results.sh: $k is not built: scripts/polybench_host.sh $k" >&2; exit 1; }
+    { echo "results.sh: $k is not built: scripts/polybench_host.sh $k (or prepare_kernel.sh)" >&2; exit 1; }
 done
 
 {
@@ -67,8 +91,8 @@ done
   echo "host: $(uname -sm)"
   echo "RUNS: $RUNS"
   echo "kernels: $KERNELS"
-  echo "kernels rebuilt from PyTorch for this run: $( [ "${FRESH:-0}" = 1 ] && echo yes || echo no)"
-  sbr="$SODA_ROOT/soda-benchmarks"
+  echo "kernels rebuilt from their framework for this run: $( [ "${FRESH:-0}" = 1 ] && echo yes || echo no)"
+  sbr="$SB"
   echo "soda-benchmarks: $(git -C "$sbr" rev-parse --short HEAD 2>/dev/null || echo unknown)$( [ -n "$(git -C "$sbr" status --porcelain --untracked-files=no 2>/dev/null)" ] && echo ' (with uncommitted changes)')"
   echo "soda-opt: $(git -C "$SODA_ROOT/soda-opt" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   echo "verilator-sst: $(git -C "$SODA_ROOT/verilator-sst" rev-parse --short HEAD 2>/dev/null || echo unknown)"
@@ -78,8 +102,8 @@ done
   echo "rev: $(git -C "$REV_SRC" rev-parse --short HEAD 2>/dev/null || echo unknown) ($(git -C "$REV_SRC" rev-parse --abbrev-ref HEAD 2>/dev/null))"
 } > "$OUT/meta.txt"
 
-# row KERNEL SETUP STATUS VALUES...: one line of results.tsv (per kernel first, joined at the end)
-row() { local k="$1"; shift; printf '%s' "$k" >> "$OUT/runs/$k.tsv"; printf '\t%s' "$@" >> "$OUT/runs/$k.tsv"; echo >> "$OUT/runs/$k.tsv"; }
+# row KERNEL SETUP STATUS VALUES...: one line of results.tsv, into $ROWS (a file per job, joined at the end)
+row() { local k="$1"; shift; printf '%s' "$k" >> "$ROWS"; printf '\t%s' "$@" >> "$ROWS"; echo >> "$ROWS"; }
 
 # status LOG: PASSED, FAILED, or NONE (no result at all)
 status() {
@@ -109,23 +133,35 @@ host() {
   row "$k" "$name" "$(status "$log")" "$(cycles "$log")" "${rw:-}"
 }
 
-measure() {
+# the kernel's no-core runs (one job)
+measure_host() {
   local k="$1" model="$HERE/build/$1/model_dir"
   row "$k" bambu PASSED "$(awk '{print $2}' "$model/07_results.txt")"
-  # the model source's check against PyTorch, as model.json records it (scripts/model.py refuses a failed one)
+  # the model source's check against its framework, as model.json records it (scripts/model.py refuses a
+  # failed one): "largest_error tolerance", then "framework tolerance_abs largest_abs_error" (0 0 if none)
   local glog="$OUT/logs/$k.golden.log"
   python3 "$HERE/scripts/model.py" "$model" > "$glog" 2>&1 || true
   local gs=FAILED; grep -q "reference passed" "$glog" && gs=PASSED
-  row "$k" golden "$gs" "$(sed -n 's/.*largest error \([^ ]*\) (tolerance \([^)]*\)).*/\1 \2/p' "$glog")"
+  local ref
+  ref="$(python3 -c 'import json, sys; r = json.load(open(sys.argv[1]))["reference"]
+print("%.3g %g\t%s %g %.3g" % (r["largest_error"], r["tolerance"], r["kind"], r.get("tolerance_abs", 0),
+                               r.get("largest_abs_error", 0)))' "$model/model.json" 2>> "$glog" || true)"
+  local tab=$'\t'
+  row "$k" golden "$gs" "${ref%%"$tab"*}" "${ref#*"$tab"}"
   host "$k" ideal --ideal-latency 0 --runs "$RUNS"
   # the engine's key invariant: on ideal memory the kernel takes bambu's own testbench cycles less the 2 of the
   # reset/start handshake (docs/Results.md); any other number means the engine's timing changed
   local b i
   b="$(awk '{print $2}' "$model/07_results.txt")"
-  i="$(awk -F'\t' '$2 == "ideal" {split($4, a, " "); print a[1]}' "$OUT/runs/$k.tsv")"
+  i="$(awk -F'\t' '$2 == "ideal" {split($4, a, " "); print a[1]}' "$ROWS")"
   if [ -n "$i" ] && [ -n "$b" ] && [ "$i" = "$((b - 2))" ]; then row "$k" invariant PASSED "ideal = bambu - 2"
   else row "$k" invariant FAILED "bambu ${b:-none}, ideal ${i:-none}: not bambu - 2"; fi
   host "$k" l1 --mem-latency 50ns --runs "$RUNS"
+}
+
+# the kernel's core runs (one job: both build their programs in the kernel's work directory)
+measure_cores() {
+  local k="$1"
   local log="$OUT/logs/$k.rev.log"
   "$HERE/scripts/polybench_rev.sh" "$k" > "$log" 2>&1 || true
   row "$k" rev "$(status "$log")" "$(cycles "$log")"
@@ -134,7 +170,7 @@ measure() {
   row "$k" vanadis "$(status "$log")" "$(cycles "$log")"
 }
 
-# the methodology runs, on gemm (after measure gemm, whose programs they reuse)
+# the methodology runs, on gemm (after gemm's core runs, whose programs they reuse)
 gemm_extras() {
   local k=gemm w="$HERE/build/gemm" log
   for lat in 0 1 2 5 10 20; do host gemm "sweep$lat" --ideal-latency "$lat" --runs 1; done
@@ -158,12 +194,14 @@ gemm_extras() {
 
 echo "results.sh: $KERNELS (RUNS=$RUNS, JOBS=$JOBS) -> $OUT"
 for k in $KERNELS; do
-  ( measure "$k"; [ "$k" = gemm ] && gemm_extras; echo "  $k done" ) &
+  ( ROWS="$OUT/runs/$k.host.tsv"; measure_host "$k"; echo "  $k: no core done" ) &
+  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 2; done
+  ( ROWS="$OUT/runs/$k.cores.tsv"; measure_cores "$k"; [ "$k" = gemm ] && gemm_extras; echo "  $k: cores done" ) &
   while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 2; done
 done
 wait
 
-for k in $KERNELS; do cat "$OUT/runs/$k.tsv"; done > "$OUT/results.tsv"
+for k in $KERNELS; do cat "$OUT/runs/$k.host.tsv" "$OUT/runs/$k.cores.tsv"; done > "$OUT/results.tsv"
 python3 "$HERE/scripts/results_tables.py" "$OUT/results.tsv" "$OUT/meta.txt" > "$OUT/tables.md"
 
 bad="$(awk -F'\t' '$3 != "PASSED"' "$OUT/results.tsv")"

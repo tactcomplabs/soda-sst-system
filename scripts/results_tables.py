@@ -4,13 +4,15 @@
     scripts/results_tables.py build/results/results.tsv build/results/meta.txt > tables.md
 
 results.tsv has one row per kernel and setup: kernel, setup, status, values. The values are the kernel
-cycles of each run (space-separated), and for the no-core rows also "reads writes" of the first run.
+cycles of each run (space-separated), and for the no-core rows also "reads writes" of the first run. The
+"golden" row's values are "largest_error tolerance", then "framework tolerance_abs largest_abs_error".
 """
 import re
 import sys
 
 KERNELS = ["atax", "bicg", "doitgen", "gemm", "gemver", "gesummv", "mvt", "symm", "syr2k", "syrk",
-           "threemm", "trmm", "twomm"]
+           "threemm", "trmm", "twomm", "anomaly_detection", "keyword_spotting", "visual_wake_words"]
+FRAMEWORKS = {"pytorch": "PyTorch", "tensorflow": "TensorFlow", "tflite": "TFLite"}
 
 rows = {}
 for line in open(sys.argv[1]):
@@ -45,11 +47,22 @@ def n(x):
 kernels = [k for k in KERNELS if (k, "bambu") in rows] + sorted({k for k, _ in rows if k not in KERNELS})
 out = ["<!-- made by scripts/results_tables.py from scripts/results.sh's output -->", "", "```text", meta, "```", ""]
 
-out += ["## Correctness", "", "| Kernel | Largest error against PyTorch | Tolerance |", "|---|---|---|"]
+golden = {}
 for k in kernels:
     r = rows.get((k, "golden"))
-    err, tol = (r[0][1].split() + ["", ""])[:2] if r else ("—", "")
-    out.append("| %s | %s | %s |" % (k, err or "—", tol))
+    err, tol = (r[0][1].split() + ["", ""])[:2] if r else ("", "")
+    fw, tol_abs, abs_err = (r[0][2].split() + ["", "", ""])[:3] if r else ("", "", "")
+    golden[k] = (FRAMEWORKS.get(fw, fw or "—"), err or "—", tol, tol_abs, abs_err)
+with_abs = any(g[3] not in ("", "0") for g in golden.values())
+out += ["## Correctness", ""]
+if with_abs:
+    out += ["| Kernel | Against | Largest error | Tolerance | Absolute tolerance | Largest absolute error |",
+            "|---|---|---|---|---|---|"]
+    out += ["| %s | %s | %s | %s | %s | %s |" % ((k,) + g[:3] + ((g[3], g[4]) if g[3] not in ("", "0") else ("—", "—")))
+            for k, g in golden.items()]
+else:
+    out += ["| Kernel | Against | Largest error | Tolerance |", "|---|---|---|---|"]
+    out += ["| %s | %s | %s | %s |" % ((k,) + g[:3]) for k, g in golden.items()]
 out.append("")
 
 out += ["## The engine against bambu's testbench", "",
