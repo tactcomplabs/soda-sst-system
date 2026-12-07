@@ -123,7 +123,22 @@ The program must be linked with each kernel's memory: `-Wl,--defsym=KHEAP=<addre
 for further kernels) with `sw/link.ld`, as in [HOWTO-Vanadis](../docs/HOWTO-Vanadis.md#3-call-the-kernel-from-your-own-program);
 `bambu_check` stops the run if it is not, and prints the flags. Other options:
 `--kernel DEVICE:MODEL_DIR[:TARGET]` (a further kernel, on the next RoCC unit), `--heap-target`, `--read-size`,
-`--queue-size`, `--cpu-clock`, `--kernel-clock`, `--max-cycles`, `--stats-file`, `--stop-at`, `--verbose`.
+`--queue-size`, `--cpu-clock`, `--kernel-clock`, `--max-cycles`, `--stats-file`, `--stop-at`, `--verbose`, `--cores`.
+
+**Several cores (`--cores N`).** Use it to run a multithreaded program, where the threads share the memory system
+with the kernels. Each further core is a copy of core 0: its own TLBs, L1I, L1D and private L2, on the same router
+to the directory and memory, so the L2s are kept coherent by the directory (MESI). The kernels stay on core 0's RoCC
+units. Vanadis's OS runs one thread per core and sets `OMP_NUM_THREADS` to N; a program that starts more threads
+than there are cores stops with `clone, out of hardware threads`. With one core (the default) the system is the
+one described above, and an idle core adds nothing to a single-threaded program's run.
+
+Threads need a libc that has them: build such programs with a static `riscv64-linux-musl` toolchain, as
+sst-elements' Vanadis tests do; the freestanding programs of `sw/` are single-threaded. `tests/multicore_openmp.sh`
+runs sst-elements' prebuilt multicore OpenMP test on 2, 3 and 4 cores and checks it against upstream's output.
+
+```bash
+sst configs/system.py -- --exe <static musl program> --cores 4
+```
 
 ## rev_system.py
 
