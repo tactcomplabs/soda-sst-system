@@ -37,8 +37,12 @@ parser.add_argument("--read-size", type=int, default=1, help="1 (default): the k
 parser.add_argument("--queue-size", type=int, default=bambu_model.QUEUE_SIZE,
                     help="requests a memory channel may have waiting (default 4, bambu's testbench QUEUE_SIZE): the memory side's model")
 parser.add_argument("--cores", type=int, default=1,
-                    help="Vanadis cores, each with its own L1s and L2 on the router to the directory (default 1); the kernels are on core 0. "
-                         "OMP_NUM_THREADS is set to this; a program with more threads needs a libc with threads (riscv64-linux-musl)")
+                    help="Vanadis cores, each with its own L1s and L2 on the router to the directory (default 1); the kernels are on core 0 "
+                         "(every core with --per-core). OMP_NUM_THREADS is set to this; a program with more threads needs a libc with threads (riscv64-linux-musl)")
+parser.add_argument("--per-core", action="store_true",
+                    help="every core runs its own copy of --exe, as its own process (pids 100 to 100 + cores - 1, output in stdout-<pid>; "
+                         "the OS picks which core each gets, so use --stats-file, by core, for numbers per core), "
+                         "with its own copy of the kernels on its RoCC units")
 parser.add_argument("--cpu-clock", default="2.3GHz")
 parser.add_argument("--kernel-clock", default=bambu_model.KERNEL_CLOCK)
 parser.add_argument("--stop-at", default="0 ns", help="stop the simulation at this time (0 ns: when the program exits)")
@@ -92,9 +96,11 @@ phdr = bambu_check.vanadis_phdr_address(args.exe)
 if phdr != bambu_check.VANADIS_PHDR:
     osParams["program_header_address"] = phdr
 process = {
-    "env_count": 1, "env0": "OMP_NUM_THREADS=%d" % args.cores,
+    "env_count": 1, "env0": "OMP_NUM_THREADS=%d" % (1 if args.per_core else args.cores),
     "exe": os.path.abspath(args.exe), "arg0": os.path.basename(args.exe), "argc": 1,
 }
+# with one hardware thread per core, each process gets a core of its own; the OS chooses which (not in pid order)
+processes = args.cores if args.per_core else 1
 cpuParams = {
     "clock": cpu_clock, "verbose": args.verbose, "hardware_threads": 1,
     "physical_fp_registers": 168, "physical_integer_registers": 180,
@@ -117,7 +123,8 @@ tlbParams = {"debug_level": 0, "hit_latency": 1, "num_hardware_threads": 1,
 # ---------------------------------------------------------------- OS, MMU, memory
 node_os = sst.Component("os", "vanadis.VanadisNodeOS")
 node_os.addParams(osParams)
-node_os.addParams({"process0." + k: v for k, v in process.items()})
+for p in range(processes):
+    node_os.addParams({"process%d.%s" % (p, k): v for k, v in process.items()})
 mmu = node_os.setSubComponent("mmu", "mmu.simpleMMU")
 mmu.addParams({"debug_level": 0, "num_cores": args.cores, "num_threads": 1, "page_size": 4096})
 os_if = node_os.setSubComponent("mem_interface", "memHierarchy.standardInterface")
@@ -236,6 +243,8 @@ def build_core(c, kernels):
     sst.Link(ln + "core_os").connect((cpu, "os_link", "5ns"), (node_os, "core%d" % c, "5ns"))
 
 
-# the kernels are on core 0; the other cores run the program's other threads
+# the kernels are on core 0, and the other cores run the program's other threads; with --per-core every core
+# runs its own process with its own kernels. Each process has its own page table, so every copy of a kernel keeps
+# its own memory at the same virtual address (0x40000000, or its --heap-target) in different physical pages.
 for c in range(args.cores):
-    build_core(c, kernels if c == 0 else [])
+    build_core(c, kernels if c == 0 or args.per_core else [])

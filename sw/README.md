@@ -19,7 +19,13 @@ make -C sw KHEAP=0x50000000   # the kernel's memory elsewhere: link it there (an
 | `gemm.c`, `gemm2.c` | hand-written gemm programs: one kernel, and two instances (`gemm_mini.sh`, `tests/relocate_test.sh`) |
 | `driver.c` | the generic driver of any kernel: runs it on the data of bambu's testbench and checks the result; `scripts/polybench_vanadis.sh` builds it |
 | `drivern.c` | the same for two to four different kernels (`scripts/polybench_vanadis_multi.sh`) |
-| `link.ld`, `crt0.S`, `rt.h` | the linker script (it reserves the kernel's memory at `KHEAP`, and `KHEAP1` to `KHEAP3` for further kernels), startup code, and a tiny runtime (output, cycles) |
+| `link.ld`, `crt0.S`, `rt.h` | the linker script (it reserves the kernel's memory at `KHEAP`, and `KHEAP1` to `KHEAP3` for further kernels, and puts the data in a segment apart from the code: see below), startup code, and a tiny runtime (output, cycles) |
+
+**Why the data has a segment of its own.** Vanadis's OS shares the pages of a program's code segment (the one
+with the entry point) between all the processes running that program, and does not copy them when one writes.
+With the data in that segment, copies of one program on several cores (`configs/system.py --per-core`) would
+share their arrays and their kernels' status records. A program linked without `link.ld` must keep its writable
+data out of the code segment too.
 | `vanadis/bambu_kernel.h` | the C API for a kernel on a RoCC unit: `bk_start`, `bk_wait`, `bk_cycles`, with `BK_UNIT` selecting custom-0 to custom-3 |
 
 The kernel's memory is not the program's: `link.ld` reserves it so the OS maps it, and

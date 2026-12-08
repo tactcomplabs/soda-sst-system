@@ -10,7 +10,7 @@
 <tr><td>no core, L1, 50 ns</td><td>286,132 273,417 272,327</td><td>2.3×</td></tr>
 <tr><td>no core, no cache, 50 ns</td><td>2,006,472</td><td>16×</td></tr>
 <tr><td>Rev core</td><td>352,404 353,805 352,720</td><td>2.9×</td></tr>
-<tr><td>Vanadis core</td><td>455,286 426,068 425,993</td><td>3.7×</td></tr>
+<tr><td>Vanadis core</td><td>455,286 426,046 426,041</td><td>3.7×</td></tr>
 </table>
 <div class="stack" style="gap:20px">
 <p class="small"><b>The first run is cold:</b> caches, and on Vanadis unmapped pages and a cold TLB.</p>
@@ -18,6 +18,6 @@
 <p class="small"><b>Every number is reproducible:</b> scripts/results.sh regenerates them and records the commits it used in meta.txt.</p>
 </div>
 </div>
-<p class="small muted">From docs/Results.md: a results.sh run at commit d1f58fc, every kernel rebuilt from PyTorch.</p>
+<p class="small muted">From docs/Results.md: a results.sh run on adab99f and the commit after it, every kernel rebuilt from PyTorch.</p>
 <aside>The ideal row’s later runs differ by a few cycles because the kernel’s own malloc state stays in its memory between runs.</aside>
 </section>

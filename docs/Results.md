@@ -18,26 +18,27 @@ It writes `build/results/`: `tables.md` (the tables below, made by `scripts/resu
 (every value), `logs/` (every run's output) and `meta.txt`. A run that does not pass, or prints no result,
 fails the script, and so does a kernel whose ideal-memory cycles are not bambu's less 2. The runs are
 deterministic: separate runs give the same cycle counts. This page's numbers come from the run below, written by
-`results.sh` into `meta.txt` exactly as shown; every kernel was rebuilt from PyTorch for it. The bambu that ran has the
+`results.sh` into `meta.txt` exactly as shown; every kernel was rebuilt from PyTorch for it. The uncommitted changes
+on top of adab99f are the commit that follows it, the one that adds this page's numbers. The bambu that ran has the
 same source tree as commit 5acfe7651 of its branch. It reports revision 44c3c56 because two changes to its macOS build
 (the `record_output` tool's link options, and a glibc header in its DPI library) were not yet committed; they change
 nothing bambu generates:
 
 ```text
-commit: d1f58fc
-date: 2026-11-25 16:59 EST
+commit: adab99f (with uncommitted changes)
+date: 2026-12-07 18:35 EST
 sst: SST-Core Version (16.0.0)
 verilator: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 host: Darwin arm64
 RUNS: 3
 kernels: atax bicg doitgen gemm gemver gesummv mvt symm syr2k syrk threemm trmm twomm
-kernels rebuilt from PyTorch for this run: yes
-soda-benchmarks: eb8661d
+kernels rebuilt from their framework for this run: yes
+soda-benchmarks: eb3da87
 soda-opt: c1e883e
-verilator-sst: e422a36
+verilator-sst: b4de7ce
 bambu: PandA 2026.11 - Revision 44c3c56a21cd1c22d28fd6377f810aef8d7ebe9d-spike/devpanda-macos-testbench
 torch-mlir: 4350672
-rev: 2184867 (coproc-ext)
+rev: 49d3aa0 (coproc-ext)
 ```
 
 ## What is measured
@@ -147,8 +148,8 @@ read width, the TLB and L2 on Vanadis, and the core's own traffic. They were not
 | no core, no cache, 50 ns | 2,006,472 |
 | Rev core, read size 1 (the default) | 352,404 353,805 352,720 |
 | Rev core, read size 0 (`--read-size 0`) | 354,333 355,804 354,719 |
-| Vanadis core, read size 1 (the default) | 455,286 426,068 425,993 |
-| Vanadis core, read size 0 (`--read-size 0`) | 455,305 426,089 426,066 |
+| Vanadis core, read size 1 (the default) | 455,286 426,046 426,041 |
+| Vanadis core, read size 0 (`--read-size 0`) | 455,310 426,073 426,029 |
 
 * **Ideal memory differs between runs too**, by a few cycles, and later runs make slightly fewer requests (34,542
   reads against 34,555): the kernel's own `malloc` state stays in its memory between runs, so later runs take a
@@ -164,26 +165,26 @@ Kernel cycles of three runs back to back.
 
 | Kernel | bambu | ideal | no core, L1, per run | Rev core, per run | Vanadis core, per run |
 |---|---|---|---|---|---|
-| atax | 26,929 | 26,927 | 70,627 55,011 55,011 | 81,481 81,351 81,277 | 128,005 83,341 83,312 |
-| bicg | 27,166 | 27,164 | 71,012 63,170 64,349 | 83,002 83,284 84,769 | 127,756 124,133 123,875 |
-| doitgen | 99,092 | 99,090 | 232,566 223,103 223,229 | 288,130 288,206 288,280 | 364,315 362,170 362,215 |
-| gemm | 123,484 | 123,482 | 286,132 273,417 272,327 | 352,404 353,805 352,720 | 455,286 426,068 425,993 |
-| gemver | 73,612 | 73,610 | 201,499 190,184 192,778 | 249,621 250,918 248,974 | 362,853 279,390 280,203 |
+| atax | 26,929 | 26,927 | 70,627 55,011 55,011 | 81,481 81,351 81,277 | 128,077 83,309 83,335 |
+| bicg | 27,166 | 27,164 | 71,012 63,170 64,349 | 83,002 83,284 84,769 | 127,755 124,169 123,824 |
+| doitgen | 99,092 | 99,090 | 232,566 223,103 223,229 | 288,130 288,206 288,280 | 364,315 362,206 362,228 |
+| gemm | 123,484 | 123,482 | 286,132 273,417 272,327 | 352,404 353,805 352,720 | 455,286 426,046 426,041 |
+| gemver | 73,612 | 73,610 | 201,499 190,184 192,778 | 249,621 250,918 248,974 | 362,853 279,319 280,119 |
 | gesummv | 10,758 | 10,756 | 29,942 20,534 20,445 | 28,341 28,320 28,299 | 36,253 31,735 31,351 |
-| mvt | 27,813 | 27,811 | 73,603 65,021 65,625 | 84,893 85,421 86,302 | 131,757 126,550 126,619 |
-| symm | 161,286 | 161,284 | 368,238 359,931 358,566 | 462,732 461,602 462,417 | 594,759 549,146 549,888 |
-| syr2k | 367,049 | 367,047 | 753,887 751,176 751,241 | 972,849 972,612 971,817 | 1,165,811 1,102,530 1,102,203 |
-| syrk | 191,833 | 191,831 | 408,897 402,710 404,794 | 526,234 526,709 527,222 | 662,540 598,003 597,603 |
-| threemm | 188,661 | 188,659 | 418,263 405,319 405,373 | 518,203 517,935 517,907 | 648,759 628,205 627,739 |
-| trmm | 149,762 | 149,760 | 339,310 331,932 331,202 | 426,056 426,448 427,586 | 540,218 523,138 512,166 |
-| twomm | 134,668 | 134,666 | 304,290 292,454 290,642 | 374,591 374,868 375,732 | 480,997 462,872 452,333 |
+| mvt | 27,813 | 27,811 | 73,603 65,021 65,625 | 84,893 85,421 86,302 | 131,757 126,514 126,632 |
+| symm | 161,286 | 161,284 | 368,238 359,931 358,566 | 462,732 461,602 462,417 | 594,758 549,092 549,839 |
+| syr2k | 367,049 | 367,047 | 753,887 751,176 751,241 | 972,849 972,612 971,817 | 1,165,810 1,102,591 1,102,193 |
+| syrk | 191,833 | 191,831 | 408,897 402,710 404,794 | 526,234 526,709 527,222 | 662,538 598,002 597,609 |
+| threemm | 188,661 | 188,659 | 418,263 405,319 405,373 | 518,203 517,935 517,907 | 648,758 628,139 627,740 |
+| trmm | 149,762 | 149,760 | 339,310 331,932 331,202 | 426,056 426,448 427,586 | 540,217 523,080 512,104 |
+| twomm | 134,668 | 134,666 | 304,290 292,454 290,642 | 374,590 374,868 375,732 | 480,996 462,872 452,323 |
 
 * **Against ideal memory**, the first run takes 2.05 (syr2k) to 2.78 (gesummv) times as many cycles without a core
   behind the L1, 2.63 (gesummv) to 3.39 (gemver) on a Rev core and 3.18 (syr2k) to 4.93 (gemver) on a Vanadis core.
 * **The first run on the no-core path** is the cold one: the third run is 0.4% (syr2k) to 32% (gesummv) faster. gesummv's first run is even
   slower there than on a Rev core (29,942 against 28,341), because on Rev the driver has just written the data into
   the L1; its later runs on the no-core path (20,534) are much faster than Rev's.
-* **On a Vanadis core the first run** is much slower for some kernels (atax 128,005 against 83,341): page mapping
+* **On a Vanadis core the first run** is much slower for some kernels (atax 128,077 against 83,309): page mapping
   and a cold TLB, which a Rev core, with no MMU, does not have.
 * **Cycle counts do not depend on the data:** with soda-opt's default all-ones testbench data they are the same
   (checked by hand, not by `results.sh`), since these kernels' control flow does
@@ -200,12 +201,12 @@ above the longer of the two; a version that waits before working fails it.
 | Work | work alone | kernel alone | sum | overlapped |
 |---|---|---|---|---|
 | alu, shorter than the kernel | 240,217 | 699,402 | 939,619 | 695,948 |
-| mem, shorter than the kernel | 286,975 | 702,675 | 989,650 | 714,408 |
+| mem, shorter than the kernel | 286,975 | 702,525 | 989,500 | 714,437 |
 | alu, longer than the kernel | 720,217 | 699,402 | 1,419,619 | 720,494 |
-| mem, longer than the kernel | 946,515 | 702,675 | 1,649,190 | 947,684 |
+| mem, longer than the kernel | 946,515 | 702,528 | 1,649,043 | 947,662 |
 
 * The overlapped time is the longer of the two, to within a few cycles: whichever is shorter is hidden.
-* Sharing the L1 costs about 1.7% when the kernel is the longer one (714,408 against 702,675), because the work's
+* Sharing the L1 costs about 1.7% when the kernel is the longer one (714,437 against 702,525), because the work's
   lines and the kernel's compete for 16 KiB.
 
 ## The TFLite models

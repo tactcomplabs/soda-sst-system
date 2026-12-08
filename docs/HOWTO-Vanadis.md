@@ -40,7 +40,7 @@ kernel's cycles per run (in the kernel's clock: 1 GHz here, not the 200 MHz bamb
 `PASSED`:
 
 ```text
-kernel cycles per run: 455286 426068 425993
+kernel cycles per run: 455286 426046 426041
 0 of 28224 bytes wrong
 PASSED
 ```

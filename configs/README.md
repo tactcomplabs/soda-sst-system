@@ -128,7 +128,7 @@ for further kernels) with `sw/link.ld`, as in [HOWTO-Vanadis](../docs/HOWTO-Vana
 **Several cores (`--cores N`).** Use it to run a multithreaded program, where the threads share the memory system
 with the kernels. Each further core is a copy of core 0: its own TLBs, L1I, L1D and private L2, on the same router
 to the directory and memory, so the L2s are kept coherent by the directory (MESI). The kernels stay on core 0's RoCC
-units. Vanadis's OS runs one thread per core and sets `OMP_NUM_THREADS` to N; a program that starts more threads
+units, unless `--per-core` (below) gives every core its own. Vanadis's OS runs one thread per core and sets `OMP_NUM_THREADS` to N; a program that starts more threads
 than there are cores stops with `clone, out of hardware threads`. With one core (the default) the system is the
 one described above, and an idle core adds nothing to a single-threaded program's run.
 
@@ -139,6 +139,26 @@ runs sst-elements' prebuilt multicore OpenMP test on 2, 3 and 4 cores and checks
 ```bash
 sst configs/system.py -- --exe <static musl program> --cores 4
 ```
+
+**Kernels on every core (`--per-core`).** Use it to run several streams of the same work at once, each core
+driving its own kernels, so they compete for the L2s' path to memory, the router and the directory. Every core runs
+its own copy of `--exe` as its own process, with its own copy of the kernels (`--device`, `--kernel`) on its RoCC
+units. The program needs nothing new: any program that runs on one core runs as it is, including the freestanding
+ones of `sw/`. Each process has its own page table, so each copy of a kernel keeps its own memory at the same
+virtual address (0x40000000, or its `--heap-target`) in pages of its own, and no relocation is needed between
+cores. The processes have pids 100 to 100 + N - 1, and each one's output is in `stdout-<pid>`. Which core a
+process gets is up to Vanadis's OS and does not follow the pids (with two cores, pid 100 ran on core 1), so for
+numbers per core use the statistics (`--stats-file`), where core c's kernels are under `cpu<c>`. The processes share only what Vanadis's OS shares between copies of one
+program, the pages of its code segment, so the program's writable data must be in a segment of its own, as
+`sw/link.ld` puts it ([sw/README](../sw/README.md)).
+
+```bash
+sst configs/system.py -- --exe sw/gemm --device gemm --element-dir build/gemm/element --cores 4 --per-core
+```
+
+Several copies of one kernel need a verilator-sst with the per-instance VPI fix ([Needs](../README.md#needs)). A
+multithreaded program whose threads each drive the kernels of their own core is not covered: the threads share one
+address space, so the copies of a kernel would share one memory unless each is moved with its own target.
 
 ## rev_system.py
 
