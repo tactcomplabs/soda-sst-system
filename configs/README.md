@@ -156,6 +156,18 @@ program, the pages of its code segment, so the program's writable data must be i
 sst configs/system.py -- --exe sw/gemm --device gemm --element-dir build/gemm/element --cores 4 --per-core
 ```
 
+`CORES=4 scripts/polybench_vanadis.sh <kernel>` does this for any prepared kernel with the generic program, and passes
+only when every copy does; `scripts/core_cycles.py stats.csv` gives each core's kernel cycles.
+
+**Read the cores' numbers side by side, not one core's.** The copies run the same program on the same data, but
+not in the same physical pages: the OS gives out pages in the order the processes touch them. Each L2 is indexed by
+physical address, and at 1 MB and 16 ways a page can land in only one sixteenth of its sets, so a process whose pages
+crowd into a few of them misses in its own L2 where the others hit, and its kernel waits on memory for longer. With
+`anomaly_detection` on four cores this made one core's kernel far slower than the other three, which matched the
+one-core run; with a 256-way L2 (64 sets, one page's worth, so no page can crowd any set) all four matched it. Which
+core is hit depends on the order of page faults, so report every core, and suspect page placement before contention
+when one core stands apart.
+
 Several copies of one kernel need a verilator-sst with the per-instance VPI fix ([Needs](../README.md#needs)). A
 multithreaded program whose threads each drive the kernels of their own core is not covered: the threads share one
 address space, so the copies of a kernel would share one memory unless each is moved with its own target.

@@ -116,7 +116,20 @@ instruction itself.)
 
 ![four kernels on one core](img/topology/vanadis_4kernels.svg)
 
-## 6. Your own SST system
+## 6. A kernel on every core
+
+```bash
+CORES=4 scripts/polybench_vanadis.sh gemm      # four cores, each running the program on its own copy of the kernel
+```
+
+Use it to see what several streams of the same work cost each other: the cores share the L2s' path to memory,
+the router and the directory. Each core runs its own copy of the program as its own process, with its own copy
+of the kernel at the same virtual address; nothing changes in the program. The output is each process's, then
+each core's kernel cycles (`cpu0`, `cpu1`, ...), and `PASSED` only when every copy passed. Which core runs which
+process is up to Vanadis's OS, so compare cores by the `cpu` lines, not by process. How it is built:
+[configs, "Kernels on every core"](../configs/README.md#systempy).
+
+## 7. Your own SST system
 
 `configs/system.py` is the system the scripts use. For one of your own, copy it, keep the kernels' parts (the checks,
 the RoCC units and their links to the processor bus) and change the rest; [OwnSystem](OwnSystem.md) lists what to keep
