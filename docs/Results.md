@@ -2,7 +2,8 @@
 
 Every number here comes from a run of `scripts/results.sh`, which uses the commands the other docs give
 and records how it ran: one run for the 13 PolyBench kernels, and one of `scripts/results.sh tflite` for the
-TFLite models, with its own record in [their section](#the-tflite-models). The reasons behind the setup are in [DESIGN](DESIGN.md). The results on moving the
+TFLite models and one of `scripts/results.sh streams` for several cores, each with its own record in its
+section ([TFLite models](#the-tflite-models), [streams](#streams-a-kernel-on-every-core)). The reasons behind the setup are in [DESIGN](DESIGN.md). The results on moving the
 kernel's memory and on several kernels at once are in [Addressing](Addressing.md), next to the mechanism they
 test.
 
@@ -12,6 +13,7 @@ test.
 FRESH=1 scripts/results.sh       # rebuild the 13 kernels from PyTorch, then measure everything (about 50 minutes)
 scripts/results.sh               # the same on the kernels already built (about 20 minutes)
 FRESH=1 scripts/results.sh tflite   # the TFLite models from TFLite, into build/results-tflite/ (days)
+scripts/results.sh streams          # anomaly_detection on several cores, into build/results-streams/ (about 3 hours)
 ```
 
 It writes `build/results/`: `tables.md` (the tables below, made by `scripts/results_tables.py`), `results.tsv`
@@ -218,3 +220,52 @@ days on a Vanadis core. Their reference is TFLite's interpreter, and a result pa
 as well as within the tolerance ([ModelFormat](ModelFormat.md#why-the-reference-is-required)).
 
 Not measured yet.
+
+## Streams: a kernel on every core
+
+anomaly_detection on 1, 2 and 4 Vanadis cores with `--per-core` ([configs/README](../configs/README.md#systempy)):
+each core runs its own copy of the program, which drives its own copy of the kernel, so the cores compete only for
+the path to memory (the router and the directory). It answers how much the cores cost each other, and so how far
+streams scale throughput. Measured by `scripts/results.sh streams` into `build/results-streams/`, with one run in
+each stream (`RUNS=1`), from the run below; the uncommitted changes on top of a7fd713 are the commit that adds this
+section:
+
+```text
+commit: a7fd713 (with uncommitted changes)
+date: 2026-12-09 14:12 EST
+sst: SST-Core Version (16.0.0)
+verilator: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+host: Darwin arm64
+RUNS: 1
+kernels: anomaly_detection
+kernels rebuilt from their framework for this run: no
+soda-benchmarks: eb3da87
+soda-opt: c1e883e
+verilator-sst: 9a4f810
+bambu: PandA 2026.11 - Revision 44c3c56a21cd1c22d28fd6377f810aef8d7ebe9d-spike/devpanda-macos-testbench
+torch-mlir: 4350672
+rev: 49d3aa0 (coproc-ext)
+```
+
+| Kernel | Cores | L2 ways | Simulated time | Inferences per ms | Kernel cycles, by core (cpu0 first) | L2 misses, by core | Slowest core against 1 core |
+|---|---|---|---|---|---|---|---|
+| anomaly_detection | 1 | 16 | 15.726 ms | 0.064 | 5,642,466 | 10,504 | +0.0% |
+| anomaly_detection | 2 | 16 | 17.5196 ms | 0.114 | 5,641,971 5,641,387 | 10,503 10,503 | -0.0% |
+| anomaly_detection | 4 | 16 | 22.3717 ms | 0.179 | 7,256,295 5,724,644 5,653,917 5,646,222 | 14,057 10,687 10,503 10,503 | +28.6% |
+| anomaly_detection | 1 | 256 | 15.7259 ms | 0.064 | 5,642,468 | 10,504 | +0.0% |
+| anomaly_detection | 4 | 256 | 20.9125 ms | 0.191 | 5,652,987 5,652,120 5,647,162 5,642,619 | 10,504 10,504 10,504 10,504 | +0.2% |
+
+The slowest core is against the 16-way 1-core run. The simulated time and the L2 misses are over the whole
+simulation, the program's setup (loading it and mapping its pages) included, so inferences per ms understates what
+the kernels alone would give.
+
+* **The shared path to memory costs almost nothing:** with the 256-way L2s, four streams' kernels are within 0.2%
+  of one alone, and two streams are the same as one with either L2.
+* **Page placement can cost a core much more:** with the default 16-way L2 (1024 sets, 64 KiB, so 16 page colours)
+  one core's kernel took 28.6% longer, with a third more L2 misses than the others. Which physical pages each
+  process gets is up to Vanadis's OS; when a process's pages crowd a few colours its lines evict each other. With
+  256 ways the L2 has 64 sets, one page's worth, so placement cannot cause conflicts, and all four cores have the
+  same misses as one core. Use `--l2-ways 256` (`L2_WAYS=256` in `scripts/polybench_vanadis.sh`) to measure the
+  streams without this effect, and the default to see what placement can do.
+* **Throughput:** four streams give 2.8 times one stream's inferences per ms with 16-way L2s, and 3.0 times with
+  256-way ones; two give 1.8 times. The rest is the setup, which every stream does before its kernel starts.

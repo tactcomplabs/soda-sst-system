@@ -48,7 +48,11 @@ parser.add_argument("--kernel-clock", default=bambu_model.KERNEL_CLOCK)
 parser.add_argument("--stop-at", default="0 ns", help="stop the simulation at this time (0 ns: when the program exits)")
 parser.add_argument("--verbose", type=int, default=0, help="verbosity of the core and the OS")
 parser.add_argument("--max-cycles", type=int, default=bambu_model.MAX_CYCLES, help="kernel cycle limit")
-parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
+parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) and each core's L2 "
+                                                     "misses (cpu<c>.l2cache, CacheMisses) to this CSV file")
+parser.add_argument("--l2-ways", type=int, default=16,
+                    help="each L2's associativity (default 16). Its size stays 1 MB; at 256 its 64 sets are one page's "
+                         "worth, so where the OS puts a process's pages cannot crowd a set (configs/README.md, --per-core)")
 args = parser.parse_args(sys.argv[1:])
 if args.cores < 1:
     sys.exit("--cores must be at least 1")
@@ -114,7 +118,7 @@ l1d = {"access_latency_cycles": "2", "cache_frequency": cpu_clock, "replacement_
        "cache_size": "32 KB", "L1": "1"}
 l1i = dict(l1d, prefetcher="cassini.NextBlockPrefetcher", **{"prefetcher.reach": 1})
 l2 = {"access_latency_cycles": "14", "cache_frequency": cpu_clock, "replacement_policy": "lru",
-      "coherence_protocol": protocol, "associativity": "16", "cache_line_size": "64",
+      "coherence_protocol": protocol, "associativity": str(args.l2_ways), "cache_line_size": "64",
       "cache_size": "1MB", "mshr_latency_cycles": 3}
 osl1 = dict(l1d)
 tlbParams = {"debug_level": 0, "hit_latency": 1, "num_hardware_threads": 1,
@@ -209,6 +213,8 @@ def build_core(c, kernels):
     l1i_low = l1i_c.setSubComponent("lowlink", "memHierarchy.MemLink")
     l2_c = sst.Component(cn + ".l2cache", "memHierarchy.Cache")
     l2_c.addParams(l2)
+    if args.stats_file:
+        bambu_stats.enable_component(l2_c, ["CacheMisses"])
     l2_high = l2_c.setSubComponent("highlink", "memHierarchy.MemLink")
     l2_low = l2_c.setSubComponent("lowlink", "memHierarchy.MemNIC")
     l2_low.addParams({"group": 1, "network_bw": "25GB/s"})
