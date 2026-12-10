@@ -47,9 +47,8 @@ export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 ON="a Vanadis core"; [ "$CORES" -gt 1 ] && ON="$CORES Vanadis cores (a copy on each)"
 echo "== $KERNEL on $ON (kernel memory $KHEAP_SIZE${HEAP_TARGET:+ at $HEAP_TARGET})"
 . "$HERE/scripts/judge.sh"
-# with several cores, also each kernel's finished line: which core, and from when to when in simulated time
-KEEP="bambu_check|FATAL|Simulation is complete"
-[ "$CORES" -gt 1 ] && KEEP="$KEEP|kernel finished"
+# also each kernel run's finished line: which core, and from when to when in simulated time
+KEEP="bambu_check|FATAL|Simulation is complete|kernel finished"
 (cd "$WORK/vanadis_run" && rm -f stdout-* stderr-* stats.csv &&
   sst ${THREADS:+-n "$THREADS"} "$HERE/configs/system.py" -- --exe driver_vanadis.exe --device "$KERNEL" \
     --element-dir "$WORK/element" $TARGET_ARGS --stats-file stats.csv 2>&1 |

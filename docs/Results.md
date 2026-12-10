@@ -13,7 +13,8 @@ test.
 FRESH=1 scripts/results.sh       # rebuild the 13 kernels from PyTorch, then measure everything (about 50 minutes)
 scripts/results.sh               # the same on the kernels already built (about 20 minutes)
 FRESH=1 scripts/results.sh tflite   # the TFLite models from TFLite, into build/results-tflite/ (days)
-scripts/results.sh streams          # anomaly_detection on several cores, into build/results-streams/ (about 3 hours)
+scripts/results.sh streams          # anomaly_detection on several cores, into build/results-streams/anomaly_detection/ (about 3 hours)
+scripts/results.sh streams keyword_spotting   # the same for another model (likely more than a day)
 ```
 
 It writes `build/results/`: `tables.md` (the tables below, made by `scripts/results_tables.py`), `results.tsv`
@@ -226,17 +227,18 @@ Not measured yet.
 anomaly_detection on 1, 2 and 4 Vanadis cores with `--per-core` ([configs/README](../configs/README.md#systempy)):
 each core runs its own copy of the program, which drives its own copy of the kernel, so the cores compete only for
 the path to memory (the router and the directory). It answers how much the cores cost each other, and so how far
-streams scale throughput. Measured by `scripts/results.sh streams` into `build/results-streams/`, with one run in
-each stream (`RUNS=1`), from the run below; the uncommitted changes on top of a7fd713 are the commit that adds this
-section:
+streams scale throughput. Measured by `scripts/results.sh streams` into `build/results-streams/anomaly_detection/`,
+with one run in each stream (`RUNS=1`), from the run below; the uncommitted changes on top of 407dff8 are the commit
+that adds these numbers:
 
 ```text
-commit: a7fd713 (with uncommitted changes)
-date: 2026-12-09 14:12 EST
+commit: 407dff8 (with uncommitted changes)
+date: 2026-12-10 11:13 EST
 sst: SST-Core Version (16.0.0)
 verilator: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
 host: Darwin arm64
 RUNS: 1
+stream setups (cores:L2 ways): 1:16 2:16 4:16 1:256 4:256
 kernels: anomaly_detection
 kernels rebuilt from their framework for this run: no
 soda-benchmarks: eb3da87
@@ -247,17 +249,18 @@ torch-mlir: 4350672
 rev: 49d3aa0 (coproc-ext)
 ```
 
-| Kernel | Cores | L2 ways | Simulated time | Inferences per ms | Kernel cycles, by core (cpu0 first) | L2 misses, by core | Slowest core against 1 core |
-|---|---|---|---|---|---|---|---|
-| anomaly_detection | 1 | 16 | 15.726 ms | 0.064 | 5,642,466 | 10,504 | +0.0% |
-| anomaly_detection | 2 | 16 | 17.5196 ms | 0.114 | 5,641,971 5,641,387 | 10,503 10,503 | -0.0% |
-| anomaly_detection | 4 | 16 | 22.3717 ms | 0.179 | 7,256,295 5,724,644 5,653,917 5,646,222 | 14,057 10,687 10,503 10,503 | +28.6% |
-| anomaly_detection | 1 | 256 | 15.7259 ms | 0.064 | 5,642,468 | 10,504 | +0.0% |
-| anomaly_detection | 4 | 256 | 20.9125 ms | 0.191 | 5,652,987 5,652,120 5,647,162 5,642,619 | 10,504 10,504 10,504 10,504 | +0.2% |
+| Kernel | Cores | L2 ways | Simulated time | Inferences per ms | Kernels' span | Inferences per ms of the span | Kernel cycles, by core (cpu0 first) | L2 misses, by core | Slowest core against 1 core |
+|---|---|---|---|---|---|---|---|---|---|
+| anomaly_detection | 1 | 16 | 15.726 ms | 0.064 | 5.6425 ms | 0.177 | 5,642,466 | 10,504 | +0.0% |
+| anomaly_detection | 2 | 16 | 17.5196 ms | 0.114 | 5.6657 ms | 0.353 (1.99×) | 5,641,971 5,641,387 | 10,503 10,503 | -0.0% |
+| anomaly_detection | 4 | 16 | 22.3717 ms | 0.179 | 7.2788 ms | 0.550 (3.10×) | 7,256,295 5,724,644 5,653,917 5,646,222 | 14,057 10,687 10,503 10,503 | +28.6% |
+| anomaly_detection | 1 | 256 | 15.7259 ms | 0.064 | 5.6425 ms | 0.177 | 5,642,468 | 10,504 | +0.0% |
+| anomaly_detection | 4 | 256 | 20.9125 ms | 0.191 | 5.6781 ms | 0.704 (3.97×) | 5,652,987 5,652,120 5,647,162 5,642,619 | 10,504 10,504 10,504 10,504 | +0.2% |
 
-The slowest core is against the 16-way 1-core run. The simulated time and the L2 misses are over the whole
-simulation, the program's setup (loading it and mapping its pages) included, so inferences per ms understates what
-the kernels alone would give.
+The slowest core is against the 16-way 1-core run. Two throughputs are given: over the whole simulation, the
+program's setup (loading it and mapping its pages) included, and over the kernels' span, from the first kernel's
+start to the last one's end, with the speedup against one core in brackets. The L2 misses are over the whole
+simulation, the setup included.
 
 * **The shared path to memory costs almost nothing:** with the 256-way L2s, four streams' kernels are within 0.2%
   of one alone, and two streams are the same as one with either L2.
@@ -267,5 +270,8 @@ the kernels alone would give.
   256 ways the L2 has 64 sets, one page's worth, so placement cannot cause conflicts, and all four cores have the
   same misses as one core. Use `--l2-ways 256` (`L2_WAYS=256` in `scripts/polybench_vanadis.sh`) to measure the
   streams without this effect, and the default to see what placement can do.
-* **Throughput:** four streams give 2.8 times one stream's inferences per ms with 16-way L2s, and 3.0 times with
-  256-way ones; two give 1.8 times. The rest is the setup, which every stream does before its kernel starts.
+* **Throughput:** over the kernels' span, two streams give 1.99 times one stream's inferences per ms, and four
+  give 3.97 times with 256-way L2s, 3.10 with 16-way ones, where the slow core sets the span. Over the whole
+  simulation the four give only 2.8 to 3.0 times, because the setup, which every stream does before its kernel
+  starts, takes longer with more cores (about 10 ms on one, 15 ms on four). Use the span to compare kernels and
+  memory systems, and the whole simulation for what a program that starts, infers once and stops would see.

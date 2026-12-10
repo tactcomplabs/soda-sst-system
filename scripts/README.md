@@ -32,7 +32,7 @@ soda-benchmarks make the model directory (in `build/sb/<kernel>/`) and then prep
 | `polybench_vanadis.sh` | on a Vanadis core as a RoCC accelerator ([`configs/system.py`](../configs/README.md#systempy)) |
 | `polybench_vanadis_multi.sh` | two to four different kernels on one Vanadis core |
 | `overlap.sh` | the core works while the kernel runs: the work alone, the kernel alone, both |
-| `results.sh [kernel ...]`, `results.sh tflite`, `results.sh streams` | every number of [Results](../docs/Results.md), with the commands above, into `build/results/` (`build/results-tflite/` for the TFLite models, whose runs take days; `build/results-streams/` for `anomaly_detection` on several cores, about 3 hours): the tables (`tables.md`, by `results_tables.py`), every run's log, and the commit and settings they came from. About 20 minutes for the 13 kernels, about 50 with `FRESH=1` (rebuild them from PyTorch first); it fails if any run does not pass or prints no result |
+| `results.sh [kernel ...]`, `results.sh tflite`, `results.sh streams [model]` | every number of [Results](../docs/Results.md), with the commands above, into `build/results/` (`build/results-tflite/` for the TFLite models, whose runs take days; `build/results-streams/<model>/` for an MLPerf Tiny model on several cores, by default `anomaly_detection`, about 3 hours): the tables (`tables.md`, by `results_tables.py`), every run's log, and the commit and settings they came from. About 20 minutes for the 13 kernels, about 50 with `FRESH=1` (rebuild them from PyTorch first); it fails if any run does not pass or prints no result |
 
 ## Using a kernel from your own program
 

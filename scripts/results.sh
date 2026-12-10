@@ -3,12 +3,16 @@
 #
 #   scripts/results.sh [kernel ...]      (default: the 13 PolyBench kernels)
 #   scripts/results.sh tflite            the TFLite models: anomaly_detection, keyword_spotting, visual_wake_words
-#   scripts/results.sh streams           MLPerf Tiny streams: anomaly_detection on 1, 2 and 4 Vanadis cores, a copy
-#                                        of the program and the kernel on each; and on 1 and 4 with 256-way L2s
+#   scripts/results.sh streams [model]   MLPerf Tiny streams (default anomaly_detection) on 1, 2 and 4 Vanadis
+#                                        cores, a copy of the program and the kernel on each; and on 1 and 4 with
+#                                        256-way L2s
 #
-# streams runs its five simulations at once, each with a thread per core (12 threads, about 3 hours), one
-# inference each: RUNS and JOBS do not apply. It shows what the cores cost each other, and with the 256-way L2s
-# what is left once page placement cannot crowd an L2's sets (configs/README.md, "Kernels on every core").
+# streams runs its simulations at once, each with a thread per core, one inference each: RUNS and JOBS do not
+# apply. All five take 12 threads; for anomaly_detection about 3 hours, for keyword_spotting, whose kernel runs
+# 12 times as long, likely more than a day. STREAM_SETUPS picks them, as cores:ways (default
+# "1:16 2:16 4:16 1:256 4:256"); "1:16 4:16 4:256" leaves out the two that matched 1:16 for anomaly_detection.
+# It shows what the cores cost each other, and with the 256-way L2s what is left once page placement cannot
+# crowd an L2's sets (configs/README.md, "Kernels on every core"). It writes build/results-streams/<model>/.
 #   RUNS   kernel runs back to back in each run (default 3, or 1 for tflite; the first has cold caches)
 #   JOBS   simulations at once (default 4, or 3 for tflite). A kernel's no-core runs and its core runs are
 #          two jobs, each one run after another; the core runs share the kernel's work directory.
@@ -49,8 +53,10 @@ OUT="$HERE/build/results"
 STREAMS=0
 if [ "$*" = tflite ]; then
   KERNELS="$TFLITE"; OUT="$HERE/build/results-tflite"; RUNS="${RUNS:-1}"; JOBS="${JOBS:-3}"
-elif [ "$*" = streams ]; then
-  KERNELS=anomaly_detection; OUT="$HERE/build/results-streams"; RUNS=1; STREAMS=1
+elif [ "${1:-}" = streams ]; then
+  [ "$#" -le 2 ] || { echo "Usage: results.sh streams [model]" >&2; exit 1; }
+  KERNELS="${2:-anomaly_detection}"; OUT="$HERE/build/results-streams/$KERNELS"; RUNS=1; STREAMS=1
+  STREAM_SETUPS="${STREAM_SETUPS:-1:16 2:16 4:16 1:256 4:256}"
 elif [ "$#" -gt 0 ]; then KERNELS="$*"; else
   KERNELS="atax bicg doitgen gemm gemver gesummv mvt symm syr2k syrk threemm trmm twomm"
 fi
@@ -98,6 +104,7 @@ done
   echo "verilator: $(verilator --version 2>&1 | head -1)"
   echo "host: $(uname -sm)"
   echo "RUNS: $RUNS"
+  if [ "$STREAMS" = 1 ]; then echo "stream setups (cores:L2 ways): $STREAM_SETUPS"; fi
   echo "kernels: $KERNELS"
   echo "kernels rebuilt from their framework for this run: $( [ "${FRESH:-0}" = 1 ] && echo yes || echo no)"
   sbr="$SB"
@@ -201,7 +208,8 @@ gemm_extras() {
 }
 
 # one stream run: CORES cores with WAYS-way L2s, in a work directory of its own (the runs go at once). The row's
-# values: each core's kernel cycles (cpu0 first), the simulated time, then each core's L2 misses.
+# values: each core's kernel cycles (cpu0 first), the simulated time, each core's L2 misses, and the kernels'
+# span in ns, from the first kernel's start to the last one's end (the program's setup left out).
 measure_streams() {
   local k="$1" c="$2" ways="$3" setup="streams$2"
   [ "$ways" = 16 ] || setup="${setup}_l2ways$ways"
@@ -213,17 +221,20 @@ measure_streams() {
   cyc="$(sed -E 's/.* runs, ([0-9]+) kernel cycles.*/\1/' <<< "$cores" | paste -sd ' ' -)"
   miss="$(sed -E 's/.*, ([0-9]+) L2 misses$/\1/' <<< "$cores" | paste -sd ' ' -)"
   t="$(grep -E "Simulation is complete" "$log" | tail -1 | sed 's/.*simulated time: *//')"
-  ROWS="$OUT/runs/$k.$setup.tsv" row "$k" "$setup" "$(status "$log")" "$cyc" "$t" "$miss"
+  span="$(sed -nE 's/.*kernel finished .* from ([0-9]+) ns to ([0-9]+) ns$/\1 \2/p' "$log" |
+    awk 'NR == 1 || $1 < a { a = $1 } NR == 1 || $2 > b { b = $2 } END { if (NR) print b - a }')"
+  ROWS="$OUT/runs/$k.$setup.tsv" row "$k" "$setup" "$(status "$log")" "$cyc" "$t" "$miss" "$span"
 }
 
 if [ "$STREAMS" = 1 ]; then
-  echo "results.sh: streams of anomaly_detection on 1, 2 and 4 cores, and 1 and 4 with 256-way L2s -> $OUT"
-  for cw in 1:16 2:16 4:16 1:256 4:256; do
-    ( measure_streams anomaly_detection "${cw%:*}" "${cw#*:}"; echo "  ${cw%:*} cores, ${cw#*:}-way L2s: done" ) &
+  echo "results.sh: streams of $KERNELS, cores:L2 ways $STREAM_SETUPS -> $OUT"
+  for cw in $STREAM_SETUPS; do
+    ( measure_streams "$KERNELS" "${cw%:*}" "${cw#*:}"; echo "  ${cw%:*} cores, ${cw#*:}-way L2s: done" ) &
   done
   wait
-  for s in streams1 streams2 streams4 streams1_l2ways256 streams4_l2ways256; do
-    cat "$OUT/runs/anomaly_detection.$s.tsv"
+  for cw in $STREAM_SETUPS; do
+    s="streams${cw%:*}"; [ "${cw#*:}" = 16 ] || s="${s}_l2ways${cw#*:}"
+    cat "$OUT/runs/$KERNELS.$s.tsv"
   done > "$OUT/results.tsv"
   python3 "$HERE/scripts/results_tables.py" "$OUT/results.tsv" "$OUT/meta.txt" > "$OUT/tables.md"
   bad="$(awk -F'\t' '$3 != "PASSED"' "$OUT/results.tsv")"

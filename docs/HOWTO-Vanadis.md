@@ -124,8 +124,9 @@ CORES=4 scripts/polybench_vanadis.sh gemm      # four cores, each running the pr
 
 Use it to see what several streams of the same work cost each other: the cores share the L2s' path to memory,
 the router and the directory. Each core runs its own copy of the program as its own process, with its own copy
-of the kernel at the same virtual address; nothing changes in the program. The output is each process's, then
-each core's kernel cycles and L2 misses (`cpu0`, `cpu1`, ...), and `PASSED` only when every copy passed. `THREADS=4`
+of the kernel at the same virtual address; nothing changes in the program. The output is each kernel run's finished line (its core,
+and from when to when in simulated time), each process's output, then each core's kernel cycles and L2 misses
+(`cpu0`, `cpu1`, ...), and `PASSED` only when every copy passed. `THREADS=4`
 runs SST on four threads: the same numbers, sooner. Which core runs which
 process is up to Vanadis's OS, so compare cores by the `cpu` lines, not by process. How it is built:
 [configs, "Kernels on every core"](../configs/README.md#systempy).
