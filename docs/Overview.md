@@ -84,7 +84,7 @@ to check that two kernels share one memory correctly before any software is invo
 |---|---|---|---|
 | **Use it to** | check the RTL in a memory system and see what memory latency costs it | run a program with an MMU, TLB and OS (page faults, virtual memory), or several kernels on one core | run a program on a simple core with a short setup, or put the kernel's memory above 2 GiB |
 | **Configuration** | `configs/kernel.py` | `configs/system.py` | `configs/rev_system.py` |
-| **Script** | `polybench_host.sh` | `polybench_vanadis.sh`, `polybench_vanadis_multi.sh` | `polybench_rev.sh` |
+| **Script** | `polybench_host.sh` | `polybench_vanadis.sh`, `polybench_vanadis_multi.sh`, `polybench_vanadis_mixed.sh` | `polybench_rev.sh` |
 | **Step by step** | — | [HOWTO-Vanadis](HOWTO-Vanadis.md) | [HOWTO-Rev](HOWTO-Rev.md) |
 | **Kernels per system** | 1 or 2 (`kernel_pair.py`) | 1 to 4, one per RoCC unit | 1 (Rev takes one coprocessor per core) |
 | **Program** | none: bambu's test image | freestanding C, no libc (`riscv64-elf-gcc`) | newlib C (Rev's toolchain), but no `printf`/`malloc` |

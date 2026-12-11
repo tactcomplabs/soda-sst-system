@@ -26,7 +26,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_model  # noqa: E402  (the kernel's defaults, the same as the C++'s)
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--exe", required=True, help="RISC-V (riscv64) static executable to run")
+parser.add_argument("--exe", required=True, action="append",
+                    help="RISC-V (riscv64) static executable to run; with --per-core, give it once per core for a "
+                         "different program in each process (process p runs the p-th), for example each driving a "
+                         "different one of the kernels that every core has")
 parser.add_argument("--device", help="kernel device name (gemm): attaches the kernel as a RoCC accelerator")
 parser.add_argument("--element-dir", help="the kernel's SST element (prepare_kernel.sh's element/)")
 parser.add_argument("--kernel", action="append", default=[],
@@ -56,6 +59,8 @@ parser.add_argument("--l2-ways", type=int, default=16,
 args = parser.parse_args(sys.argv[1:])
 if args.cores < 1:
     sys.exit("--cores must be at least 1")
+if len(args.exe) > 1 and not (args.per_core and len(args.exe) == args.cores):
+    sys.exit("several --exe need --per-core and one per core (%d given, %d cores)" % (len(args.exe), args.cores))
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_check  # noqa: E402
@@ -77,7 +82,8 @@ for unit, k in enumerate(kernels):
     if not k["element_dir"]:
         sys.exit("--element-dir is needed with --device (and DEVICE:ELEMENT_DIR with --kernel)")
     # the program must map the kernel's memory, where it is or where relocation puts it (sw/link.ld)
-    bambu_check.check_program(k["element_dir"], args.exe, k["heap_target"], unit)
+    for exe in args.exe:
+        bambu_check.check_program(k["element_dir"], exe, k["heap_target"], unit)
 bambu_check.check_disjoint([(k["element_dir"], k["heap_target"]) for k in kernels])
 for k in kernels:
     bambu_model.add_library(k["element_dir"])
@@ -96,13 +102,13 @@ osParams = {
 }
 # the loader puts the program headers (and the stack above them) above the 256 MiB heap that follows
 # the program's highest segment; a program with the kernel's memory linked high needs them moved
-phdr = bambu_check.vanadis_phdr_address(args.exe)
+# one address for every process: the highest any of the programs needs
+phdr = max(bambu_check.vanadis_phdr_address(exe) for exe in args.exe)
 if phdr != bambu_check.VANADIS_PHDR:
     osParams["program_header_address"] = phdr
-process = {
-    "env_count": 1, "env0": "OMP_NUM_THREADS=%d" % (1 if args.per_core else args.cores),
-    "exe": os.path.abspath(args.exe), "arg0": os.path.basename(args.exe), "argc": 1,
-}
+def process(exe):
+    return {"env_count": 1, "env0": "OMP_NUM_THREADS=%d" % (1 if args.per_core else args.cores),
+            "exe": os.path.abspath(exe), "arg0": os.path.basename(exe), "argc": 1}
 # with one hardware thread per core, each process gets a core of its own; the OS chooses which (not in pid order)
 processes = args.cores if args.per_core else 1
 cpuParams = {
@@ -128,7 +134,7 @@ tlbParams = {"debug_level": 0, "hit_latency": 1, "num_hardware_threads": 1,
 node_os = sst.Component("os", "vanadis.VanadisNodeOS")
 node_os.addParams(osParams)
 for p in range(processes):
-    node_os.addParams({"process%d.%s" % (p, k): v for k, v in process.items()})
+    node_os.addParams({"process%d.%s" % (p, k): v for k, v in process(args.exe[p % len(args.exe)]).items()})
 mmu = node_os.setSubComponent("mmu", "mmu.simpleMMU")
 mmu.addParams({"debug_level": 0, "num_cores": args.cores, "num_threads": 1, "page_size": 4096})
 os_if = node_os.setSubComponent("mem_interface", "memHierarchy.standardInterface")

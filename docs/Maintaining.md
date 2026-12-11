@@ -65,7 +65,7 @@ Some responsibilities are implemented more than once. A change to one place must
 | the kernel's clock | the owner's `clockFreq` and the model's `clockFreq` | `configs/bambu_model.py`'s `add_model`, which every configuration uses, sets both from one value; a configuration that makes the model by hand must do the same (the C++ cannot check it) |
 | defaults: `maxCycles` 200,000,000, `queueSize` 4, the clock 1 GHz | `BAMBU_KERNEL_DEFAULT_*` in `src/BambuKernelEngine.h` (the Config, the Device, the parameter docs) and `KERNEL_CLOCK`, `MAX_CYCLES`, `QUEUE_SIZE` in `configs/bambu_model.py` (every configuration, `bambu_rev`) | one place per language, each pointing at the other |
 | the model subcomponent, its parameters and `SST_LIB_PATH` | `configs/bambu_model.py` (`add_model`, `add_library`) | one place: every configuration and `bambu_rev` use it |
-| the Vanadis compile flags | `sw/Makefile`, `polybench_vanadis.sh`, `polybench_vanadis_multi.sh`, `pageend_test.sh`, `example_user.sh` (`-O1`, the others `-O2`), `package_kernel.sh`'s `USE.txt` | nothing |
+| the Vanadis compile flags | `sw/Makefile`, `polybench_vanadis.sh`, `polybench_vanadis_multi.sh`, `polybench_vanadis_mixed.sh`, `pageend_test.sh`, `example_user.sh` (`-O1`, the others `-O2`), `package_kernel.sh`'s `USE.txt` | nothing |
 | `REV_SRC` / `RVCC` defaults | `scripts/env.sh`, and again in the Rev scripts, `sw/rev/Makefile`, `CMakeLists.txt` | the same literal strings |
 | the 13 kernel names, and the TFLite models' | `results.sh`, `results_tables.py`, README | nothing |
 

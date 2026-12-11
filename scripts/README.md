@@ -14,6 +14,7 @@ script that needs it sources it itself.
 | or on a Vanadis core | `scripts/polybench_vanadis.sh <kernel>` |
 | the same kernel on each of N Vanadis cores, a stream each | `CORES=N scripts/polybench_vanadis.sh <kernel>` |
 | several different kernels on one Vanadis core | `scripts/polybench_vanadis_multi.sh <k1> <k2> [<k3> [<k4>]]` |
+| a different kernel on each of two to four Vanadis cores, a stream each | `scripts/polybench_vanadis_mixed.sh <k1> <k2> [<k3> [<k4>]]` |
 | call a kernel from my own C program | `scripts/package_kernel.sh <kernel>` ([Integrating](../docs/Integrating.md)), then `scripts/example_user.sh` for worked examples (`scripts/example_eels.sh` for the TensorFlow model EELS) |
 | regenerate the topology pictures | `scripts/gen_topology.sh` |
 | regenerate every number in docs/Results.md | `scripts/results.sh` (after `polybench_host.sh` for each kernel) |
@@ -31,6 +32,7 @@ soda-benchmarks make the model directory (in `build/sb/<kernel>/`) and then prep
 | `polybench_rev.sh` | on a Rev core, with a generic driver program generated from bambu's testbench ([`configs/rev_system.py`](../configs/README.md#rev_systempy)) |
 | `polybench_vanadis.sh` | on a Vanadis core as a RoCC accelerator ([`configs/system.py`](../configs/README.md#systempy)) |
 | `polybench_vanadis_multi.sh` | two to four different kernels on one Vanadis core |
+| `polybench_vanadis_mixed.sh` | two to four different kernels as streams, one per Vanadis core: every core has them all, and each stream's program drives its own (`system.py --per-core` with an `--exe` per process) |
 | `overlap.sh` | the core works while the kernel runs: the work alone, the kernel alone, both |
 | `results.sh [kernel ...]`, `results.sh tflite`, `results.sh streams [model]` | every number of [Results](../docs/Results.md), with the commands above, into `build/results/` (`build/results-tflite/` for the TFLite models, whose runs take days; `build/results-streams/<model>/` for an MLPerf Tiny model on several cores, by default `anomaly_detection`, about 3 hours): the tables (`tables.md`, by `results_tables.py`), every run's log, and the commit and settings they came from. About 20 minutes for the 13 kernels, about 50 with `FRESH=1` (rebuild them from PyTorch first); it fails if any run does not pass or prints no result |
 

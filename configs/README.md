@@ -173,6 +173,25 @@ one-core run; with a 256-way L2 (64 sets, one page's worth, so no page can crowd
 core is hit depends on the order of page faults, so report every core, and suspect page placement before contention
 when one core stands apart.
 
+**A different kernel on each core (`--exe` once per core).** Use it to run streams of different work at once,
+such as one model's kernel on one core and another's on the next. Give every core all the kernels (`--device` and
+`--kernel`, one per RoCC unit) and each process its own program, `--exe` once per core: process p runs the p-th.
+Every core needs every kernel because Vanadis's OS, not the program, picks which core runs which process, so a
+stream's kernel must be wherever it lands; each program then drives only its own unit, and the other kernels on
+that core stay idle. Each program must map every kernel's memory, as one program for all of them would
+(`bambu_check` checks each), and the stack goes above the highest any of them needs. A core has four RoCC units,
+so this is two to four different kernels.
+
+```bash
+sst configs/system.py -- --exe gemm.exe --exe atax.exe --device gemm --element-dir build/gemm/element \
+    --kernel atax:build/atax/element:0x50000000 --cores 2 --per-core
+```
+
+`scripts/polybench_vanadis_mixed.sh <k1> <k2> [<k3> [<k4>]]` builds those programs (`sw/driver.c` with `UNIT`, a
+program per stream) and runs them, and passes only when every stream passes and each kernel ran on a core of its
+own. The statistics name a core's units alike, so which kernel ran on which core is in the kernels' finished
+lines (`cpu1:rocc[0]` is unit 0 on core 1), which the script shows.
+
 Several copies of one kernel need a verilator-sst with the per-instance VPI fix ([Needs](../README.md#needs)). A
 multithreaded program whose threads each drive the kernels of their own core is not covered: the threads share one
 address space, so the copies of a kernel would share one memory unless each is moved with its own target.

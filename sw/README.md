@@ -17,7 +17,7 @@ make -C sw KHEAP=0x50000000   # the kernel's memory elsewhere: link it there (an
 | File | Is |
 |---|---|
 | `gemm.c`, `gemm2.c` | hand-written gemm programs: one kernel, and two instances (`gemm_mini.sh`, `tests/relocate_test.sh`) |
-| `driver.c` | the generic driver of any kernel: runs it on the data of bambu's testbench and checks the result; `scripts/polybench_vanadis.sh` builds it |
+| `driver.c` | the generic driver of any kernel: runs it on the data of bambu's testbench and checks the result; `scripts/polybench_vanadis.sh` builds it. `-DUNIT=1` to `3` drives the kernel on that RoCC unit, with its memory at `KHEAP1` to `KHEAP3` (`scripts/polybench_vanadis_mixed.sh`, a program per stream) |
 | `drivern.c` | the same for two to four different kernels (`scripts/polybench_vanadis_multi.sh`) |
 | `link.ld`, `crt0.S`, `rt.h` | the linker script (it reserves the kernel's memory at `KHEAP`, and `KHEAP1` to `KHEAP3` for further kernels, and puts the data in a segment apart from the code: see below), startup code, and a tiny runtime (output, cycles) |
 
