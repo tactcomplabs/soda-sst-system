@@ -131,6 +131,11 @@ runs SST on four threads: the same numbers, sooner. Which core runs which
 process is up to Vanadis's OS, so compare cores by the `cpu` lines, not by process. How it is built:
 [configs, "Kernels on every core"](../configs/README.md#systempy).
 
+![two cores, a kernel on each](img/topology/vanadis_2cores.svg)
+
+With two cores: each core has its own TLBs, L1s, L2 and kernel (on its `rocc` unit), and the router, the directory,
+memory and the OS are shared. Core 0's bus to the OS is `processorBus`, the others' `cpu<c>.processorBus`.
+
 ## 7. Your own SST system
 
 `configs/system.py` is the system the scripts use. For one of your own, copy it, keep the kernels' parts (the checks,

@@ -156,6 +156,11 @@ program, the pages of its code segment, so the program's writable data must be i
 sst configs/system.py -- --exe sw/gemm --device gemm --element-dir build/gemm/element --cores 4 --per-core
 ```
 
+![system.py with two cores and a kernel on each](../docs/img/topology/vanadis_2cores.svg)
+
+With two cores: each core has its own TLBs, L1s, L2 and kernel (on its `rocc` unit), and the router, the directory,
+memory and the OS are shared. Core 0's bus to the OS is `processorBus`, the others' `cpu<c>.processorBus`.
+
 `CORES=4 scripts/polybench_vanadis.sh <kernel>` does this for any prepared kernel with the generic program, and passes
 only when every copy does; `scripts/core_cycles.py stats.csv` gives each core's kernel cycles.
 
