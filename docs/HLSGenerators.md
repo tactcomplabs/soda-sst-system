@@ -1,9 +1,8 @@
 # HLS generators besides bambu
 
-Which other high-level synthesis tools could feed kernels into this system, and how to run the one that already
-does, Calyx. Read it when bambu's Verilog is not what you want to study: a different scheduling style
-(dynamically scheduled circuits, pipelines to a target clock), a different input language, or a second
-generator to compare against on the same memory system.
+A survey of the high-level synthesis tools that could feed kernels into the verilator-sst flow instead of
+soda-opt and bambu, with short notes on running a Calyx kernel. It stands on its own: the rest of this
+repository's documentation covers the bambu flow only.
 
 The survey reflects each project's main branch, documentation and releases as of 2026-12-14. These projects
 move quickly; check a tool's repository before relying on a detail here.
@@ -11,11 +10,11 @@ move quickly; check a tool's repository before relying on a detail here.
 ## Summary
 
 Calyx is the easiest generator to put behind verilator-sst. It emits plain SystemVerilog, floating point
-included, and its `go`/`done` interface is close to what `BambuKernelHost` drives, so this repository runs
-Calyx kernels with `CalyxKernelHost` ([Running a Calyx kernel](#running-a-calyx-kernel)). Its weak point is the
-front end: Calyx is an IR, and its C-like and Python front ends are niche or experimental.
+included, and its `go`/`done` interface is close to what `BambuKernelHost` drives; `CalyxKernelHost` runs its
+kernels ([Running a Calyx kernel](#running-a-calyx-kernel)). Its weak point is the front end: Calyx is an IR,
+and its C-like and Python front ends are niche or experimental.
 
-- **Calyx**: use it for a second kernel source today. Pick it when reusing the host's interface matters most.
+- **Calyx**: fastest route to a second kernel source. Pick it when reusing the host's interface matters most.
 - **Dynamatic**: pick it when C/C++ input and dynamically scheduled circuits matter. Keep kernels integer-only
   and free of load-store queues, or the output includes VHDL.
 - **XLS**: the best Verilog generator, with pipelines scheduled to a target clock. Pick it when output quality
@@ -91,41 +90,26 @@ not need CIRCT, although CIRCT has its own Calyx dialect.
 
 ### Running a Calyx kernel
 
-`CalyxKernelHost` (`sodakernel.CalyxKernelHost`) runs a Calyx kernel on a memHierarchy with no core: the Calyx
-counterpart of [`kernel.py`](../configs/README.md#kernelpy)'s `BambuKernelHost`. Use it to check a Calyx
-kernel's RTL on a memory system, or to compare it with a bambu kernel behind the same cache and memory.
-
-It needs a Rust toolchain (rustup, which follows Calyx's `rust-toolchain.toml`) and a Calyx checkout built with
-`cargo build --release -p calyx`:
+`CalyxKernelHost` runs a Calyx kernel on a memHierarchy with no core, as `BambuKernelHost` does for a bambu
+kernel. It needs a Rust toolchain (rustup) and a Calyx checkout built with `cargo build --release -p calyx`:
 
 ```bash
 export CALYX=<calyx checkout>/target/release/calyx CALYX_LIB=<calyx checkout>
 scripts/build_calyx_kernel.sh <kernel>.futil <device> build/calyx-<device>/element
 sst configs/calyx_kernel.py -- --device <device> --element-dir build/calyx-<device>/element \
-    --data <kernel>.futil.data --expect <kernel>.expect
+    --data <kernel>.futil.data --expect <kernel>.expect [--no-cache] [--mem-latency 50ns]
 ```
 
-The data and expect files are Calyx's own, the ones its tests and `fud2 -s sim.data=` take. The run prints
-`CalyxKernelHost: PASSED` when the memories end as the expect file says. Calyx's
-`tests/correctness/seq-mem-dot-product.futil` is a first kernel to try.
+The data and expect files are Calyx's own test files; the run prints `CalyxKernelHost: PASSED` when the
+memories end as the expect file says. Calyx's `tests/correctness/seq-mem-dot-product.futil` is a first kernel
+to try.
 
-How the pieces fit, and why:
-
-- **Memories become ports.** `build_calyx_kernel.sh` compiles with
-  `-p external-to-ref -x external-to-ref:activate=true -p all -b verilog --synthesis`, so each external memory
-  `m` is the ports `m_addr0`, `m_content_en`, `m_write_en`, `m_write_data`, `m_read_data` and `m_done` on
-  `main`. The host finds the memories from those names.
-- **Any memory latency.** The kernel waits on `m_done` before it uses `m_read_data`, so the host answers each
-  request through StandardMem whenever the memory system does, with one cycle of `m_done`, and holds
-  `m_read_data` until its next answer, as Calyx's `seq_mem` does.
-- **Undriven write ports read as zero.** Calyx leaves the write ports of a memory the kernel never writes
-  undriven, so the model is built with `--x-initial 0`. A random start, as bambu's kernels get
-  ([build_kernel.sh](../scripts/build_kernel.sh)), would read as writes.
-- **Layout.** `calyx_kernel.py` places each memory on a cache line of its own from 0x40000000, in the order of
-  the data file, and turns the data and expect files into images in bambu's `tb_init.mem` format, which the
-  host loads and checks as `BambuKernelHost` does.
-
-What it does not do is in [Overview, Limits and open work](Overview.md#limits-and-open-work).
+- **Memories as ports**: the build compiles with `external-to-ref`, so each external memory `m` is the ports
+  `m_addr0`, `m_content_en`, `m_write_en`, `m_write_data`, `m_read_data` and `m_done` on `main`.
+- **Any memory latency**: the kernel waits on `m_done`, so the host answers whenever the memory system does.
+- **`--x-initial 0`**: Calyx leaves a read-only memory's write ports undriven, and a random value there would
+  read as writes.
+- **Not handled**: memories of more than one dimension, non-integer data, and a Vanadis or Rev core.
 
 ## XLS
 

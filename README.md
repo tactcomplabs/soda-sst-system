@@ -35,7 +35,6 @@ side and have not used SST, its [SST in brief](docs/Overview.md#sst-in-brief) ex
 | see the whole flow work once (gemm, about 3 minutes) | [Use](#use) below: `scripts/gemm_mini.sh` |
 | check that a kernel's RTL works in a memory system, without a core | [configs/](configs/README.md#kernelpy) (`kernel.py`), run by `scripts/polybench_host.sh <kernel>` |
 | run another PolyBench kernel, with or without a core | [Use](#use) below; [scripts/](scripts/README.md) |
-| use an HLS generator other than bambu, or run a Calyx kernel | [docs/HLSGenerators.md](docs/HLSGenerators.md) |
 | know which SST system does what (no core, Vanadis core, Rev core), with pictures | [configs/](configs/README.md) |
 | run a kernel on a Vanadis core, step by step | [docs/HOWTO-Vanadis.md](docs/HOWTO-Vanadis.md) |
 | run a kernel on a Rev core, step by step | [docs/HOWTO-Rev.md](docs/HOWTO-Rev.md) |

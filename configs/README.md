@@ -21,7 +21,6 @@ Why you would choose one core over another is in [Overview](../docs/Overview.md#
 |---|---|---|---|
 | check the SST install and have a reference for memory latency | [`baseline.py`](#baselinepy) | none (a traffic generator) | none |
 | check a kernel's RTL on a memory system, no core | [`kernel.py`](#kernelpy) | none | `BambuKernelHost`, a component of its own |
-| the same for a Calyx kernel | [`calyx_kernel.py`](#calyx_kernelpy) | none | `CalyxKernelHost`, a component of its own |
 | run two kernels at once on one memory | [`kernel_pair.py`](#kernel_pairpy) | none | two stand-alone components |
 | run a program on a RISC-V core that calls the kernel | [`system.py`](#systempy) | Vanadis | a RoCC accelerator (1 to 4) |
 | the same on Rev | [`rev_system.py`](#rev_systempy) | Rev | the core's coprocessor (1) |
@@ -222,18 +221,6 @@ raised as well as `--heap-target` ([Addressing](../docs/Addressing.md#kernel-mem
 
 A Rev core on Rev's own memory, nothing else: `sst configs/rev_plain.py -- --exe <exe> [--memsize N]
 [--max-heap N]`. Used by `tests/rev_limits.sh`.
-
-## calyx_kernel.py
-
-A Calyx kernel on the same L1 and memory as `kernel.py`, through `CalyxKernelHost`: for checking a Calyx
-kernel's RTL, or comparing it with a bambu kernel on the same memory system. It takes Calyx's own data and
-expect files, places each memory on a cache line of its own from 0x40000000, and checks the memories after the
-run. Building the kernel and the details: [HLSGenerators](../docs/HLSGenerators.md#running-a-calyx-kernel).
-
-```bash
-sst configs/calyx_kernel.py -- --device <device> --element-dir build/calyx-<device>/element \
-    --data <kernel>.futil.data --expect <kernel>.expect [--no-cache] [--mem-latency 50ns]
-```
 
 ## Another memory system without a core
 
