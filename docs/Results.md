@@ -14,7 +14,7 @@ FRESH=1 scripts/results.sh       # rebuild the 13 kernels from PyTorch, then mea
 scripts/results.sh               # the same on the kernels already built (about 20 minutes)
 FRESH=1 scripts/results.sh tflite   # the TFLite models from TFLite, into build/results-tflite/ (days)
 scripts/results.sh streams          # anomaly_detection on several cores, into build/results-streams/anomaly_detection/ (about 3 hours)
-scripts/results.sh streams keyword_spotting   # the same for another model (likely more than a day)
+STREAM_SETUPS="1:16 4:16 4:256" scripts/results.sh streams keyword_spotting   # keyword_spotting on 1 and 4 cores (about 3 days)
 ```
 
 It writes `build/results/`: `tables.md` (the tables below, made by `scripts/results_tables.py`), `results.tsv`
@@ -224,10 +224,16 @@ Not measured yet.
 
 ## Streams: a kernel on every core
 
-anomaly_detection on 1, 2 and 4 Vanadis cores with `--per-core` ([configs/README](../configs/README.md#systempy)):
+MLPerf Tiny models on several Vanadis cores with `--per-core` ([configs/README](../configs/README.md#systempy)):
 each core runs its own copy of the program, which drives its own copy of the kernel, so the cores compete only for
 the path to memory (the router and the directory). It answers how much the cores cost each other, and so how far
-streams scale throughput. Measured by `scripts/results.sh streams` into `build/results-streams/anomaly_detection/`,
+streams scale throughput. Two models with different memory behaviour: anomaly_detection has more than three times
+keyword_spotting's L2 misses in a kernel a twelfth as long, so it shows what page placement can cost;
+keyword_spotting's data fits its L2s whatever the placement.
+
+### anomaly_detection
+
+Measured by `scripts/results.sh streams` into `build/results-streams/anomaly_detection/`,
 with one run in each stream (`RUNS=1`), from the run below; the uncommitted changes on top of 407dff8 are the commit
 that adds these numbers:
 
@@ -275,3 +281,41 @@ simulation, the setup included.
   simulation the four give only 2.8 to 3.0 times, because the setup, which every stream does before its kernel
   starts, takes longer with more cores (about 10 ms on one, 15 ms on four). Use the span to compare kernels and
   memory systems, and the whole simulation for what a program that starts, infers once and stops would see.
+
+### keyword_spotting
+
+Measured by `STREAM_SETUPS="1:16 4:16 4:256" scripts/results.sh streams keyword_spotting` into
+`build/results-streams/keyword_spotting/`, with one run in each stream (`RUNS=1`), from the run below. Each kernel
+is about 12 times as long as anomaly_detection's, so it is run on one and four cores only:
+
+```text
+commit: c9e07b6
+date: 2026-12-11 17:00 EST
+sst: SST-Core Version (16.0.0)
+verilator: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+host: Darwin arm64
+RUNS: 1
+stream setups (cores:L2 ways): 1:16 4:16 4:256
+kernels: keyword_spotting
+kernels rebuilt from their framework for this run: no
+soda-benchmarks: eb3da87
+soda-opt: c1e883e
+verilator-sst: 9a4f810
+bambu: PandA 2026.11 - Revision 44c3c56a21cd1c22d28fd6377f810aef8d7ebe9d-spike/devpanda-macos-testbench
+torch-mlir: 4350672
+rev: 49d3aa0 (coproc-ext)
+```
+
+| Kernel | Cores | L2 ways | Simulated time | Inferences per ms | Kernels' span | Inferences per ms of the span | Kernel cycles, by core (cpu0 first) | L2 misses, by core | Slowest core against 1 core |
+|---|---|---|---|---|---|---|---|---|---|
+| keyword_spotting | 1 | 16 | 69.3247 ms | 0.014 | 67.1907 ms | 0.015 | 67,190,712 | 3,055 | +0.0% |
+| keyword_spotting | 4 | 16 | 72.9039 ms | 0.055 | 67.2377 ms | 0.059 (4.00×) | 67,189,704 67,194,456 67,190,424 67,190,640 | 3,055 3,056 3,056 3,056 | +0.0% |
+| keyword_spotting | 4 | 256 | 72.9039 ms | 0.055 | 67.2377 ms | 0.059 (4.00×) | 67,189,704 67,194,456 67,190,424 67,190,640 | 3,055 3,056 3,056 3,056 | +0.0% |
+
+* **Four streams scale fully:** every core's kernel is within 0.01% of one alone, and over the kernels' span four
+  streams give 4.00 times one stream's inferences per ms. Over the whole simulation they give 3.80 times; the
+  setup is about 2 ms on one core and 5.6 ms on four, small beside a 67 ms kernel.
+* **The L2's ways make no difference here:** the 16-way and 256-way runs are the same to the cycle. Each core misses
+  in its L2 only on the first touch of each line (3,055 misses, the same as one core alone), so no line is ever
+  evicted and the page colours cannot matter. Placement costs a stream only when its data crowds the L2, as
+  anomaly_detection's does.
