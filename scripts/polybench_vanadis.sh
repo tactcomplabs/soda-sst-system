@@ -6,7 +6,8 @@
 #
 # RUNS (default 3): how many times the kernel is run back to back. HEAP_TARGET: move the kernel's own memory
 # there (the program is linked with it there, and the core's RoCC unit relocates the kernel: docs/Addressing.md).
-# Needs riscv64-elf-gcc (sw/Makefile).
+# MAX_CYCLES: the kernel's cycle limit (default the configuration's, 200 million). Needs riscv64-elf-gcc
+# (sw/Makefile).
 
 set -e -o pipefail
 
@@ -39,6 +40,7 @@ export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 echo "== $KERNEL on a Vanadis core (kernel memory $KHEAP_SIZE${HEAP_TARGET:+ at $HEAP_TARGET})"
 . "$HERE/scripts/judge.sh"
 (cd "$WORK/vanadis_run" && rm -f stdout-* stderr-* &&
-  sst "$HERE/configs/system.py" -- --exe driver_vanadis.exe --device "$KERNEL" --element-dir "$WORK/element" $TARGET_ARGS 2>&1 |
+  sst "$HERE/configs/system.py" -- --exe driver_vanadis.exe --device "$KERNEL" --element-dir "$WORK/element" $TARGET_ARGS \
+    ${MAX_CYCLES:+--max-cycles "$MAX_CYCLES"} 2>&1 |
     grep -E "bambu_check|FATAL|Simulation is complete" && cat stdout-*) | judged "$KERNEL on a Vanadis core" || true
 judged_exit

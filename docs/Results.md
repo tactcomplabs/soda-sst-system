@@ -12,6 +12,7 @@ test.
 FRESH=1 scripts/results.sh       # rebuild the 13 kernels from PyTorch, then measure everything (about 50 minutes)
 scripts/results.sh               # the same on the kernels already built (about 20 minutes)
 FRESH=1 scripts/results.sh tflite   # the TFLite models from TFLite, into build/results-tflite/ (days)
+RESUME=1 scripts/results.sh tflite  # rerun only the jobs that did not pass, keeping the rest
 ```
 
 It writes `build/results/`: `tables.md` (the tables below, made by `scripts/results_tables.py`), `results.tsv`
@@ -213,7 +214,8 @@ above the longer of the two; a version that waits before working fails it.
 `anomaly_detection`, `keyword_spotting` and `visual_wake_words`, from soda-benchmarks' `models/tflite`
 ([Overview](Overview.md#the-bambu-side)), measured by `scripts/results.sh tflite` into `build/results-tflite/`
 in the same setups as the PolyBench kernels, with one run in each (`RUNS=1`): `visual_wake_words` alone takes
-days on a Vanadis core. Their reference is TFLite's interpreter, and a result passes within two quantization steps
+days on a Vanadis core. The kernel may run 1 billion cycles (`MAX_CYCLES`), not the configurations' 200 million,
+which `visual_wake_words` exceeds on a core. Their reference is TFLite's interpreter, and a result passes within two quantization steps
 as well as within the tolerance ([ModelFormat](ModelFormat.md#why-the-reference-is-required)).
 
 Not measured yet.
