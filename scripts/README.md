@@ -55,6 +55,7 @@ These are in [`tests/`](../tests/README.md). You do not need them to use a kerne
 |---|---|
 | `prepare_kernel.sh` | makes a kernel's work directory from its model directory: checks `model.json`, links `model_dir`, builds `element/` with `build_kernel.sh`, and builds this repository's SST elements |
 | `build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel (the element) and installs it where `SST_LIB_PATH` can find it |
+| `build_calyx_kernel.sh` | the same for a Calyx kernel (a `.futil` file), its memories as ports on `main`, for [`configs/calyx_kernel.py`](../configs/README.md#calyx_kernelpy); needs `CALYX` and `CALYX_LIB` ([HLSGenerators](../docs/HLSGenerators.md#running-a-calyx-kernel)) |
 | `kernel_memory.py`, `kheap_size.py` | where the kernel's own memory is (`kernel_memory.json`), and how much a Vanadis program must reserve for it |
 | `model.py` | reads a model directory's `model.json` ([docs/ModelFormat.md](../docs/ModelFormat.md)), the one reader of the format; refuses a model this repository cannot run, such as one whose check against the framework did not pass |
 | `gen_driver.py` | turns bambu's testbench image into the data of the generic driver program (`sw/driver.c`, `sw/rev/driver.c`) |

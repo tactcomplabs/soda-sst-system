@@ -236,6 +236,11 @@ docs link here instead of keeping lists of their own.
   fourth owner, for example a memory-mapped device ([OwnSystem](OwnSystem.md#other-cores)).
 - **The kernel's memory above 2 GiB on Vanadis**, whose address space ends there; it works on Rev
   ([Addressing](Addressing.md#relocating-on-vanadis)).
+- **Calyx kernels beyond the no-core path** ([HLSGenerators](HLSGenerators.md#running-a-calyx-kernel)):
+  `CalyxKernelHost` has no Vanadis or Rev owner, no ideal memory, no repeated runs and no relocation. It takes
+  one-dimensional memories only, and `calyx_kernel.py` integer (`bitnum`) data only.
+- **Kernels from Dynamatic, XLS or CIRCT.** Each needs a host element for its interface
+  ([HLSGenerators](HLSGenerators.md)).
 - **A Rev coprocessor that answers later than the instruction executes.** `Xcoproc` takes the answer at
   execute ([Extension](Extension.md#status)).
 
