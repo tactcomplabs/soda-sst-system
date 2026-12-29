@@ -6,6 +6,9 @@
 results.tsv has one row per kernel and setup: kernel, setup, status, values. The values are the kernel
 cycles of each run (space-separated), and for the no-core rows also "reads writes" of the first run. The
 "golden" row's values are "largest_error tolerance", then "framework tolerance_abs largest_abs_error".
+A "streams<N>" row (results.sh streams) has each core's kernel cycles, the simulated time, each core's
+L2 misses, and the kernels' span in ns (first start to last end); such a run has only those rows, and only
+their table and the status are made.
 """
 import re
 import sys
@@ -17,7 +20,7 @@ FRAMEWORKS = {"pytorch": "PyTorch", "tensorflow": "TensorFlow", "tflite": "TFLit
 rows = {}
 for line in open(sys.argv[1]):
     f = line.rstrip("\n").split("\t")
-    f += [""] * (5 - len(f))
+    f += [""] * (7 - len(f))
     rows.setdefault((f[0], f[1]), []).append(f[2:])
 meta = open(sys.argv[2]).read().strip()
 
@@ -46,6 +49,48 @@ def n(x):
 
 kernels = [k for k in KERNELS if (k, "bambu") in rows] + sorted({k for k, _ in rows if k not in KERNELS})
 out = ["<!-- made by scripts/results_tables.py from scripts/results.sh's output -->", "", "```text", meta, "```", ""]
+
+
+def status_section():
+    bad = [(k, s, r[0]) for (k, s), rs in rows.items() for r in rs if r[0] != "PASSED"]
+    return ["## Status", "", "All rows passed." if not bad else
+            "Did not pass: " + ", ".join("%s %s (%s)" % b for b in sorted(bad))]
+
+
+streams = sorted(((k, s) for k, s in rows if s.startswith("streams")),
+                 key=lambda ks: ("l2ways" in ks[1], int(re.match(r"streams(\d+)", ks[1]).group(1))))
+if streams:
+    base = base_rate = None
+    out += ["## Streams: a copy of the program and the kernel on each core", "",
+            "| Kernel | Cores | L2 ways | Simulated time | Inferences per ms | Kernels' span "
+            "| Inferences per ms of the span | Kernel cycles, by core (cpu0 first) | L2 misses, by core "
+            "| Slowest core against 1 core |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
+    for k, s in streams:
+        r = rows[(k, s)][0]
+        cores = int(re.match(r"streams(\d+)", s).group(1))
+        m = re.search(r"l2ways(\d+)", s)
+        ways = m.group(1) if m else "16"
+        cyc = [int(x) for x in r[1].split()] if r[0] == "PASSED" else []
+        t = r[2].split()
+        ms = float(t[0]) * {"s": 1e3, "ms": 1, "us": 1e-3}.get(t[1], float("nan")) if len(t) == 2 else None
+        span = int(r[4]) / 1e6 if r[0] == "PASSED" and r[4] else None   # ms
+        if cores == 1 and ways == "16" and cyc and base is None:
+            base, base_rate = cyc[0], (1 / span if span else None)
+        slow = "%+.1f%%" % (100.0 * (max(cyc) - base) / base) if cyc and base else "—"
+        rate = cores / span if span else None
+        rate_s = "—" if rate is None else "%.3f" % rate + (
+            " (%.2f×)" % (rate / base_rate) if base_rate and cores > 1 else "")
+        out.append("| %s | %d | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            k, cores, ways, r[2] or "—", "%.3f" % (cores / ms) if ms else "—",
+            "%.4f ms" % span if span else "—", rate_s,
+            " ".join(n(c) for c in cyc) or "—", " ".join(n(int(x)) for x in r[3].split()) or "—", slow))
+    out += ["", "Inferences per ms is over the whole simulation, the program's setup (loading it and mapping its "
+            "pages) included; the kernels' span is from the first kernel's start to the last one's end, and its "
+            "inferences per ms is against the 16-way 1-core run in brackets. The slowest core is against the "
+            "16-way 1-core run too. The L2 misses are over the whole simulation, the setup included.", ""]
+    print("\n".join(out + status_section()))
+    sys.exit(0)
 
 golden = {}
 for k in kernels:
@@ -125,7 +170,4 @@ if ov:
     out += ["## The core works while the kernel runs (gemm, Rev core, core cycles)", "", "```text"]
     out += [r[1] for r in ov] + ["```", ""]
 
-bad = [(k, s, r[0]) for (k, s), rs in rows.items() for r in rs if r[0] != "PASSED"]
-out += ["## Status", "", "All rows passed." if not bad else
-        "Did not pass: " + ", ".join("%s %s (%s)" % b for b in sorted(bad))]
-print("\n".join(out))
+print("\n".join(out + status_section()))

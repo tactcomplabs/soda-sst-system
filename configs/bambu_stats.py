@@ -26,13 +26,15 @@ def output(path):
     sst.setStatisticOutput("sst.statOutputCSV", {"filepath": path, "separator": ","})
 
 
+# enableStatistics is given a new list each time: SST 16.0's replaces the names in the list it is given with
+# Statistic objects, so a list passed twice enables only the first component's statistics.
 def enable(component):
-    component.enableStatistics(STATS)
+    component.enableStatistics(list(STATS))
 
 
 def enable_component(component, names=None):
     """Any other component's statistics into the same CSV: the given names, or all of them."""
     if names:
-        component.enableStatistics(names)
+        component.enableStatistics(list(names))
     else:
         component.enableAllStatistics()

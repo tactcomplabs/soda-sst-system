@@ -123,7 +123,78 @@ The program must be linked with each kernel's memory: `-Wl,--defsym=KHEAP=<addre
 for further kernels) with `sw/link.ld`, as in [HOWTO-Vanadis](../docs/HOWTO-Vanadis.md#3-call-the-kernel-from-your-own-program);
 `bambu_check` stops the run if it is not, and prints the flags. Other options:
 `--kernel DEVICE:MODEL_DIR[:TARGET]` (a further kernel, on the next RoCC unit), `--heap-target`, `--read-size`,
-`--queue-size`, `--cpu-clock`, `--kernel-clock`, `--max-cycles`, `--stats-file`, `--stop-at`, `--verbose`.
+`--queue-size`, `--cpu-clock`, `--kernel-clock`, `--max-cycles`, `--stats-file`, `--stop-at`, `--verbose`, `--cores`.
+
+**Several cores (`--cores N`).** Use it to run a multithreaded program, where the threads share the memory system
+with the kernels. Each further core is a copy of core 0: its own TLBs, L1I, L1D and private L2, on the same router
+to the directory and memory, so the L2s are kept coherent by the directory (MESI). The kernels stay on core 0's RoCC
+units, unless `--per-core` (below) gives every core its own. Vanadis's OS runs one thread per core and sets `OMP_NUM_THREADS` to N; a program that starts more threads
+than there are cores stops with `clone, out of hardware threads`. With one core (the default) the system is the
+one described above, and an idle core adds nothing to a single-threaded program's run.
+
+Threads need a libc that has them: build such programs with a static `riscv64-linux-musl` toolchain, as
+sst-elements' Vanadis tests do; the freestanding programs of `sw/` are single-threaded. `tests/multicore_openmp.sh`
+runs sst-elements' prebuilt multicore OpenMP test on 2, 3 and 4 cores and checks it against upstream's output.
+
+```bash
+sst configs/system.py -- --exe <static musl program> --cores 4
+```
+
+**Kernels on every core (`--per-core`).** Use it to run several streams of the same work at once, each core
+driving its own kernels, so they compete for the L2s' path to memory, the router and the directory. Every core runs
+its own copy of `--exe` as its own process, with its own copy of the kernels (`--device`, `--kernel`) on its RoCC
+units. The program needs nothing new: any program that runs on one core runs as it is, including the freestanding
+ones of `sw/`. Each process has its own page table, so each copy of a kernel keeps its own memory at the same
+virtual address (0x40000000, or its `--heap-target`) in pages of its own, and no relocation is needed between
+cores. The processes have pids 100 to 100 + N - 1, and each one's output is in `stdout-<pid>`. Which core a
+process gets is up to Vanadis's OS and does not follow the pids (with two cores, pid 100 ran on core 1), so for
+numbers per core use the statistics (`--stats-file`), where core c's kernels are under `cpu<c>`. The processes share only what Vanadis's OS shares between copies of one
+program, the pages of its code segment, so the program's writable data must be in a segment of its own, as
+`sw/link.ld` puts it ([sw/README](../sw/README.md)).
+
+```bash
+sst configs/system.py -- --exe sw/gemm --device gemm --element-dir build/gemm/element --cores 4 --per-core
+```
+
+![system.py with two cores and a kernel on each](../docs/img/topology/vanadis_2cores.svg)
+
+With two cores: each core has its own TLBs, L1s, L2 and kernel (on its `rocc` unit), and the router, the directory,
+memory and the OS are shared. Core 0's bus to the OS is `processorBus`, the others' `cpu<c>.processorBus`.
+
+`CORES=4 scripts/polybench_vanadis.sh <kernel>` does this for any prepared kernel with the generic program, and passes
+only when every copy does; `scripts/core_cycles.py stats.csv` gives each core's kernel cycles.
+
+**Read the cores' numbers side by side, not one core's.** The copies run the same program on the same data, but
+not in the same physical pages: the OS gives out pages in the order the processes touch them. Each L2 is indexed by
+physical address, and at 1 MB and 16 ways a page can land in only one sixteenth of its sets, so a process whose pages
+crowd into a few of them misses in its own L2 where the others hit, and its kernel waits on memory for longer. With
+`anomaly_detection` on four cores this made one core's kernel far slower than the other three, which matched the
+one-core run; with a 256-way L2 (64 sets, one page's worth, so no page can crowd any set) all four matched it. Which
+core is hit depends on the order of page faults, so report every core, and suspect page placement before contention
+when one core stands apart.
+
+**A different kernel on each core (`--exe` once per core).** Use it to run streams of different work at once,
+such as one model's kernel on one core and another's on the next. Give every core all the kernels (`--device` and
+`--kernel`, one per RoCC unit) and each process its own program, `--exe` once per core: process p runs the p-th.
+Every core needs every kernel because Vanadis's OS, not the program, picks which core runs which process, so a
+stream's kernel must be wherever it lands; each program then drives only its own unit, and the other kernels on
+that core stay idle. Each program must map every kernel's memory, as one program for all of them would
+(`bambu_check` checks each), and the stack goes above the highest any of them needs. A core has four RoCC units,
+so this is two to four different kernels.
+
+```bash
+sst configs/system.py -- --exe gemm.exe --exe atax.exe --device gemm --element-dir build/gemm/element \
+    --kernel atax:build/atax/element:0x50000000 --cores 2 --per-core
+```
+
+`scripts/polybench_vanadis_mixed.sh <k1> <k2> [<k3> [<k4>]]` builds those programs (`sw/driver.c` with `UNIT`, a
+program per stream) and runs them, and passes only when every stream passes and each kernel ran on a core of its
+own. The statistics name a core's units alike, so which kernel ran on which core is in the kernels' finished
+lines (`cpu1:rocc[0]` is unit 0 on core 1), which the script shows.
+
+Several copies of one kernel need a verilator-sst with the per-instance VPI fix ([Needs](../README.md#needs)). A
+multithreaded program whose threads each drive the kernels of their own core is not covered: the threads share one
+address space, so the copies of a kernel would share one memory unless each is moved with its own target.
 
 ## rev_system.py
 

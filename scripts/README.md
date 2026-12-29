@@ -12,7 +12,9 @@ script that needs it sources it itself.
 | use a model directory I already have, from any source ([ModelFormat](../docs/ModelFormat.md)) | `scripts/prepare_kernel.sh <model_dir>` |
 | then run it on a Rev core | `scripts/polybench_rev.sh <kernel>` |
 | or on a Vanadis core | `scripts/polybench_vanadis.sh <kernel>` |
+| the same kernel on each of N Vanadis cores, a stream each | `CORES=N scripts/polybench_vanadis.sh <kernel>` |
 | several different kernels on one Vanadis core | `scripts/polybench_vanadis_multi.sh <k1> <k2> [<k3> [<k4>]]` |
+| a different kernel on each of two to four Vanadis cores, a stream each | `scripts/polybench_vanadis_mixed.sh <k1> <k2> [<k3> [<k4>]]` |
 | call a kernel from my own C program | `scripts/package_kernel.sh <kernel>` ([Integrating](../docs/Integrating.md)), then `scripts/example_user.sh` for worked examples (`scripts/example_eels.sh` for the TensorFlow model EELS) |
 | regenerate the topology pictures | `scripts/gen_topology.sh` |
 | regenerate every number in docs/Results.md | `scripts/results.sh` (after `polybench_host.sh` for each kernel) |
@@ -30,8 +32,9 @@ soda-benchmarks make the model directory (in `build/sb/<kernel>/`) and then prep
 | `polybench_rev.sh` | on a Rev core, with a generic driver program generated from bambu's testbench ([`configs/rev_system.py`](../configs/README.md#rev_systempy)) |
 | `polybench_vanadis.sh` | on a Vanadis core as a RoCC accelerator ([`configs/system.py`](../configs/README.md#systempy)) |
 | `polybench_vanadis_multi.sh` | two to four different kernels on one Vanadis core |
+| `polybench_vanadis_mixed.sh` | two to four different kernels as streams, one per Vanadis core: every core has them all, and each stream's program drives its own (`system.py --per-core` with an `--exe` per process) |
 | `overlap.sh` | the core works while the kernel runs: the work alone, the kernel alone, both |
-| `results.sh [kernel ...]`, `results.sh tflite` | every number of [Results](../docs/Results.md), with the commands above, into `build/results/` (`build/results-tflite/` for the TFLite models, whose runs take days): the tables (`tables.md`, by `results_tables.py`), every run's log, and the commit and settings they came from. About 20 minutes for the 13 kernels, about 50 with `FRESH=1` (rebuild them from PyTorch first); it fails if any run does not pass or prints no result. `RESUME=1` reruns only the jobs that did not pass and keeps the rest, for a long run that stopped or hit one problem; `MAX_CYCLES` is the kernel's cycle limit (1 billion for the TFLite models, otherwise the configurations' 200 million) |
+| `results.sh [kernel ...]`, `results.sh tflite`, `results.sh streams [model]` | every number of [Results](../docs/Results.md), with the commands above, into `build/results/` (`build/results-tflite/` for the TFLite models, whose runs take days; `build/results-streams/<model>/` for an MLPerf Tiny model on several cores, by default `anomaly_detection`, about 3 hours): the tables (`tables.md`, by `results_tables.py`), every run's log, and the commit and settings they came from. About 20 minutes for the 13 kernels, about 50 with `FRESH=1` (rebuild them from PyTorch first); it fails if any run does not pass or prints no result. `RESUME=1` reruns only the jobs that did not pass and keeps the rest, for a long run that stopped or hit one problem (not for `streams`); `MAX_CYCLES` is the kernel's cycle limit (1 billion for the TFLite models and the streams, otherwise the configurations' 200 million) |
 
 ## Using a kernel from your own program
 
@@ -57,6 +60,7 @@ These are in [`tests/`](../tests/README.md). You do not need them to use a kerne
 | `gen_driver.py` | turns bambu's testbench image into the data of the generic driver program (`sw/driver.c`, `sw/rev/driver.c`) |
 | `gen_kernel_api.py` | writes the C header a program uses to call a kernel, from its `model.json` (Rev; Vanadis with `--vanadis`) |
 | `dot_fold.py`, `gen_topology.sh` | the topology pictures in `docs/img/topology/` |
+| `core_cycles.py` | each core's kernel cycles from a `--stats-file` CSV of `configs/system.py`: with one process per core (`--per-core`) the OS picks the core, so the program's own output cannot say which core it ran on |
 | `judge.sh` | sourced by the scripts that show a run's output through a filter: makes them exit 1, naming the runs, if a run printed FAILED, FATAL, MISMATCH or no PASSED |
 | `check_doc_links.py` | checks that every relative link in the Markdown resolves, sections included |
 | `env.sh` | the environment: `sst` (16.0) and the soda-benchmarks tools (soda-opt, bambu) on `PATH`, and the defaults of `SODA_ROOT`, `SST_HOME`, `REV_SRC` and `RVCC` ([README, Needs](../README.md#needs)) |

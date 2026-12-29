@@ -40,7 +40,7 @@ kernel's cycles per run (in the kernel's clock: 1 GHz here, not the 200 MHz bamb
 `PASSED`:
 
 ```text
-kernel cycles per run: 455286 426068 425993
+kernel cycles per run: 455286 426046 426041
 0 of 28224 bytes wrong
 PASSED
 ```
@@ -116,7 +116,38 @@ instruction itself.)
 
 ![four kernels on one core](img/topology/vanadis_4kernels.svg)
 
-## 6. Your own SST system
+## 6. A kernel on every core
+
+```bash
+CORES=4 scripts/polybench_vanadis.sh gemm      # four cores, each running the program on its own copy of the kernel
+```
+
+Use it to see what several streams of the same work cost each other: the cores share the L2s' path to memory,
+the router and the directory. Each core runs its own copy of the program as its own process, with its own copy
+of the kernel at the same virtual address; nothing changes in the program. The output is each kernel run's finished line (its core,
+and from when to when in simulated time), each process's output, then each core's kernel cycles and L2 misses
+(`cpu0`, `cpu1`, ...), and `PASSED` only when every copy passed. `THREADS=4`
+runs SST on four threads: the same numbers, sooner. Which core runs which
+process is up to Vanadis's OS, so compare cores by the `cpu` lines, not by process. How it is built:
+[configs, "Kernels on every core"](../configs/README.md#systempy).
+
+![two cores, a kernel on each](img/topology/vanadis_2cores.svg)
+
+With two cores: each core has its own TLBs, L1s, L2 and kernel (on its `rocc` unit), and the router, the directory,
+memory and the OS are shared. Core 0's bus to the OS is `processorBus`, the others' `cpu<c>.processorBus`.
+
+For a different kernel on each core, one stream each:
+
+```bash
+scripts/polybench_vanadis_mixed.sh gemm atax     # two to four kernels, build each first (step 1)
+```
+
+Every core gets all the kernels, one per RoCC unit, and each stream's program drives only its own: the OS picks
+the core, so the kernel has to be on whichever it picks. The kernels' finished lines say which core ran which
+(`cpu1:rocc[0]` is the first kernel, on core 1), and it passes only when every stream passes, each on a core of
+its own. How it is built: [configs, "A different kernel on each core"](../configs/README.md#systempy).
+
+## 7. Your own SST system
 
 `configs/system.py` is the system the scripts use. For one of your own, copy it, keep the kernels' parts (the checks,
 the RoCC units and their links to the processor bus) and change the rest; [OwnSystem](OwnSystem.md) lists what to keep

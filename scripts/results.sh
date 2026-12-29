@@ -3,10 +3,19 @@
 #
 #   scripts/results.sh [kernel ...]      (default: the 13 PolyBench kernels)
 #   scripts/results.sh tflite            the TFLite models: anomaly_detection, keyword_spotting, visual_wake_words
+#   scripts/results.sh streams [model]   MLPerf Tiny streams (default anomaly_detection) on 1, 2 and 4 Vanadis
+#                                        cores, a copy of the program and the kernel on each; and on 1 and 4 with
+#                                        256-way L2s
 #
+# streams runs its simulations at once, each with a thread per core, one inference each: RUNS and JOBS do not
+# apply. All five take 12 threads; for anomaly_detection about 3 hours, for keyword_spotting, whose kernel runs
+# 12 times as long, 1:16 4:16 4:256 alone take about 3 days. STREAM_SETUPS picks them, as cores:ways (default
+# "1:16 2:16 4:16 1:256 4:256"); "1:16 4:16 4:256" leaves out the two that matched 1:16 for anomaly_detection.
+# It shows what the cores cost each other, and with the 256-way L2s what is left once page placement cannot
+# crowd an L2's sets (configs/README.md, "Kernels on every core"). It writes build/results-streams/<model>/.
 #   RUNS   kernel runs back to back in each run (default 3, or 1 for tflite; the first has cold caches)
 #   MAX_CYCLES  the kernel's cycle limit in every run (default the configurations' 200 million, or 1 billion
-#          for tflite: visual_wake_words takes more than 200 million on a core)
+#          for tflite and streams: visual_wake_words takes more than 200 million on a core)
 #   JOBS   simulations at once (default 4, or 3 for tflite). A kernel's no-core runs and its core runs are
 #          two jobs, each one run after another; the core runs share the kernel's work directory.
 #   FRESH  1: first rebuild each kernel from its framework, one at a time (the builds share
@@ -18,7 +27,7 @@
 #   RESUME 1: keep the output directory and rerun only the jobs with a row that did not pass (or no rows),
 #          then remake results.tsv and tables.md from every job's rows. For a long run that stopped, or failed
 #          on one setup, after the cause is fixed. meta.txt keeps the first run's provenance and gains a line
-#          naming the jobs rerun, with the commit and settings they ran with. Not with FRESH.
+#          naming the jobs rerun, with the commit and settings they ran with. Not with FRESH or streams.
 #
 # Without FRESH, a TFLite model is prepared first (scripts/prepare_kernel.sh, which rebuilds its element
 # only when model.json is newer), from soda-benchmarks' models/tflite/<kernel>/output/bambu-devpanda-tb/baseline.
@@ -47,8 +56,14 @@ export SST_LIB_PATH="$HERE/build/elements${SST_LIB_PATH:+:$SST_LIB_PATH}"
 TFLITE="anomaly_detection keyword_spotting visual_wake_words"
 SB="$SODA_ROOT/soda-benchmarks"
 OUT="$HERE/build/results"
+STREAMS=0
 if [ "$*" = tflite ]; then
   KERNELS="$TFLITE"; OUT="$HERE/build/results-tflite"; RUNS="${RUNS:-1}"; JOBS="${JOBS:-3}"
+  MAX_CYCLES="${MAX_CYCLES:-1000000000}"
+elif [ "${1:-}" = streams ]; then
+  [ "$#" -le 2 ] || { echo "Usage: results.sh streams [model]" >&2; exit 1; }
+  KERNELS="${2:-anomaly_detection}"; OUT="$HERE/build/results-streams/$KERNELS"; RUNS=1; STREAMS=1
+  STREAM_SETUPS="${STREAM_SETUPS:-1:16 2:16 4:16 1:256 4:256}"
   MAX_CYCLES="${MAX_CYCLES:-1000000000}"
 elif [ "$#" -gt 0 ]; then KERNELS="$*"; else
   KERNELS="atax bicg doitgen gemm gemver gesummv mvt symm syr2k syrk threemm trmm twomm"
@@ -60,6 +75,7 @@ export RUNS
 is_tflite() { case " $TFLITE " in *" $1 "*) return 0 ;; esac; return 1; }
 RESUME="${RESUME:-0}"
 if [ "$RESUME" = 1 ]; then
+  [ "$STREAMS" = 1 ] && { echo "results.sh: RESUME does not cover streams; STREAM_SETUPS picks the setups to run" >&2; exit 1; }
   [ "${FRESH:-0}" = 1 ] && { echo "results.sh: RESUME and FRESH do not go together" >&2; exit 1; }
   [ -f "$OUT/meta.txt" ] || { echo "results.sh: nothing to resume in $OUT" >&2; exit 1; }
 else
@@ -116,6 +132,7 @@ else
   echo "verilator: $(verilator --version 2>&1 | head -1)"
   echo "host: $(uname -sm)"
   echo "RUNS: $RUNS"
+  if [ "$STREAMS" = 1 ]; then echo "stream setups (cores:L2 ways): $STREAM_SETUPS"; fi
   echo "MAX_CYCLES: ${MAX_CYCLES:-default (200 million)}"
   echo "kernels: $KERNELS"
   echo "kernels rebuilt from their framework for this run: $( [ "${FRESH:-0}" = 1 ] && echo yes || echo no)"
@@ -219,6 +236,46 @@ gemm_extras() {
   # the four "alu"/"mem" lines: work alone, kernel alone, sum, overlapped
   grep -E "^(alu|mem)" "$log" | while read -r line; do row gemm overlap "$(status "$log")" "$line"; done
 }
+
+# one stream run: CORES cores with WAYS-way L2s, in a work directory of its own (the runs go at once). The row's
+# values: each core's kernel cycles (cpu0 first), the simulated time, each core's L2 misses, and the kernels'
+# span in ns, from the first kernel's start to the last one's end (the program's setup left out).
+measure_streams() {
+  local k="$1" c="$2" ways="$3" setup="streams$2"
+  [ "$ways" = 16 ] || setup="${setup}_l2ways$ways"
+  local w="$HERE/build/$k/$setup" log="$OUT/logs/$k.$setup.log"
+  mkdir -p "$w"; ln -sfn ../element "$w/element"; ln -sfn ../model_dir "$w/model_dir"
+  CORES="$c" THREADS="$c" L2_WAYS="$ways" "$HERE/scripts/polybench_vanadis.sh" "$k" "$w" > "$log" 2>&1 || true
+  local cores="" cyc="" miss="" t
+  [ -f "$w/vanadis_run/stats.csv" ] && cores="$(python3 "$HERE/scripts/core_cycles.py" "$w/vanadis_run/stats.csv")"
+  cyc="$(sed -E 's/.* runs, ([0-9]+) kernel cycles.*/\1/' <<< "$cores" | paste -sd ' ' -)"
+  miss="$(sed -E 's/.*, ([0-9]+) L2 misses$/\1/' <<< "$cores" | paste -sd ' ' -)"
+  t="$(grep -E "Simulation is complete" "$log" | tail -1 | sed 's/.*simulated time: *//')"
+  span="$(sed -nE 's/.*kernel finished .* from ([0-9]+) ns to ([0-9]+) ns$/\1 \2/p' "$log" |
+    awk 'NR == 1 || $1 < a { a = $1 } NR == 1 || $2 > b { b = $2 } END { if (NR) print b - a }')"
+  ROWS="$OUT/runs/$k.$setup.tsv" row "$k" "$setup" "$(status "$log")" "$cyc" "$t" "$miss" "$span"
+}
+
+if [ "$STREAMS" = 1 ]; then
+  echo "results.sh: streams of $KERNELS, cores:L2 ways $STREAM_SETUPS -> $OUT"
+  for cw in $STREAM_SETUPS; do
+    ( measure_streams "$KERNELS" "${cw%:*}" "${cw#*:}"; echo "  ${cw%:*} cores, ${cw#*:}-way L2s: done" ) &
+  done
+  wait
+  for cw in $STREAM_SETUPS; do
+    s="streams${cw%:*}"; [ "${cw#*:}" = 16 ] || s="${s}_l2ways${cw#*:}"
+    cat "$OUT/runs/$KERNELS.$s.tsv"
+  done > "$OUT/results.tsv"
+  python3 "$HERE/scripts/results_tables.py" "$OUT/results.tsv" "$OUT/meta.txt" > "$OUT/tables.md"
+  bad="$(awk -F'\t' '$3 != "PASSED"' "$OUT/results.tsv")"
+  if [ -n "$bad" ]; then
+    echo "results.sh: NOT OK, these did not pass or printed no result (logs in $OUT/logs):" >&2
+    echo "$bad" >&2
+    exit 1
+  fi
+  echo "results.sh: OK, $(wc -l < "$OUT/results.tsv" | tr -d ' ') rows; tables in $OUT/tables.md"
+  exit 0
+fi
 
 echo "results.sh: $KERNELS (RUNS=$RUNS, JOBS=$JOBS) -> $OUT"
 for k in $KERNELS; do
