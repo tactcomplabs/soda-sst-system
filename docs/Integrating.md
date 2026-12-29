@@ -198,6 +198,7 @@ the run, at start, during the run, then the results. The rules behind the memory
 | `cannot find a destination for address ...` at start | Rev | a Rev without the `coproc-ext` branch (the kernel's memory interface never took part in the init phases), or the kernel's interface is not connected |
 | `Out of memory / Unable to expand system break` | Rev | newlib's `printf` or `malloc` in the program: use `rev_write` and static arrays |
 | `the kernel read/wrote N bytes at 0x..., outside the memory that is served` | both | the kernel's run-time check: it names the address and the arguments `P0=...`; one of them (or the kernel's own memory) is not in the memory you configured |
+| `the kernel has inputs that nothing drives: ...` | both | the arguments are not the ports `P0`, `P1`, ...: the LLVM IR given to bambu named its parameters. soda-opt's IR does not; from C, compile with `clang -fdiscard-value-names` |
 | `response to a request that was not sent` | Rev | an address the memory does not serve: the controller's range or the backend's `mem_size` does not cover the kernel's memory (0x40000000 and up by default), or a pointer is outside the memory. Pass the range to the kernel (`valid_range`) to get the clearer message above |
 | wrong cycle counts, then `response to a request that was not sent` | Rev | the kernel's memory overlaps Rev's stack: its base is below `memSize` |
 | `SETARG n: the kernel has m arguments`, `START while the kernel is running` | both | the program broke the interface ([the rules](#the-rules-the-interface-has-no-interlocks)) |

@@ -54,6 +54,26 @@ BambuKernelEngine::BambuKernelEngine(SST::Output &o, VerilatorSSTBase *m, StdMem
   while (model->isNamedPort("P" + std::to_string(nParams)))
     nParams++;
 
+  // an input nothing drives keeps its random start value, and the kernel then fails far from the cause (an
+  // argument named after its C variable, say, gives a read from a random address): refuse the kernel instead
+  std::string undriven;
+  for (const std::string &p : model->getPortsNames()) {
+    VPortType type = VPortType::V_OUTPUT;
+    model->getPortType(p, type);
+    bool driven = type == VPortType::V_OUTPUT;
+    for (const char *k : {"clock", "reset", "start_port", "M_Rdata_ram", "M_DataRdy", "Mout_back_pressure"})
+      driven = driven || p == k;
+    for (unsigned i = 0; i < nParams && !driven; i++)
+      driven = p == "P" + std::to_string(i);
+    if (!driven)
+      undriven += (undriven.empty() ? "" : ", ") + p;
+  }
+  if (!undriven.empty())
+    out.fatal(CALL_INFO, -1,
+              "the kernel has inputs that nothing drives: %s. Its arguments must be the ports P0, P1, ... without a gap, "
+              "the names bambu gives the unnamed parameters of LLVM IR (clang -fdiscard-value-names)\n",
+              undriven.c_str());
+
   chq.resize(nch);
   lastStall.assign(nch, false);
 }
