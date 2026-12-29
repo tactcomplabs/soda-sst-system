@@ -183,7 +183,7 @@ build/
 | soda-opt | `pnnl/soda-opt` `main`, built against LLVM 19.1.5 | c1e883e |
 | bambu | fork `tdysart/PandA-bambu`, `spike/devpanda-macos-testbench` | required branch |
 | torch-mlir, TensorFlow | upstream; torch-mlir built in place with its venv | — |
-| verilator-sst | `tactcomplabs`, `feature/mdpi-testbench-support` | e422a36 for two instances of one kernel; b4de7ce for `visual_wake_words` |
+| verilator-sst | `tactcomplabs`, `feature/mdpi-testbench-support` | e422a36 for two instances of one kernel; b4de7ce for `visual_wake_words`; 9a4f810 for runs longer than a few minutes |
 | Rev | `tactcomplabs/rev`, `coproc-ext`, plus its newlib toolchain (`RVCC`) | — |
 | SST core, sst-elements | 16.0, built from source | — |
 | Vanadis compiler | `riscv64-elf-gcc` | — |

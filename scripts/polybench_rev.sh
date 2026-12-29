@@ -5,6 +5,7 @@
 #   scripts/polybench_rev.sh <kernel> [work_dir]      needs the kernel prepared (scripts/prepare_kernel.sh)
 #
 # RUNS (default 3) is how many times the kernel is run back to back. RVCC: Rev's newlib compiler.
+# MAX_CYCLES: the kernel's cycle limit (default the configuration's, 200 million).
 
 set -e -o pipefail
 
@@ -28,6 +29,7 @@ mkdir -p "$WORK/rev_run"
 echo "== $KERNEL on a Rev core (bambu testbench: $(cat "$MODEL/07_results.txt" | tr '\t' ' '))"
 . "$HERE/scripts/judge.sh"
 (cd "$WORK/rev_run" &&
-  sst "$HERE/configs/rev_system.py" -- --exe "$WORK/driver_rev.exe" --device "$KERNEL" --element-dir "$WORK/element" --globals "$WORK/kernel_globals.mem" 2>&1 |
+  sst "$HERE/configs/rev_system.py" -- --exe "$WORK/driver_rev.exe" --device "$KERNEL" --element-dir "$WORK/element" --globals "$WORK/kernel_globals.mem" \
+    ${MAX_CYCLES:+--max-cycles "$MAX_CYCLES"} 2>&1 |
     grep -E "per run|wrong|PASSED|FAILED|FATAL|Simulation is complete") | judged "$KERNEL on a Rev core" || true
 judged_exit

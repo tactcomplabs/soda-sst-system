@@ -179,7 +179,7 @@ images), not the framework the kernel came from, so any kernel bambu builds with
   from EELS ([ModelFormat](ModelFormat.md#why-the-reference-is-required)): the inputs are drawn
   from the range the model's input quantization represents, because tf-opt's lowering wraps outside it where TFLite
   saturates; and a result passes within two quantization steps as well, because TOSA's integer softmax is not
-  TFLite's. `anomaly_detection` passes without a core and on both cores; `keyword_spotting` passes without a core.
+  TFLite's. All three pass without a core, behind an L1 and on both cores ([Results](Results.md#the-tflite-models)).
   `image_classification` has an int8 interface, which the model format does not describe yet.
 - **Any other bambu output directory:** soda-benchmarks' `models/` Makefiles make one
   (tf-opt in place of torch-mlir, the same soda-opt and bambu after it) with

@@ -9,11 +9,13 @@
 #
 # streams runs its simulations at once, each with a thread per core, one inference each: RUNS and JOBS do not
 # apply. All five take 12 threads; for anomaly_detection about 3 hours, for keyword_spotting, whose kernel runs
-# 12 times as long, likely more than a day. STREAM_SETUPS picks them, as cores:ways (default
+# 12 times as long, 1:16 4:16 4:256 alone take about 3 days. STREAM_SETUPS picks them, as cores:ways (default
 # "1:16 2:16 4:16 1:256 4:256"); "1:16 4:16 4:256" leaves out the two that matched 1:16 for anomaly_detection.
 # It shows what the cores cost each other, and with the 256-way L2s what is left once page placement cannot
 # crowd an L2's sets (configs/README.md, "Kernels on every core"). It writes build/results-streams/<model>/.
 #   RUNS   kernel runs back to back in each run (default 3, or 1 for tflite; the first has cold caches)
+#   MAX_CYCLES  the kernel's cycle limit in every run (default the configurations' 200 million, or 1 billion
+#          for tflite and streams: visual_wake_words takes more than 200 million on a core)
 #   JOBS   simulations at once (default 4, or 3 for tflite). A kernel's no-core runs and its core runs are
 #          two jobs, each one run after another; the core runs share the kernel's work directory.
 #   FRESH  1: first rebuild each kernel from its framework, one at a time (the builds share
@@ -22,6 +24,10 @@
 #          moves too); a TFLite model with `make -B model` in soda-benchmarks' models/tflite/<kernel> (needs
 #          TensorFlow's Python first on PATH), then scripts/prepare_kernel.sh. Use it for numbers to publish,
 #          so none rests on an older build or an older soda-benchmarks.
+#   RESUME 1: keep the output directory and rerun only the jobs with a row that did not pass (or no rows),
+#          then remake results.tsv and tables.md from every job's rows. For a long run that stopped, or failed
+#          on one setup, after the cause is fixed. meta.txt keeps the first run's provenance and gains a line
+#          naming the jobs rerun, with the commit and settings they ran with. Not with FRESH or streams.
 #
 # Without FRESH, a TFLite model is prepared first (scripts/prepare_kernel.sh, which rebuilds its element
 # only when model.json is newer), from soda-benchmarks' models/tflite/<kernel>/output/bambu-devpanda-tb/baseline.
@@ -34,7 +40,7 @@
 #
 # Needs each kernel built first (scripts/polybench_host.sh <kernel>); the Rev rows need Rev and its
 # compiler, the Vanadis rows riscv64-elf-gcc. Writes build/results/, or build/results-tflite/ for tflite
-# (replacing what is there):
+# (replacing what is there, unless RESUME):
 #   meta.txt      the commit (and whether the tree had changes), date, tool versions and settings
 #   results.tsv   one row per kernel and setup: kernel, setup, status, values
 #   tables.md     the tables of docs/Results.md, made by scripts/results_tables.py
@@ -53,19 +59,31 @@ OUT="$HERE/build/results"
 STREAMS=0
 if [ "$*" = tflite ]; then
   KERNELS="$TFLITE"; OUT="$HERE/build/results-tflite"; RUNS="${RUNS:-1}"; JOBS="${JOBS:-3}"
+  MAX_CYCLES="${MAX_CYCLES:-1000000000}"
 elif [ "${1:-}" = streams ]; then
   [ "$#" -le 2 ] || { echo "Usage: results.sh streams [model]" >&2; exit 1; }
   KERNELS="${2:-anomaly_detection}"; OUT="$HERE/build/results-streams/$KERNELS"; RUNS=1; STREAMS=1
   STREAM_SETUPS="${STREAM_SETUPS:-1:16 2:16 4:16 1:256 4:256}"
+  MAX_CYCLES="${MAX_CYCLES:-1000000000}"
 elif [ "$#" -gt 0 ]; then KERNELS="$*"; else
   KERNELS="atax bicg doitgen gemm gemver gesummv mvt symm syr2k syrk threemm trmm twomm"
 fi
 RUNS="${RUNS:-3}"
 JOBS="${JOBS:-4}"
 export RUNS
+[ -n "${MAX_CYCLES:-}" ] && export MAX_CYCLES
 is_tflite() { case " $TFLITE " in *" $1 "*) return 0 ;; esac; return 1; }
-rm -rf "$OUT"
+RESUME="${RESUME:-0}"
+if [ "$RESUME" = 1 ]; then
+  [ "$STREAMS" = 1 ] && { echo "results.sh: RESUME does not cover streams; STREAM_SETUPS picks the setups to run" >&2; exit 1; }
+  [ "${FRESH:-0}" = 1 ] && { echo "results.sh: RESUME and FRESH do not go together" >&2; exit 1; }
+  [ -f "$OUT/meta.txt" ] || { echo "results.sh: nothing to resume in $OUT" >&2; exit 1; }
+else
+  rm -rf "$OUT"
+fi
 mkdir -p "$OUT/logs" "$OUT/runs"
+# done JOBFILE: the job has rows and every one passed (RESUME keeps it)
+done_job() { [ "$RESUME" = 1 ] && [ -s "$1" ] && ! awk -F'\t' '$3 != "PASSED" {bad = 1} END {exit !bad}' "$1"; }
 
 if [ "${FRESH:-0}" = 1 ]; then
   mkdir -p "$HERE/build/_previous"
@@ -97,6 +115,16 @@ for k in $KERNELS; do
     { echo "results.sh: $k is not built: scripts/polybench_host.sh $k (or prepare_kernel.sh)" >&2; exit 1; }
 done
 
+commit_line() { echo "$(git -C "$HERE" rev-parse --short HEAD)$( [ -n "$(git -C "$HERE" status --porcelain --untracked-files=no)" ] && echo ' (with uncommitted changes)')"; }
+if [ "$RESUME" = 1 ]; then
+  rerun=""
+  for k in $KERNELS; do
+    done_job "$OUT/runs/$k.host.tsv" || rerun="$rerun $k:no-core"
+    done_job "$OUT/runs/$k.cores.tsv" || rerun="$rerun $k:cores"
+  done
+  [ -n "$rerun" ] || { echo "results.sh: every job in $OUT passed; nothing to resume" >&2; exit 0; }
+  echo "resumed: $(date '+%Y-%m-%d %H:%M %Z'), rerun:$rerun; commit $(commit_line), verilator-sst $(git -C "$SODA_ROOT/verilator-sst" rev-parse --short HEAD 2>/dev/null || echo unknown), RUNS $RUNS, MAX_CYCLES ${MAX_CYCLES:-default}" >> "$OUT/meta.txt"
+else
 {
   echo "commit: $(git -C "$HERE" rev-parse --short HEAD)$( [ -n "$(git -C "$HERE" status --porcelain --untracked-files=no)" ] && echo ' (with uncommitted changes)')"
   echo "date: $(date '+%Y-%m-%d %H:%M %Z')"
@@ -105,6 +133,7 @@ done
   echo "host: $(uname -sm)"
   echo "RUNS: $RUNS"
   if [ "$STREAMS" = 1 ]; then echo "stream setups (cores:L2 ways): $STREAM_SETUPS"; fi
+  echo "MAX_CYCLES: ${MAX_CYCLES:-default (200 million)}"
   echo "kernels: $KERNELS"
   echo "kernels rebuilt from their framework for this run: $( [ "${FRESH:-0}" = 1 ] && echo yes || echo no)"
   sbr="$SB"
@@ -116,6 +145,7 @@ done
   echo "torch-mlir: $(git -C "$tm/torch-mlir" rev-parse --short HEAD 2>/dev/null || git -C "$tm" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   echo "rev: $(git -C "$REV_SRC" rev-parse --short HEAD 2>/dev/null || echo unknown) ($(git -C "$REV_SRC" rev-parse --abbrev-ref HEAD 2>/dev/null))"
 } > "$OUT/meta.txt"
+fi
 
 # row KERNEL SETUP STATUS VALUES...: one line of results.tsv, into $ROWS (a file per job, joined at the end)
 row() { local k="$1"; shift; printf '%s' "$k" >> "$ROWS"; printf '\t%s' "$@" >> "$ROWS"; echo >> "$ROWS"; }
@@ -142,7 +172,7 @@ host() {
   local log="$OUT/logs/$k.$name.log" model="$HERE/build/$k/model_dir"
   mkdir -p "$OUT/runs/$k.$name"
   (cd "$OUT/runs/$k.$name" &&
-    sst "$HERE/configs/kernel.py" -- --device "$k" --model "$model" --element-dir "$HERE/build/$k/element" "$@") > "$log" 2>&1 || true
+    sst "$HERE/configs/kernel.py" -- --device "$k" --model "$model" --element-dir "$HERE/build/$k/element" ${MAX_CYCLES:+--max-cycles "$MAX_CYCLES"} "$@") > "$log" 2>&1 || true
   local rw
   rw="$(grep -E "PASSED: [0-9]+ kernel cycles" "$log" | head -1 | sed -E 's/.*cycles, ([0-9]+) reads, ([0-9]+) writes.*/\1 \2/')"
   row "$k" "$name" "$(status "$log")" "$(cycles "$log")" "${rw:-}"
@@ -249,10 +279,16 @@ fi
 
 echo "results.sh: $KERNELS (RUNS=$RUNS, JOBS=$JOBS) -> $OUT"
 for k in $KERNELS; do
-  ( ROWS="$OUT/runs/$k.host.tsv"; measure_host "$k"; echo "  $k: no core done" ) &
-  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 2; done
-  ( ROWS="$OUT/runs/$k.cores.tsv"; measure_cores "$k"; [ "$k" = gemm ] && gemm_extras; echo "  $k: cores done" ) &
-  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 2; done
+  if ! done_job "$OUT/runs/$k.host.tsv"; then
+    rm -f "$OUT/runs/$k.host.tsv"
+    ( ROWS="$OUT/runs/$k.host.tsv"; measure_host "$k"; echo "  $k: no core done" ) &
+    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 2; done
+  fi
+  if ! done_job "$OUT/runs/$k.cores.tsv"; then
+    rm -f "$OUT/runs/$k.cores.tsv"
+    ( ROWS="$OUT/runs/$k.cores.tsv"; measure_cores "$k"; [ "$k" = gemm ] && gemm_extras; echo "  $k: cores done" ) &
+    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 2; done
+  fi
 done
 wait
 

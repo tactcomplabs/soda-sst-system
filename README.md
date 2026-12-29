@@ -97,7 +97,9 @@ it up. A build that does not find Rev prints `Rev not found at ...` and skips th
 * [verilator-sst](https://github.com/tactcomplabs/verilator-sst/tree/feature/mdpi-testbench-support), branch
   `feature/mdpi-testbench-support`. Several instances of one kernel in a system need commit e422a36 or later
   (its VPI accesses go to their own instance: [docs/Addressing.md](docs/Addressing.md)); one instance does not. A
-  design as large as TFLite's `visual_wake_words` needs b4de7ce or later (its port manifest).
+  design as large as TFLite's `visual_wake_words` needs b4de7ce or later (its port manifest). A run of more than a
+  few minutes needs 9a4f810 or later: it frees the VPI handle of each port access, without which the simulation's
+  memory grows every cycle.
 * [soda-benchmarks](https://github.com/tdysart/soda-benchmarks/tree/tjd-verilator-sst) at commit eb8661d or
   later (`sb_cli`'s `bambu-tb` backend, which writes `model.json`; EELS' `make model`; the verilator-sst options
   `scripts/build_kernel.sh` sources), or eb3da87 or later for the TFLite models' `make model`, with its toolchain

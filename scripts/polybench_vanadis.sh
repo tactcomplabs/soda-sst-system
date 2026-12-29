@@ -11,6 +11,7 @@
 # L2_WAYS: each L2's associativity (system.py --l2-ways). THREADS: SST's threads (sst -n), the same results sooner
 # on several cores. Each run leaves the kernel and L2 statistics in <work_dir>/vanadis_run/stats.csv
 # (scripts/core_cycles.py reads them).
+# MAX_CYCLES: the kernel's cycle limit (default the configuration's, 200 million).
 # Needs riscv64-elf-gcc (sw/Makefile).
 
 set -e -o pipefail
@@ -51,7 +52,8 @@ echo "== $KERNEL on $ON (kernel memory $KHEAP_SIZE${HEAP_TARGET:+ at $HEAP_TARGE
 KEEP="bambu_check|FATAL|Simulation is complete|kernel finished"
 (cd "$WORK/vanadis_run" && rm -f stdout-* stderr-* stats.csv &&
   sst ${THREADS:+-n "$THREADS"} "$HERE/configs/system.py" -- --exe driver_vanadis.exe --device "$KERNEL" \
-    --element-dir "$WORK/element" $TARGET_ARGS --stats-file stats.csv 2>&1 |
+    --element-dir "$WORK/element" $TARGET_ARGS --stats-file stats.csv \
+    ${MAX_CYCLES:+--max-cycles "$MAX_CYCLES"} 2>&1 |
     grep -E "$KEEP" &&
   if [ "$CORES" -gt 1 ]; then
     # one process per core, in stdout-<pid>; the OS picks the core, so the cycles by core are in stats.csv
