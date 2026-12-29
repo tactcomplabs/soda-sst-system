@@ -25,7 +25,7 @@ differs.
 |---|---|
 | the kernel's hardware model (a verilator-sst library) | `scripts/polybench_host.sh <kernel>` (PyTorch, soda-opt, bambu, Verilator), or `scripts/prepare_kernel.sh <model_dir>` for a model directory you have ([ModelFormat](ModelFormat.md)); lands in `build/<kernel>/element` |
 | a header to call it from C | `scripts/package_kernel.sh <kernel>`: `build/<kernel>/package/<kernel>_kernel.h` and `bambu_kernel.h` |
-| the kernel's constants, if it has any (trmm, symm) | the same step: `<kernel>_globals.mem` |
+| the kernel's constants, if it has any (trmm, symm, EELS' weights) | the same step: `<kernel>_globals.mem` |
 | the SST elements (`sodarev`) | built by CMake (`cmake -S . -B build/elements -DVERILATOR_SST_SRC=...`; the scripts do it) |
 | a Rev with the `coproc-ext` branch | `tactcomplabs/rev`, branch `coproc-ext`: the Xcoproc extension, and Rev forwarding init, setup, finish and complete to its coprocessor |
 
@@ -201,7 +201,7 @@ the run, at start, during the run, then the results. The rules behind the memory
 | `response to a request that was not sent` | Rev | an address the memory does not serve: the controller's range or the backend's `mem_size` does not cover the kernel's memory (0x40000000 and up by default), or a pointer is outside the memory. Pass the range to the kernel (`valid_range`) to get the clearer message above |
 | wrong cycle counts, then `response to a request that was not sent` | Rev | the kernel's memory overlaps Rev's stack: its base is below `memSize` |
 | `SETARG n: the kernel has m arguments`, `START while the kernel is running` | both | the program broke the interface ([the rules](#the-rules-the-interface-has-no-interlocks)) |
-| `kernel did not finish in N cycles` | both | a run longer than `max_cycles` (default 200 million kernel cycles): raise it (`--max-cycles`) if the kernel is just large, otherwise suspect the arguments |
+| `kernel did not finish in N cycles` | both | a run longer than `max_cycles` (default 200 million kernel cycles): raise it (`--max-cycles`; `MAX_CYCLES` for `polybench_rev.sh`, `polybench_vanadis.sh` and `results.sh`) if the kernel is just large, otherwise suspect the arguments |
 | the first call is much slower than the rest | Vanadis | normal: the OS maps each page on first touch. `bk_touch(ptr, bytes)` maps a buffer's pages beforehand |
 | results wrong only for trmm or symm (kernels with constant tables) | both | the constants were not loaded. Rev: pass `globals_file=` to `add_kernel` (`--globals`). Vanadis: call the generated `<kernel>_start`, which writes them, not `bk_set_arg` directly |
 | results wrong or stale | both | read before `bk_wait`; inputs written while the kernel ran; a kernel built for other dimensions (a `_Static_assert` on the header's element counts catches this); the core's and the kernel's ports on different caches |

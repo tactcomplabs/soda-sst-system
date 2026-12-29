@@ -1,0 +1,17 @@
+<section id="own-program">
+<div class="head">
+<p class="eyebrow">YOUR OWN PROGRAM</p>
+<h2>Calling a kernel from your own C</h2>
+</div>
+<div class="yah"><p class="lbl">YOU ARE HERE</p><p class="pill">build/sb/&lt;k&gt;/ model dir</p><p class="pill">build/&lt;k&gt;/ work dir</p><p class="pill">run dirs</p><p class="on">package/</p><p class="pill">results/</p></div>
+<div style="display:grid; grid-template-columns:1000px 1fr; gap:56px; align-items:start">
+<p class="code">#include "gemm_kernel.h"&#160;&#160;/* generated */<br><br>gemm_run(&amp;alpha, &amp;beta, C, A, B, out);<br>&#160;&#160;/* start the kernel and wait */<br><br>gemm_start(&amp;alpha, &amp;beta, C, A, B, out);<br>&#160;&#160;/* ... other work on the core ... */<br>bk_wait();&#160;&#160;/* bk_cycles(): its cycles */</p>
+<div class="stack" style="gap:20px">
+<p class="small"><b>1.</b> scripts/package_kernel.sh gemm writes build/gemm/package/: gemm_kernel.h, bambu_kernel.h, USE.txt; package/vanadis/ for Vanadis.</p>
+<p class="small"><b>2.</b> Arguments follow the PyTorch forward(), results last; the header lists names, shapes and element counts.</p>
+<p class="small"><b>3.</b> Build with Rev’s RVCC or riscv64-elf-gcc. One source builds for both cores.</p>
+<p class="small"><b>4.</b> Worked examples: examples/rev_user/, run by scripts/example_user.sh.</p>
+</div>
+</div>
+<aside>6 minutes for this and the next slide. The rules: every argument is a pointer to memory the program owns; between _start and bk_wait don’t write inputs or touch results; one run at a time. On Rev use rev_write, not printf (newlib’s printf and malloc need brk). rt.h gives put() and put_dec() on both cores.</aside>
+</section>

@@ -1,0 +1,17 @@
+<section id="errors">
+<div class="head">
+<p class="eyebrow">WHAT TO EXPECT</p>
+<h2>When something goes wrong</h2>
+</div>
+<table>
+<tr><th style="width:33%">You see</th><th style="width:34%">It means</th><th style="width:33%">Do</th></tr>
+<tr><td>FAILED, FATAL or MISMATCH; the script exits 1</td><td>a run didn’t pass; judge.sh names it</td><td>read that run’s log</td></tr>
+<tr><td>bambu_check: …</td><td>the system doesn’t serve the kernel’s memory</td><td>follow the message, or use --heap-target</td></tr>
+<tr><td>Rev not found at …</td><td>the build skipped the Rev parts</td><td>set REV_SRC, delete build/elements</td></tr>
+<tr><td>a new REV_SRC or SST_ELEMENTS_SRC has no effect</td><td>CMake kept the old path</td><td>delete build/elements</td></tr>
+<tr><td>no program output in the Vanadis log</td><td>the emulated OS writes it to a file</td><td>open vanadis_run/stdout-&lt;pid&gt;</td></tr>
+<tr><td>the kernel has no port …</td><td>an AXI kernel</td><td>native-port kernels only</td></tr>
+<tr><td>a run stops at the cycle limit</td><td>e.g. two builds of one kernel in one system</td><td>one build per kernel name</td></tr>
+</table>
+<aside>Each HOWTO has a “When it does not work” section with more of these.</aside>
+</section>

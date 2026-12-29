@@ -349,8 +349,8 @@ and atax + gesummv + bicg are also in `tests/relocate_test.sh`):
 
 | Kernels | Notes |
 |---|---|
-| two gemm instances (`sw/gemm2.c`) | first runs 454,071 and 455,680 cycles, against 455,281 alone |
-| atax + gesummv | atax 126,709 / 84,625 / 84,684 (alone 128,005 / 83,341 / 83,312); gesummv 36,396 / 31,971 / 31,496 (alone 36,253 / 31,735 / 31,351) |
+| two gemm instances (`sw/gemm2.c`) | first runs 453,809 and 455,356 cycles, against 455,280 alone (`sw/gemm.c`) |
+| atax + gesummv | atax 126,998 / 84,826 / 84,805 (alone 128,077 / 83,309 / 83,335); gesummv 36,614 / 31,964 / 31,545 (alone 36,253 / 31,735 / 31,351) |
 | trmm + atax, symm + trmm | constant tables in one kernel and in both |
 | bicg + mvt | two results each |
 | threemm + syr2k, gemver + doitgen, gemm + twomm | |

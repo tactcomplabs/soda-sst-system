@@ -84,7 +84,7 @@ to check that two kernels share one memory correctly before any software is invo
 |---|---|---|---|
 | **Use it to** | check the RTL in a memory system and see what memory latency costs it | run a program with an MMU, TLB and OS (page faults, virtual memory), or several kernels on one core | run a program on a simple core with a short setup, or put the kernel's memory above 2 GiB |
 | **Configuration** | `configs/kernel.py` | `configs/system.py` | `configs/rev_system.py` |
-| **Script** | `polybench_host.sh` | `polybench_vanadis.sh`, `polybench_vanadis_multi.sh` | `polybench_rev.sh` |
+| **Script** | `polybench_host.sh` | `polybench_vanadis.sh`, `polybench_vanadis_multi.sh`, `polybench_vanadis_mixed.sh` | `polybench_rev.sh` |
 | **Step by step** | — | [HOWTO-Vanadis](HOWTO-Vanadis.md) | [HOWTO-Rev](HOWTO-Rev.md) |
 | **Kernels per system** | 1 or 2 (`kernel_pair.py`) | 1 to 4, one per RoCC unit | 1 (Rev takes one coprocessor per core) |
 | **Program** | none: bambu's test image | freestanding C, no libc (`riscv64-elf-gcc`) | newlib C (Rev's toolchain), but no `printf`/`malloc` |
@@ -170,8 +170,18 @@ images), not the framework the kernel came from, so any kernel bambu builds with
   `models/tensorflow/EELS` (with TensorFlow's Python first on `PATH`) makes the model directory, with the check
   against what TensorFlow computes from the model's inputs in its `model.json`, and with the settings of
   [The bambu side](#the-bambu-side); `scripts/prepare_kernel.sh <that directory>` prepares it here (`build/eels`).
-  It passes without a core and on a Vanadis core (`polybench_vanadis.sh eels`).
-- **Any other bambu output directory,** such as a TFLite model: soda-benchmarks' `models/` Makefiles make one
+  It passes without a core, on a Vanadis core and on a Rev core (`polybench_vanadis.sh eels`,
+  `polybench_rev.sh eels`), and called from a program of your own on both (`scripts/example_eels.sh`,
+  [examples/rev_user](../examples/rev_user/README.md)). It is slow: about an hour on Vanadis.
+- **The TFLite models with a float32 interface** (soda-benchmarks' `models/tflite`: `anomaly_detection`,
+  `keyword_spotting`, `visual_wake_words`): the same way, `make model` in the model's directory. The check is against
+  TFLite's interpreter running the same `.tflite` file. These models are quantized inside, so two things differ
+  from EELS ([ModelFormat](ModelFormat.md#why-the-reference-is-required)): the inputs are drawn
+  from the range the model's input quantization represents, because tf-opt's lowering wraps outside it where TFLite
+  saturates; and a result passes within two quantization steps as well, because TOSA's integer softmax is not
+  TFLite's. All three pass without a core, behind an L1 and on both cores ([Results](Results.md#the-tflite-models)).
+  `image_classification` has an int8 interface, which the model format does not describe yet.
+- **Any other bambu output directory:** soda-benchmarks' `models/` Makefiles make one
   (tf-opt in place of torch-mlir, the same soda-opt and bambu after it) with
   `make output/bambu-devpanda-tb/baseline/07_results.txt BAMBU_DEVICE=nangate45 BAMBU_MEMPOLICY=NO_BRAM`; their own
   defaults are an FPGA device and `ALL_BRAM`. It has no `model.json`, so `prepare_kernel.sh` refuses it. By hand,
@@ -235,8 +245,8 @@ docs link here instead of keeping lists of their own.
   result other than bicg and mvt, element types other than float32 (the test data also supports float64),
   datasets other than MINI. Kernels of your own work through the same flow (`vadd_relu`,
   [Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
-- **A TensorFlow model on a Rev core, or in a program of your own.** EELS passes without a core and on a Vanadis
-  core. TFLite models have not been run here.
+- **TFLite models with an integer interface** (`image_classification`): the model format has no integer
+  element types yet, so soda-benchmarks makes no model directory for them.
 - **More than two kernels on the no-core path.**
 - **Memory above 128 GiB.**
 - **The flow at a base of 4 GiB or more:** bambu's own testbench fails there, so the kernel was not run

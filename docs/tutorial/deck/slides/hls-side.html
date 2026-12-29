@@ -1,0 +1,17 @@
+<section id="hls-side">
+<div class="head">
+<p class="eyebrow">FOR THE RTL AND HLS PEOPLE</p>
+<h2>The bambu settings this flow uses</h2>
+</div>
+<table>
+<tr><th style="width:18%">Setting</th><th style="width:30%">In this flow</th><th style="width:52%">Why it matters here</th></tr>
+<tr><td>Interface</td><td>native memory ports (INFER)</td><td>required: the engine drives Mout_*/M_*, start_port, done_port; AXI kernels, such as the C route’s, don’t fit</td></tr>
+<tr><td>Memory</td><td>NO_BRAM</td><td>every array access is a memory request into the system</td></tr>
+<tr><td>Channels</td><td>2</td><td>the engine reads the count from the kernel’s ports</td></tr>
+<tr><td>Clock period</td><td>5 ns (BAMBU_CLOCK_PERIOD)</td><td>sets bambu’s schedule; the simulation’s kernel clock is separate, 1 GHz by default</td></tr>
+<tr><td>Testbench</td><td>--testbench-style=verilog</td><td>writes tb_init.mem and tb_expected.mem, which the no-core runs and generic drivers read</td></tr>
+<tr><td>Target</td><td>nangate45 (BAMBU_DEVICE)</td><td>the delays bambu schedules with; nothing else here</td></tr>
+</table>
+<p class="small">Set them as environment variables for polybench_host.sh, and build other settings in their own work directory: <b>scripts/polybench_host.sh &lt;kernel&gt; &lt;work_dir&gt;</b>.</p>
+<aside>The settings reach bambu through soda-benchmarks’ scripts/c_to_verilog_devpanda_tb.sh. The bambu fork’s spike/devpanda-macos-testbench branch is required for --testbench-style=verilog.</aside>
+</section>

@@ -79,6 +79,7 @@ void BambuKernelRoCC::execute(const Vanadis::RoCCCommand &cmd) {
     if (engine->running())
       output->fatal(CALL_INFO, -1, "START while the kernel is running\n");
     engine->start(args);
+    startNs = getCurrentSimTimeNano();
     reported = false;
     if (statusAddr)
       engine->write(statusAddr, statusRecord(1, 0));
@@ -114,9 +115,11 @@ bool BambuKernelRoCC::kernelClock(SST::Cycle_t cycle) {
   engine->step();
   if (engine->finished() && !reported) {
     reported = true;
-    output->output("BambuKernelRoCC: kernel finished after %" PRIu64 " cycles, %" PRIu64 " reads, %" PRIu64
-                   " writes\n",
-                   engine->cycles(), engine->reads, engine->writes);
+    // the simulated times say when each kernel ran, against the other cores' work
+    output->output("BambuKernelRoCC %s: kernel finished after %" PRIu64 " cycles, %" PRIu64 " reads, %" PRIu64
+                   " writes, from %" PRIu64 " ns to %" PRIu64 " ns\n",
+                   getName().c_str(), engine->cycles(), engine->reads, engine->writes, startNs,
+                   uint64_t(getCurrentSimTimeNano()));
     if (statusAddr)
       engine->write(statusAddr, statusRecord(2, engine->cycles()));
   }

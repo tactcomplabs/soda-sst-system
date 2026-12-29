@@ -1,0 +1,20 @@
+<section id="owners">
+<div class="head">
+<p class="eyebrow">ONE ENGINE, THREE OWNERS</p>
+<h2>Same kernel model, a different system around it</h2>
+</div>
+<div class="yah"><p class="lbl">YOU ARE HERE</p><p class="pill">build/sb/&lt;k&gt;/ model dir</p><p class="on">build/&lt;k&gt;/ work dir</p><p class="on">rev_run/, vanadis_run/</p><p class="pill">package/</p><p class="pill">results/</p></div>
+<div class="stack" style="gap:16px">
+<div class="row" style="align-items:stretch; gap:32px">
+<div class="node"><p class="t">BambuKernelHost</p><p class="d">no core · configs/kernel.py</p><p class="d">stands in for bambu’s testbench</p></div>
+<div class="node"><p class="t">BambuKernelRoCC</p><p class="d">a Vanadis core · configs/system.py</p><p class="d">RoCC instructions, 1 to 4 kernels</p></div>
+<div class="node"><p class="t">BambuKernelRevCoProc</p><p class="d">a Rev core · configs/rev_system.py</p><p class="d">Xcoproc instructions, 1 kernel</p></div>
+</div>
+<x-shape kind="arrow-down" class="arr-d"></x-shape>
+<div class="handoff" style="align-self:stretch"><p class="t">BambuKernelEngine: bambu’s memory ports ⇄ SST StandardMem requests</p></div>
+<x-shape kind="arrow-down" class="arr-d"></x-shape>
+<div class="node" style="flex:none"><p class="t" style="text-align:center">verilator-sst Direct model: the Verilated kernel, in the owner’s slot “model”</p></div>
+</div>
+<p>The owner starts the kernel and passes its arguments; the engine is the same everywhere. So a cycle difference between setups comes from the system around the kernel, not from the model.</p>
+<aside>5 minutes with the next slide. Point at the terminal: Demo 1’s output should be complete by now. Walk it on slide 16 after the path table.</aside>
+</section>

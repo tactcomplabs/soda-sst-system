@@ -28,7 +28,7 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$OUT"
 
 # name -> title and configuration with its arguments (the program and run directory only need to be paths)
-NAMES="baseline host host_pair vanadis vanadis_4kernels rev rev_plain"
+NAMES="baseline host host_pair vanadis vanadis_4kernels vanadis_2cores rev rev_plain"
 title() {
   case "$1" in
     baseline)         echo "configs/baseline.py: a memory system and no accelerator" ;;
@@ -36,6 +36,7 @@ title() {
     host_pair)        echo "configs/kernel_pair.py: two kernels on one memory" ;;
     vanadis)          echo "configs/system.py: a Vanadis core with a kernel as a RoCC accelerator" ;;
     vanadis_4kernels) echo "configs/system.py: four kernels on RoCC units custom-0 to custom-3" ;;
+    vanadis_2cores)   echo "configs/system.py --cores 2 --per-core: a kernel on each core" ;;
     rev)              echo "configs/rev_system.py: a Rev core with a kernel as its coprocessor" ;;
     rev_plain)        echo "configs/rev_plain.py: a Rev core alone" ;;
   esac
@@ -47,6 +48,7 @@ cmd() {
     host_pair)        echo "$HERE/configs/kernel_pair.py -- --device gemm --model $B/gemm/model_dir --element-dir $M" ;;
     vanadis)          echo "$HERE/configs/system.py -- --exe $HERE/sw/gemm --device gemm --element-dir $M" ;;
     vanadis_4kernels) echo "$HERE/configs/system.py -- --exe $B/multi_gemm_symm_mvt_syrk/drivern.exe --device gemm --element-dir $M --kernel symm:$B/symm/element:0x50000000 --kernel mvt:$B/mvt/element:0x51000000 --kernel syrk:$B/syrk/element:0x52000000" ;;
+    vanadis_2cores)   echo "$HERE/configs/system.py -- --exe $HERE/sw/gemm --device gemm --element-dir $M --cores 2 --per-core" ;;
     rev)              echo "$HERE/configs/rev_system.py -- --exe $HERE/sw/rev/gemm.exe --device gemm --element-dir $M" ;;
     rev_plain)        echo "$HERE/configs/rev_plain.py -- --exe $HERE/sw/rev/gemm.exe" ;;
   esac

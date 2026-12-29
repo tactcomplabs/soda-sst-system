@@ -1,0 +1,18 @@
+<section id="app-install">
+<div class="head">
+<p class="eyebrow">APPENDIX B</p>
+<h2>Installing the pieces</h2>
+</div>
+<div class="cols">
+<div class="stack">
+<div class="card"><p class="tag">THE KERNEL TOOLCHAIN</p><p class="txt">soda-opt, bambu, torch-mlir; TensorFlow and tf-opt for EELS and TFLite. Installing them is soda-benchmarks’ job: its docs/ModelConversionTools.md. torch-mlir must be built in place, with venv/ and build/.</p></div>
+<div class="card"><p class="tag">SST 16.0</p><p class="txt">Core and sst-elements with memHierarchy and Vanadis, built from source so SST_ELEMENTS_SRC exists, and Verilator.</p></div>
+</div>
+<div class="stack">
+<div class="card"><p class="tag">REV (OPTIONAL)</p><p class="txt">The coproc-ext branch of tactcomplabs/rev, built and installed, and Rev’s newlib RISC-V toolchain. A build without Rev prints “Rev not found at …” and skips the Rev parts.</p></div>
+<div class="card"><p class="tag">VANADIS PROGRAMS</p><p class="txt">riscv64-elf-gcc, a freestanding compiler: brew install riscv64-elf-gcc. Not Rev’s riscv64-unknown-elf-gcc.</p></div>
+<div class="card"><p class="tag">CHECK IT</p><p class="txt">scripts/gemm_mini.sh, about 3 minutes, runs every path once.</p></div>
+</div>
+</div>
+<aside>Handout.</aside>
+</section>

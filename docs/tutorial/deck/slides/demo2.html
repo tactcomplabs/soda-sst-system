@@ -1,0 +1,25 @@
+<section id="demo2">
+<div class="head">
+<p class="eyebrow">LIVE DEMO 2</p>
+<h2>One knob, a visible effect: memory latency</h2>
+</div>
+<p class="code">sst configs/kernel.py -- --device gemm --model build/gemm/model_dir \<br>&#160;&#160;&#160;&#160;--element-dir build/gemm/element --ideal-latency 5 --stats-file lat5.csv</p>
+<div style="display:grid; grid-template-columns:1fr 560px; gap:64px; align-items:start">
+<table>
+<tr><th style="width:40%">Added latency L (kernel cycles)</th><th style="width:60%">Kernel cycles, gemm</th></tr>
+<tr><td>0</td><td>123,482</td></tr>
+<tr><td>1</td><td>159,593</td></tr>
+<tr><td>2</td><td>195,704</td></tr>
+<tr><td>5</td><td>304,037</td></tr>
+<tr><td>10</td><td>484,592</td></tr>
+<tr><td>20</td><td>845,702</td></tr>
+</table>
+<div class="card">
+<p class="tag">WHAT TO SEE</p>
+<p class="txt"><b>Cycles = 123,482 + 36,111 × L</b>, exactly.</p>
+<p class="txt">36,111 of the run’s 39,091 requests, 92%, are fully exposed: the kernel waits for each answer.</p>
+<p class="txt">The slope says how latency-bound a kernel is. Open lat5.csv: the same numbers, per run.</p>
+</div>
+</div>
+<aside>4 minutes. Run L = 0 and L = 5 live (or the values picked in rehearsal); the table is from docs/Results.md, so the audience can check the live numbers against it. Optionally add --runs 3 to show cold and warm runs.</aside>
+</section>

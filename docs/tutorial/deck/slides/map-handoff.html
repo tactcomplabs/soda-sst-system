@@ -1,0 +1,19 @@
+<section id="map-handoff">
+<div class="head">
+<p class="eyebrow">MAP 1 OF 2 · WHAT EACH STEP WRITES</p>
+<h2>The model directory is the hand-off</h2>
+</div>
+<div class="tree">
+<div class="tr"><p class="p">build/sb/gemm/</p><p class="w">← polybench_host.sh: soda-benchmarks’ experiment</p></div>
+<div class="tr"><p class="p">&#160;&#160;output/01_tosa.mlir … 05_llvm_baseline.ll</p><p class="n">the front end’s intermediate files</p></div>
+<div class="tr"><p class="p">&#160;&#160;output/bambu-devpanda-tb/baseline/</p><p class="key">THE MODEL DIRECTORY</p></div>
+<div class="tr"><p class="p">&#160;&#160;&#160;&#160;model.json</p><p class="n">the description, with the check against PyTorch</p></div>
+<div class="tr"><p class="p">&#160;&#160;&#160;&#160;forward_kernel.v, panda_libtech.v</p><p class="n">the Verilog</p></div>
+<div class="tr"><p class="p">&#160;&#160;&#160;&#160;tb_init.mem, tb_expected.mem</p><p class="n">the input image and the expected output</p></div>
+<div class="tr"><p class="p">&#160;&#160;&#160;&#160;07_results.txt</p><p class="n">bambu’s testbench: pass, cycles</p></div>
+<div class="tr"><p class="p">&#160;&#160;&#160;&#160;HLS_output/simulation/mem_*.dat</p><p class="n">the kernel’s own memory: heap, constants</p></div>
+<div class="tr"><p class="dim">&#160;&#160;&#160;&#160;bambu-log, HLS_output/dot, openroad …</p><p class="n">bambu’s own output; nothing here reads it</p></div>
+</div>
+<p>Of everything bambu writes, the system reads five kinds of file. EELS and the TFLite models make the same directory inside soda-benchmarks’ models/.</p>
+<aside>2 minutes for both map slides. This is the slide to come back to when someone asks “where did X come from?”. The grey row is the noise people get lost in.</aside>
+</section>

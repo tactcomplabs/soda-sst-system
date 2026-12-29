@@ -1,0 +1,22 @@
+<section id="map-work">
+<div class="head">
+<p class="eyebrow">MAP 2 OF 2 · WHAT EACH STEP WRITES</p>
+<h2>The work directory points back to it</h2>
+</div>
+<div class="tree" style="gap:4px">
+<div class="tr"><p class="p">build/gemm/</p><p class="key">THE WORK DIRECTORY</p><p class="w">← prepare_kernel.sh</p></div>
+<div class="tr"><p class="p">&#160;&#160;model_dir → ../sb/gemm/output/…/baseline</p><p class="n">a link, not a copy</p></div>
+<div class="tr"><p class="p">&#160;&#160;element/build/libverilatorsst…Direct.dylib</p><p class="n">the Verilated kernel as an SST library</p></div>
+<div class="tr"><p class="p">&#160;&#160;element/kernel_memory.json</p><p class="n">where the kernel’s own memory is</p></div>
+<div class="tr"><p class="p">&#160;&#160;kernel_data.h, kernel_globals.mem</p><p class="w">← gen_driver.py, from the core scripts</p></div>
+<div class="tr"><p class="p">&#160;&#160;driver_rev.exe, rev_run/</p><p class="w">← polybench_rev.sh</p></div>
+<div class="tr"><p class="p">&#160;&#160;vanadis_run/driver_vanadis.exe</p><p class="w">← polybench_vanadis.sh</p></div>
+<div class="tr"><p class="p">&#160;&#160;vanadis_run/stdout-&lt;pid&gt;</p><p class="n">the program’s own output, written by the emulated OS</p></div>
+<div class="tr"><p class="p">&#160;&#160;package/</p><p class="w">← package_kernel.sh: headers for your program</p></div>
+<div class="tr"><p class="p">&#160;&#160;example_run/, example_run_vanadis/</p><p class="w">← example_user.sh</p></div>
+<div class="tr"><p class="p">build/elements/</p><p class="n">this repository’s SST libraries: sodakernel, sodarev, sodaexample</p></div>
+<div class="tr"><p class="p">build/multi_&lt;k1&gt;_&lt;k2&gt;…/</p><p class="w">← polybench_vanadis_multi.sh</p></div>
+<div class="tr"><p class="p">build/results/</p><p class="w">← results.sh: tables.md, results.tsv, logs/, meta.txt</p></div>
+</div>
+<aside>Three things to say: model_dir is a link, so there is one copy of the Verilog; on Vanadis the program’s printf goes to stdout-&lt;pid&gt; in the directory the run started in, which is why the scripts run SST from inside vanadis_run/; results.sh collects every run’s log under build/results/logs/.</aside>
+</section>

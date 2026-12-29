@@ -194,7 +194,7 @@ of one program (`sw/driver.c`, `sw/rev/driver.c`) that runs any kernel and check
 run left. Adding a kernel then needs no new program, and the core paths use the same reference as the
 no-core path.
 
-**Kernel constants.** trmm and symm keep constant tables in the kernel's own memory, which the program
+**Kernel constants.** trmm and symm keep constant tables in the kernel's own memory, and EELS its weights, which the program
 cannot reach. On the no-core path they come with bambu's image, which the host loads in the init phase; on Rev the
 coprocessor loads them in the init phase (`globalsFile`).
 On Vanadis this does not work: init-phase writes go to memory behind the cache at the kernel's

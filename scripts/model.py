@@ -66,8 +66,10 @@ def main():
     model_dir = sys.argv[1]
     m = load(model_dir)
     ref = m["reference"]
+    absolute = (f", or {ref['tolerance_abs']:g} absolute; largest absolute {ref['largest_abs_error']:.3g}"
+                if ref.get("tolerance_abs") else "")
     print(f"model {m['name']}: {len(m['parameters'])} parameters; {ref['kind']} reference passed, "
-          f"largest error {ref['largest_error']:.3g} (tolerance {ref['tolerance']:g})")
+          f"largest error {ref['largest_error']:.3g} (tolerance {ref['tolerance']:g}{absolute})")
 
 
 if __name__ == "__main__":

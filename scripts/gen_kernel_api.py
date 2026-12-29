@@ -7,7 +7,7 @@
 parameters (names, shapes, element type, the order the kernel takes them in, and their place in the
 framework's signature). With --vanadis the header is for a Vanadis core (sw/vanadis/bambu_kernel.h):
 <kernel>_start() first maps the kernel's own memory and writes the constants the kernel has (trmm,
-symm) into it, once, because Vanadis's kernel addresses are virtual; those come from the model's
+symm, EELS' weights) into it, once, because Vanadis's kernel addresses are virtual; those come from the model's
 tb_init.mem. Without it the header is for a Rev core (sw/rev/bambu_kernel.h).
 
 The header has, for a kernel called gemm,

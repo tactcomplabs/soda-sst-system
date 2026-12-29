@@ -100,6 +100,7 @@ private:
 
   std::vector<uint64_t> args;
   uint64_t statusAddr = 0;
+  uint64_t startNs = 0; ///< simulated time of the last START
   bool setUp = false, reported = false;
 };
 

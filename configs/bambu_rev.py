@@ -47,7 +47,7 @@ def add_kernel(cpu, device, element_dir, kernel_clock=bambu_model.KERNEL_CLOCK, 
     device        the kernel's name, as given to scripts/build_kernel.sh (gemm, atax, ...)
     element_dir   the kernel's SST element, prepare_kernel.sh's element/ (holds build/libverilatorsst<device>Direct)
     kernel_clock  the kernel's clock; the model is built for any, this sets the SST clock of both
-    globals_file  the kernel's constants (trmm and symm have some) in bambu's testbench image format;
+    globals_file  the kernel's constants (trmm, symm and EELS have some) in bambu's testbench image format;
                   scripts/package_kernel.sh writes it when the kernel needs one
     max_cycles    stop the simulation if a run takes longer
     queue_size    requests a memory channel may have waiting: back pressure once queue_size - 1 are (models bambu's

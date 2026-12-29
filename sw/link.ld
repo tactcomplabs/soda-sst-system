@@ -5,6 +5,11 @@ SECTIONS
   . = 0x10000;
   .text   : { *(.text*) }
   .rodata : { *(.rodata*) }
+
+  /* the data on a page of its own, so it is a segment of its own: Vanadis's OS shares the pages of the segment
+     with the entry point ("text") between all processes running this program, and writes to them are not
+     copied. One program on every core (configs/system.py --per-core) needs each process's data to be its own. */
+  . = ALIGN(4096);
   .data   : { *(.data*) *(.sdata*) }
   .bss    : { *(.bss*) *(.sbss*) *(COMMON) }
 

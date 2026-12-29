@@ -1,0 +1,19 @@
+<section id="app-repos">
+<div class="head">
+<p class="eyebrow">APPENDIX A</p>
+<h2>Repositories, branches and the commits needed</h2>
+</div>
+<table>
+<tr><th style="width:20%">Repository</th><th style="width:48%">Branch or version</th><th style="width:32%">At least</th></tr>
+<tr><td>soda-benchmarks</td><td>fork tdysart/soda-benchmarks, tjd-verilator-sst</td><td>eb8661d; eb3da87 for TFLite</td></tr>
+<tr><td>soda-opt</td><td>pnnl/soda-opt main, built against LLVM 19.1.5</td><td>c1e883e</td></tr>
+<tr><td>bambu</td><td>fork tdysart/PandA-bambu, spike/devpanda-macos-testbench</td><td>required: --testbench-style=verilog</td></tr>
+<tr><td>torch-mlir, TensorFlow</td><td>upstream; torch-mlir built in place, with its venv/</td><td>—</td></tr>
+<tr><td>verilator-sst</td><td>tactcomplabs, feature/mdpi-testbench-support</td><td>e422a36 for two instances of a kernel; b4de7ce for visual_wake_words; 9a4f810 for runs longer than a few minutes</td></tr>
+<tr><td>Rev</td><td>tactcomplabs/rev, coproc-ext, with its newlib toolchain</td><td>—</td></tr>
+<tr><td>SST</td><td>core and sst-elements 16.0, elements built from source</td><td>—</td></tr>
+<tr><td>Vanadis compiler</td><td>riscv64-elf-gcc (brew install riscv64-elf-gcc)</td><td>—</td></tr>
+</table>
+<p class="small">The forks and feature branches are kept on purpose. A results.sh run records the commits it used.</p>
+<aside>Handout. The README’s “Needs” section is the source of truth for these.</aside>
+</section>
