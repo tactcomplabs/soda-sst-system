@@ -218,4 +218,55 @@ days on a Vanadis core. The kernel may run 1 billion cycles (`MAX_CYCLES`), not 
 which `visual_wake_words` exceeds on a core. Their reference is TFLite's interpreter, and a result passes within two quantization steps
 as well as within the tolerance ([ModelFormat](ModelFormat.md#why-the-reference-is-required)).
 
-Not measured yet.
+Their record, written by `results.sh` into `meta.txt` exactly as shown. The first run measured every row but
+`visual_wake_words` on the cores, which reached the configurations' 200 million cycles on Rev; the resumed run
+measured those two with the higher limit:
+
+```text
+commit: cbebd67
+date: 2026-12-08 12:00 EST
+sst: SST-Core Version (16.0.0)
+verilator: Verilator 5.052 2026-09-05 rev vUNKNOWN-built20260905
+host: Darwin arm64
+RUNS: 1
+kernels: anomaly_detection keyword_spotting visual_wake_words
+kernels rebuilt from their framework for this run: no
+soda-benchmarks: eb3da87
+soda-opt: c1e883e
+verilator-sst: 9a4f810
+bambu: PandA 2026.11 - Revision 44c3c56a21cd1c22d28fd6377f810aef8d7ebe9d-spike/devpanda-macos-testbench
+torch-mlir: 4350672
+rev: 49d3aa0 (coproc-ext)
+resumed: 2026-12-20 17:25 EST, rerun: visual_wake_words:cores; commit f0b5088, verilator-sst 9a4f810, RUNS 1, MAX_CYCLES 1000000000
+```
+
+### Correctness
+
+Along the same chain as the PolyBench kernels, with TFLite's interpreter in place of PyTorch. The SST runs are exact
+against bambu's native run; the first link compares bambu's native run with TFLite.
+
+| Kernel | Largest error | Tolerance | Absolute tolerance (two quantization steps) |
+|---|---|---|---|
+| anomaly_detection | 0 | 0.001 | 1.74381 |
+| keyword_spotting | 0.00781 | 0.001 | 0.0078125 |
+| visual_wake_words | 0 | 0.001 | 0.0078125 |
+
+`keyword_spotting` passes on the absolute tolerance: its largest error is two quantization steps of its output,
+where TOSA's integer softmax rounds differently from TFLite's.
+
+### Kernel cycles
+
+One run in each setup. With ideal memory the engine's count is bambu's minus 2 for all three, as for PolyBench.
+
+| Kernel | bambu | ideal | no core, L1 | Rev core | Vanadis core |
+|---|---|---|---|---|---|
+| anomaly_detection | 1,122,039 | 1,122,037 | 3,680,766 | 5,049,289 | 5,642,474 |
+| keyword_spotting | 13,740,649 | 13,740,647 | 45,795,001 | 61,811,266 | 67,190,929 |
+| visual_wake_words | 43,165,223 | 43,165,221 | 150,896,076 | 200,642,674 | 209,752,064 |
+
+* **Against ideal memory**, a run takes 3.28 (anomaly_detection) to 3.50 (visual_wake_words) times as many cycles
+  without a core behind the L1, 4.50 (keyword_spotting) to 4.65 (visual_wake_words) on a Rev core and 4.86
+  (visual_wake_words) to 5.03 (anomaly_detection) on a Vanadis core. Without a core and on Rev that is more than
+  any PolyBench kernel's first run (at most 2.78 and 3.39); on Vanadis it is close to gemver's 4.93.
+* **`visual_wake_words` on a core** runs past 200 million cycles, the configurations' default limit, which is why
+  `results.sh tflite` raises it to 1 billion.
