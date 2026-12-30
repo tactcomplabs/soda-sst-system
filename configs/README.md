@@ -212,7 +212,8 @@ sst configs/rev_system.py -- --exe sw/rev/gemm.exe --device gemm --element-dir b
 ```
 
 Options: `--cpu-clock`, `--kernel-clock`, `--mem-latency`, `--read-size`, `--queue-size`, `--max-cycles`, `--stats-file`,
-`--machine`; the kernel's memory: `--heap-target`, `--valid-range`, `--globals` (a kernel's constants); the
+`--machine`; `--calyx` for a kernel from Calyx in the same system
+([HLSGenerators](../docs/HLSGenerators.md#on-a-rev-core)); the kernel's memory: `--heap-target`, `--valid-range`, `--globals` (a kernel's constants); the
 memory system's extent: `--mem-size` (Rev's `memSize`), `--max-heap` (Rev's `maxHeapSize`, an address),
 `--mem-end` (the controller's last address) and `--backend-size`. A kernel memory above 2 GiB needs the last two
 raised as well as `--heap-target` ([Addressing](../docs/Addressing.md#kernel-memory-above-2-gib)).
@@ -240,7 +241,7 @@ cycles.
 | File | Use |
 |---|---|
 | `bambu_model.py` | `add_model(owner, device, element_dir, clock)` makes the kernel's model in an owner's `model` slot with the owner and model at one clock (they must match), and puts its library on `SST_LIB_PATH`; every configuration uses it |
-| `bambu_rev.py` | `add_kernel(cpu, device, element_dir=...)` makes the kernel a coprocessor of a Rev core you built and returns its memory interface to connect to your memory ([Integrating](../docs/Integrating.md)) |
+| `bambu_rev.py` | `add_kernel(cpu, device, element_dir=...)` makes the kernel a coprocessor of a Rev core you built and returns its memory interface to connect to your memory ([Integrating](../docs/Integrating.md)); `add_calyx_kernel` does the same for a kernel from Calyx |
 | `bambu_check.py` | `check(element_dir, ...)`: before the run, checks the kernel's memory lies where the system serves memory, and that the program maps it |
 | `bambu_stats.py` | `output("stats.csv")` / `enable(component)`: the kernel's per-run statistics to CSV ([Integrating](../docs/Integrating.md#statistics) lists them), and `enable_component` for any other component's |
 

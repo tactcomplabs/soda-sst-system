@@ -1,5 +1,6 @@
 #!/bin/bash
-# Build the verilator-sst Direct model of a Calyx kernel, for sodakernel.CalyxKernelHost. Calyx compiles
+# Build the verilator-sst Direct model of a Calyx kernel, for sodakernel.CalyxKernelHost (no core) and
+# sodarev.CalyxKernelRevCoProc (a Rev core). Calyx compiles
 # the kernel with its @external memories as ports on main; the library lands in <out>/build
 # (libverilatorsst<name>Direct.dylib), as scripts/build_kernel.sh does for a bambu kernel.
 #
@@ -11,7 +12,8 @@
 set -e -o pipefail
 
 [ "$#" -eq 3 ] || { echo "Usage: $0 <kernel.futil> <name> <out_dir>" >&2; exit 1; }
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"     # SODA_ROOT, for the verilator-sst source
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$HERE/scripts/env.sh"     # SODA_ROOT, for the verilator-sst source
 VERILATOR_SST_SRC="${VERILATOR_SST_SRC:-$SODA_ROOT/verilator-sst}"
 [ -f "$VERILATOR_SST_SRC/CMakeLists.txt" ] || { echo "ERROR: set VERILATOR_SST_SRC" >&2; exit 1; }
 CALYX="${CALYX:-calyx}"
@@ -40,4 +42,7 @@ cmake -S "$VERILATOR_SST_SRC" -B "$OUT/build" \
   -DENABLE_LINK_HANDLING=OFF \
   > "$OUT/cmake-config.log" 2>&1
 cmake --build "$OUT/build" -j "$(sysctl -n hw.ncpu 2>/dev/null || nproc)" > "$OUT/build.log" 2>&1
+# what a program on a core needs: the order of the arguments and a C header. A kernel C has no types for (not
+# integers of 8 to 64 bits) still runs without a core
+python3 "$HERE/scripts/gen_calyx_api.py" "$FUTIL" "$NAME" "$OUT" || echo "no header for a core: only configs/calyx_kernel.py runs this kernel"
 echo "built: $(find "$OUT/build" -name "libverilatorsst${NAME}Direct*" | head -1)"

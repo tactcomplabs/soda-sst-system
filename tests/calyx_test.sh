@@ -1,12 +1,15 @@
 #!/bin/bash
-# Calyx kernels through CalyxKernelHost (docs/HLSGenerators.md, "Running a Calyx kernel"), from source each time:
+# Calyx kernels without a core and on a Rev core (docs/HLSGenerators.md, "Running a Calyx kernel"), from source each time:
 #
 #   dot    Calyx's own test seq-mem-dot-product, one write: behind an L1 and with no cache
 #   gemm   examples/calyx_gemm, 30500 reads and 500 writes, checked against Python: the same two
 #   and gemm with one expected value changed, which has to be reported as FAILED
+#   rev    gemm as a Rev core's coprocessor (examples/calyx_gemm/gemm_rev.c), three runs on data the program writes,
+#          checked on the core; a wrong result has to be FAILED, and a bad pointer has to stop the run with its
+#          address. Skipped without Rev (REV_SRC's sodarev library, RVCC)
 #
-#   tests/calyx_test.sh        run it after changing CalyxKernelHost, build_calyx_kernel.sh, calyx_kernel.py,
-#                              or the version of Calyx or verilator-sst
+#   tests/calyx_test.sh        run it after changing CalyxKernelEngine or its owners, KernelRevCoProc,
+#                              build_calyx_kernel.sh, gen_calyx_api.py, calyx_kernel.py, or the version of Calyx or verilator-sst
 #
 #   CALYX_LIB  the Calyx checkout (default: calyx beside this repository)
 #   CALYX      its compiler (default: $CALYX_LIB/target/release/calyx)
@@ -62,6 +65,24 @@ run dot_nocache dot dot --no-cache &
 run gemm_l1 gemm gemm &
 run gemm_nocache gemm gemm --no-cache &
 run gemm_wrong gemm wrong &
+
+# rev CASE DEFINES...: gemm_rev.c built with DEFINES, on a Rev core
+rev() {
+  local case="$1"; shift
+  mkdir -p "$W/$case"
+  "$RVCC" -march=rv64gc -static -O1 -I"$W/gemm" -I"$HERE/sw/rev" -I"$REV_SRC/common/syscalls" \
+    '-DKERNEL_H="calyxgemm_kernel.h"' -DKERNEL_RUN=calyxgemm_run "$@" \
+    -o "$W/$case/gemm.exe" "$HERE/examples/calyx_gemm/gemm_rev.c" > "$W/$case.log" 2>&1 || return 0
+  (cd "$W/$case" && sst "$HERE/configs/rev_system.py" -- --calyx --exe gemm.exe --device calyxgemm \
+    --element-dir "$W/gemm") >> "$W/$case.log" 2>&1 || true
+}
+have_rev=0
+if [ -f "$HERE/build/elements/libsodarev.dylib" ] && [ -x "$RVCC" ]; then
+  have_rev=1
+  rev rev_gemm &
+  rev rev_wrong -DCORRUPT &
+  rev rev_badptr -DBAD_POINTER &
+fi
 wait
 
 failed=0
@@ -83,5 +104,26 @@ check dot_nocache PASSED 688
 check gemm_l1 PASSED 234044
 check gemm_nocache PASSED 1006164
 check gemm_wrong FAILED 234044
+
+# check_rev CASE EXPECT [CYCLES]: EXPECT is a regular expression the log must contain
+check_rev() {
+  local line cycles
+  line="$(grep -aE "$2" "$W/$1.log" | head -1 || true)"
+  cycles="$(sed -nE 's/.*kernel cycles per run: ([0-9 ]+).*/\1/p' "$W/$1.log")"
+  if [ -z "$line" ]; then
+    echo "NOT OK $1: no /$2/ ($W/$1.log): $(tail -1 "$W/$1.log")"; failed=$((failed + 1))
+  elif [ -n "${3:-}" ] && [ "$timed" = 1 ] && [ "$cycles" != "$3" ]; then
+    echo "NOT OK $1: kernel cycles $cycles, recorded $3"; failed=$((failed + 1))
+  else
+    echo "ok $1: $line${cycles:+ (kernel cycles per run: $cycles)}"
+  fi
+}
+if [ "$have_rev" = 1 ]; then
+  check_rev rev_gemm '^PASSED' "270164 270164 270164"
+  check_rev rev_wrong '^FAILED'
+  check_rev rev_badptr 'the kernel read 4 bytes at 0x90000000, outside the memory'
+else
+  echo "calyx_test.sh: no Rev coprocessor library or compiler: the Rev cases are skipped"
+fi
 
 [ "$failed" = 0 ] && echo "calyx_test.sh: all cases OK" || { echo "calyx_test.sh: $failed NOT OK"; exit 1; }

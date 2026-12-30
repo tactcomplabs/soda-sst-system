@@ -52,8 +52,11 @@ they are undone.
 | Configs and helpers | the system around the kernel; the static checks; the defaults users see | anything inside the kernel |
 | Programs | the data, the calls, the check against the core's own result | the kernel's memory layout (they reserve it) |
 
-`CalyxKernelHost` is outside these layers: it drives a Calyx kernel's ports itself, with its own memory requests, and
-uses neither the engine nor the Device, only their defaults and `BambuImage.h`
+**Calyx's kernels** have an engine of their own, `CalyxKernelEngine`, with two owners: `CalyxKernelHost` (no core) and
+`CalyxKernelRevCoProc` (Rev). They follow the owner contract below without a Device, since a Calyx kernel has no memory
+of its own to relocate or load. Both engines implement `KernelEngine` (`src/KernelEngine.h`: the arguments, start, step
+and end of a run), and both Rev owners derive from `KernelRevCoProc`, which has the instructions and the START
+sequence, so a change there is a change for bambu's kernels too
 ([HLSGenerators](HLSGenerators.md#running-a-calyx-kernel)).
 
 ## Where each responsibility lives
@@ -123,7 +126,7 @@ If a Vanadis version starts forwarding `setup`, guard against setting up twice; 
 cache. So START is queued; on the next coprocessor tick it calls `FenceMem(hart)` and then an 8-byte `ReadMem` of
 address 0 through the core's own memory controller, and starts the kernel in that read's callback, which Rev
 delivers after every earlier store. This relies on Rev's ordering of `FenceMem`, `ReadMem` and `MemReq` callbacks
-(`src/rev/BambuKernelRevCoProc.cpp`, `ClockTick`). On Vanadis the program does the same with a `fence` before
+(`src/rev/KernelRevCoProc.cpp`, `ClockTick`). On Vanadis the program does the same with a `fence` before
 START.
 
 **Parameters each owner accepts.** The Device reads every parameter for every owner, so the owners reject the ones
@@ -244,7 +247,7 @@ bambu, torch-mlir, Rev) are in [Results](Results.md)'s provenance block, which `
 | The engine (timing, ports, back pressure) | `scripts/results.sh` | every kernel still passes on every path, and ideal memory is still bambu − 2 for all 13 (the engine's key invariant: the script fails if not); compare the tables with [Results](Results.md) |
 | Relocation, the range check, `bambu_check` | `tests/relocate_test.sh` | the 17 Rev and Vanadis cases, including the checks that must stop a run, and the no-core comparisons of request counts (two kernels, two instances) |
 | Several Vanadis cores (`system.py`'s cores, caches, router or processes) | `tests/multicore_openmp.sh`, `tests/mixed_streams.sh` | threads on several cores against upstream's output; a different kernel on each core, and the checks that must stop a run |
-| `CalyxKernelHost`, its scripts, or the version of Calyx or verilator-sst | `tests/calyx_test.sh` | Calyx's kernels ([HLSGenerators](HLSGenerators.md#running-a-calyx-kernel)) still give the right results and the recorded cycles |
+| `CalyxKernelEngine` or its owners, `KernelRevCoProc`, Calyx's scripts, or the version of Calyx or verilator-sst | `tests/calyx_test.sh` | Calyx's kernels ([HLSGenerators](HLSGenerators.md#running-a-calyx-kernel)) still give the right results and the recorded cycles |
 | The read width | `tests/pageend_test.sh <kernels>` | reads at the end of the program's data on Vanadis |
 | An owner, the instructions, the C API, the generated headers | `scripts/example_user.sh`, then `scripts/results.sh` | own programs on both cores, two RoCC units, trmm/symm constants; the generic drivers |
 | The same, for a TensorFlow model or a kernel's constants on Rev | `scripts/example_eels.sh` (about an hour and a half) | EELS from a program of its own on both cores, its weights as constants (`--globals` on Rev, the header on Vanadis), its result against TensorFlow's |

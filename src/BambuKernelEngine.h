@@ -31,6 +31,7 @@
 
 #include <sst/core/statapi/statbase.h>
 
+#include "KernelEngine.h"
 #include "verilatorSSTAPI.h"
 
 // The defaults of the kernel parameters, in one place for the C++: the Config below, BambuKernelDevice and the
@@ -45,7 +46,7 @@
 
 namespace SST::SodaSystem {
 
-class BambuKernelEngine {
+class BambuKernelEngine final : public KernelEngine {
 public:
   using StdMem = SST::Interfaces::StandardMem;
 
@@ -101,12 +102,12 @@ public:
   uint64_t translate(uint64_t a) const {
     return cfg.relocSize && a - cfg.relocFrom < cfg.relocSize ? a - cfg.relocFrom + cfg.relocTo : a;
   }
-  unsigned numArgs() const { return nParams; }
+  unsigned numArgs() const override { return nParams; }
 
   /// Begin a run: reset, then a start pulse, with the argument ports P0.. set to args.
-  void start(const std::vector<uint64_t> &args);
+  void start(const std::vector<uint64_t> &args) override;
   /// One kernel cycle of work; call it halfway between two edges of the model's clock.
-  void step();
+  void step() override;
   /// Offer a memory response; it is consumed (and true returned) when it answers a request of the
   /// engine's, which it always does when the engine owns the memory interface.
   bool handleMem(StdMem::Request *req);
@@ -122,12 +123,12 @@ public:
   /// Write memory through the same interface; nobody waits for the answer.
   void write(uint64_t addr, const std::vector<uint8_t> &data);
 
-  bool running() const { return state == State::Reset || state == State::Run; }
+  bool running() const override { return state == State::Reset || state == State::Run; }
   /// done_port seen and every request answered
-  bool finished() const { return state == State::Finished; }
-  uint64_t cycles() const { return doneCycle - startCycle; }
-  /// requests of the current (or last) run
-  uint64_t reads = 0, writes = 0, ignored = 0, stalls = 0;
+  bool finished() const override { return state == State::Finished; }
+  uint64_t cycles() const override { return doneCycle - startCycle; }
+  /// requests of the current (or last) run, besides KernelEngine's reads and writes
+  uint64_t ignored = 0, stalls = 0;
   /// cycles a request waited on back pressure, summed over the channels (stalls counts the requests)
   uint64_t stallCycles = 0;
 

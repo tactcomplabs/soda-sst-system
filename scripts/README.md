@@ -55,7 +55,7 @@ These are in [`tests/`](../tests/README.md). You do not need them to use a kerne
 |---|---|
 | `prepare_kernel.sh` | makes a kernel's work directory from its model directory: checks `model.json`, links `model_dir`, builds `element/` with `build_kernel.sh`, and builds this repository's SST elements |
 | `build_kernel.sh` | builds the verilator-sst Direct model of a bambu kernel (the element) and installs it where `SST_LIB_PATH` can find it |
-| `build_calyx_kernel.sh` | the same for a kernel from Calyx: compiles it to SystemVerilog and builds its model ([HLSGenerators](../docs/HLSGenerators.md#running-a-calyx-kernel)); you run this one yourself |
+| `build_calyx_kernel.sh` | the same for a kernel from Calyx: compiles it to SystemVerilog, builds its model and, with `gen_calyx_api.py`, writes the C header a program on Rev calls it through ([HLSGenerators](../docs/HLSGenerators.md#running-a-calyx-kernel)); you run this one yourself |
 | `kernel_memory.py`, `kheap_size.py` | where the kernel's own memory is (`kernel_memory.json`), and how much a Vanadis program must reserve for it |
 | `model.py` | reads a model directory's `model.json` ([docs/ModelFormat.md](../docs/ModelFormat.md)), the one reader of the format; refuses a model this repository cannot run, such as one whose check against the framework did not pass |
 | `bambu_image.py` | reads bambu's testbench images (`tb_*.mem`) for the Python tools here |

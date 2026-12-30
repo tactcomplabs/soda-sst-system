@@ -30,9 +30,10 @@ if(NOT EXISTS "${SST_ELEMENTS_SRC}/sst/elements/vanadis/rocc/vroccinterface.h")
   message(FATAL_ERROR "set SST_ELEMENTS_SRC to the src/ directory of an sst-elements source tree")
 endif()
 
-# the kernel engine and the device helper are compiled once and go into both element libraries
+# the kernel engines and the device helper are compiled once and go into both element libraries
 add_library(bambu_engine OBJECT src/BambuKernelEngine.cpp src/BambuKernelEngine.h src/BambuImage.cpp src/BambuImage.h
-  src/BambuKernelDevice.cpp src/BambuKernelDevice.h)
+  src/BambuKernelDevice.cpp src/BambuKernelDevice.h src/KernelEngine.h
+  src/CalyxKernelEngine.cpp src/CalyxKernelEngine.h)
 set_property(TARGET bambu_engine PROPERTY CXX_STANDARD 17)
 set_property(TARGET bambu_engine PROPERTY POSITION_INDEPENDENT_CODE ON)
 target_include_directories(bambu_engine PRIVATE src ${VERILATOR_SST_SRC}/verilator-sst-element ${SST_PREFIX}/include)
@@ -62,7 +63,9 @@ endif()
 set(REV_SRC "${_rev_default}" CACHE PATH "Rev source tree")
 if(EXISTS "${REV_SRC}/include/RevMemCoProc.h")   # coproc-ext: plain Rev has RevCoProc.h but not this
   add_library(sodarev SHARED $<TARGET_OBJECTS:bambu_engine>
-    src/rev/BambuKernelRevCoProc.cpp src/rev/BambuKernelRevCoProc.h)
+    src/rev/KernelRevCoProc.cpp src/rev/KernelRevCoProc.h
+    src/rev/BambuKernelRevCoProc.cpp src/rev/BambuKernelRevCoProc.h
+    src/rev/CalyxKernelRevCoProc.cpp src/rev/CalyxKernelRevCoProc.h)
   set_property(TARGET sodarev PROPERTY CXX_STANDARD 17)
   target_include_directories(sodarev PRIVATE src src/rev ${VERILATOR_SST_SRC}/verilator-sst-element
     ${REV_SRC}/include ${REV_SRC}/common/include

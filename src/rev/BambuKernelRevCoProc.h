@@ -6,35 +6,22 @@
 // interface of its own, joined in the config to the same cache as the Rev core's, so it uses the
 // program's pointers and sees what the core has written. The kernel side is BambuKernelEngine.
 //
-// The commands are custom-0 instructions of Rev's Xcoproc extension (docs/Extension.md): funct7 the
-// command, funct3 = { xd, xs1, xs2 }. The core reads the operands and writes rd itself; this class
-// gets them in Command(). Needs `machine` to include Xcoproc, and a Rev with that extension and
-// with init/setup/finish/complete forwarded to its coprocessor (branch coproc-ext).
-//
-//   0  SETARG   xs1 xs2   rs1 = argument number, rs2 = value (a pointer, for gemm)
-//   1  START    -         when everything the core has queued is done, reset the kernel and
-//                         start it with the arguments set
-//   2  STATUS   xd        rd = 0 not started, 1 running, 2 finished (every request answered)
-//   3  CYCLES   xd        rd = the cycles the last run took
+// The commands and the START sequence are KernelRevCoProc's.
 //
 
 #ifndef _BAMBUKERNELREVCOPROC_H_
 #define _BAMBUKERNELREVCOPROC_H_
 
-#include <deque>
 #include <memory>
-#include <vector>
 
-// Rev's SST.h must come first: verilator-sst has one of the same name and include guard, and Rev's
-// headers need the `using namespace SST::Interfaces` it contains.
-#include "RevMemCoProc.h"
+#include "KernelRevCoProc.h"   // first: it has Rev's SST.h
 
 #include "BambuKernelDevice.h"
 #include "BambuKernelEngine.h"
 
 namespace SST::SodaSystem {
 
-class BambuKernelRevCoProc final : public SST::RevCPU::RevMemCoProc {
+class BambuKernelRevCoProc final : public KernelRevCoProc {
 public:
   // clang-format off
   SST_ELI_REGISTER_SUBCOMPONENT(
@@ -80,37 +67,10 @@ public:
   void complete(unsigned int phase) override;
   void finish() override;
 
-  bool Command(const SST::RevCPU::RevCoProcCmd &cmd, uint64_t &result) override;
-  /// the instructions come through the Xcoproc extension, not as unknown instructions
-  bool IssueInst(const SST::RevCPU::RevFeature *, SST::RevCPU::RevRegFile *, SST::RevCPU::RevMem *, uint32_t) override {
-    return false;
-  }
-  bool Reset() override { return true; }
-  bool Teardown() override { return true; }
-  bool ClockTick(SST::Cycle_t cycle) override;
-  /// the core may finish while a kernel is still running only if the program lets it
-  bool IsDone() override { return starts.empty() && !syncing && !engine->running(); }
-
 private:
-  struct Start {
-    std::vector<uint64_t> args; ///< the arguments as they were set when START executed
-    SST::RevCPU::RevMem *mem;
-    unsigned hart;
-  };
-
   void HandleMemory(StdMem::Request *req) override;
-  bool MemClock(SST::Cycle_t cycle) override;
 
   std::unique_ptr<BambuKernelDevice> dev;
-  BambuKernelEngine *engine = nullptr; ///< dev's
-
-  std::deque<Start> starts; ///< START commands not begun yet
-  std::vector<uint64_t> args;
-
-  // a START waits for what the core has queued: a fence and a read through the core's controller
-  bool syncing = false;
-  uint64_t syncBuf = 0;
-  bool everStarted = false, reported = false;
 };
 
 } // namespace SST::SodaSystem

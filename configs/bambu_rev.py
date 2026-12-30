@@ -29,6 +29,7 @@ What the system around it must provide:
   * the kernel's model library, built by scripts/build_kernel.sh (scripts/package_kernel.sh makes
     both that and the program's header).
 """
+import json
 import os
 import sys
 
@@ -82,4 +83,27 @@ def add_kernel(cpu, device, element_dir, kernel_clock=bambu_model.KERNEL_CLOCK, 
     if globals_file:
         cp.addParams({"globalsFile": os.path.abspath(globals_file)})
     bambu_model.add_model(cp, device, md, kernel_clock)
+    return cp.setSubComponent("memory", "memHierarchy.standardInterface")
+
+
+def add_calyx_kernel(cpu, device, element_dir, kernel_clock=bambu_model.KERNEL_CLOCK, verbose=0,
+                     max_cycles=bambu_model.MAX_CYCLES, stats=False, valid_range=None):
+    """Make the Calyx kernel `device` (scripts/build_calyx_kernel.sh) a coprocessor of the RevCPU component `cpu`.
+
+    The same as add_kernel, with the same parameters where they apply, and the same return value. A Calyx kernel has
+    no memory of its own in the system, so there is nothing to relocate, preload or check before the run.
+    """
+    md = os.path.abspath(element_dir)
+    bambu_model.add_library(md)
+    with open(os.path.join(md, "kernel_memories.json")) as f:
+        memories = [m["name"] for m in json.load(f)]
+
+    cpu.addParams({"enableCoProc": 1})
+    cp = cpu.setSubComponent("co_proc", "sodarev.CalyxKernelRevCoProc")
+    if stats:
+        bambu_stats.enable_component(cp, ["kernel_cycles", "kernel_reads", "kernel_writes"])
+    cp.addParams({"verbose": verbose, "maxCycles": max_cycles, "memories": ",".join(memories)})
+    if valid_range:
+        cp.addParams({"validStart": valid_range[0], "validEnd": valid_range[1]})
+    bambu_model.add_model(cp, device, md, kernel_clock).addParams({"clockPort": "clk"})
     return cp.setSubComponent("memory", "memHierarchy.standardInterface")

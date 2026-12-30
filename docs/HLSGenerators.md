@@ -11,7 +11,7 @@ move quickly; check a tool's repository before relying on a detail here.
 
 Calyx is the easiest generator to put behind verilator-sst. It emits plain SystemVerilog, floating point
 included, and its `go`/`done` interface is close to what `BambuKernelHost` drives; `CalyxKernelHost` runs its
-kernels ([Running a Calyx kernel](#running-a-calyx-kernel)). Its weak point is the front end: Calyx is an IR,
+kernels without a core and `CalyxKernelRevCoProc` on a Rev core ([Running a Calyx kernel](#running-a-calyx-kernel)). Its weak point is the front end: Calyx is an IR,
 and its C-like and Python front ends are niche or experimental.
 
 - **Calyx**: fastest route to a second kernel source. Pick it when reusing the host's interface matters most.
@@ -105,8 +105,8 @@ memories end as the expect file says. Calyx's `tests/correctness/seq-mem-dot-pro
 to try.
 
 `tests/calyx_test.sh` does all of this for that kernel and for an integer GEMM (`examples/calyx_gemm`), with and
-without a cache, and checks the results and cycle counts. Run it after changing the host, its scripts, or the
-version of Calyx. It looks for the checkout in `calyx` beside this repository (`CALYX_LIB` for another place) and
+without a cache and on a Rev core, and checks the results and cycle counts. Run it after changing the C++, the
+scripts, or the version of Calyx. It looks for the checkout in `calyx` beside this repository (`CALYX_LIB` for another place) and
 prints the commands to make one if it is missing.
 
 - **Memories as ports**: the build compiles with `external-to-ref`, so each external memory `m` is the ports
@@ -114,7 +114,39 @@ prints the commands to make one if it is missing.
 - **Any memory latency**: the kernel waits on `m_done`, so the host answers whenever the memory system does.
 - **`--x-initial 0`**: Calyx leaves a read-only memory's write ports undriven, and a random value there would
   read as writes.
-- **Not handled**: memories of more than one dimension, non-integer data, and a Vanadis or Rev core.
+- **Not handled**: memories of more than one dimension, non-integer data, and a Vanadis core.
+
+#### On a Rev core
+
+Use it when a program should start the kernel on data of its own. The kernel is a coprocessor of the core, started by
+the same instructions as a bambu kernel ([HOWTO-Rev](HOWTO-Rev.md) has what Rev needs), and its arguments are the
+addresses of its memories, in the order the kernel declares them. `build_calyx_kernel.sh` also writes
+`<device>_kernel.h` in the element directory, with `<device>_run` and `<device>_start` for the program. Calyx's
+kernels have no memory of their own, so nothing has to be reserved or moved.
+
+```bash
+$RVCC -march=rv64gc -static -O1 -I<element> -Isw/rev -I$REV_SRC/common/syscalls -o prog.exe prog.c
+SST_LIB_PATH=build/elements sst configs/rev_system.py -- --calyx --exe prog.exe --device <device> --element-dir <element>
+```
+
+`examples/calyx_gemm/gemm_rev.c` is a program to copy. In a system of your own, `bambu_rev.add_calyx_kernel` takes the
+place of `add_kernel`.
+
+#### An integer GEMM from Calyx and from bambu
+
+The same loop (20 x 25 x 30, 32-bit integers), hand-scheduled in Calyx (`examples/calyx_gemm`) and compiled from C by
+bambu. Kernel cycles, measured by hand with Calyx `e1bca4b`; `tests/calyx_test.sh` checks Calyx's column but the first
+row. The Rev row is each of three runs, all the same, since the program has just written the data into the L1.
+
+| Setup | Calyx | bambu | Calyx / bambu |
+| --- | --- | --- | --- |
+| ideal memory (Calyx: its own, in plain Verilator) | 98,664 | 34,020 | 2.9 |
+| no core, L1, 50 ns | 234,044 | 110,825 | 2.1 |
+| Rev core | 270,164 | 147,520 | 1.8 |
+| no core, no cache, 50 ns | 1,006,164 | 906,520 | 1.1 |
+
+The Calyx kernel takes more steps of its own around each access, so the slower the memory, the less that matters. It
+is one schedule written by hand, without pipelining: the table says what these two kernels do, not what the tools can.
 
 ## XLS
 
