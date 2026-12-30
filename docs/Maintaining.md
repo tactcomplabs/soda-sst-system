@@ -52,6 +52,10 @@ they are undone.
 | Configs and helpers | the system around the kernel; the static checks; the defaults users see | anything inside the kernel |
 | Programs | the data, the calls, the check against the core's own result | the kernel's memory layout (they reserve it) |
 
+`CalyxKernelHost` is outside these layers: it drives a Calyx kernel's ports itself, with its own memory requests, and
+uses neither the engine nor the Device, only their defaults and `BambuImage.h`
+([HLSGenerators](HLSGenerators.md#running-a-calyx-kernel)).
+
 ## Where each responsibility lives
 
 Some responsibilities are implemented more than once. A change to one place must be made to all of them.
@@ -65,7 +69,7 @@ Some responsibilities are implemented more than once. A change to one place must
 | the kernel's clock | the owner's `clockFreq` and the model's `clockFreq` | `configs/bambu_model.py`'s `add_model`, which every configuration uses, sets both from one value; a configuration that makes the model by hand must do the same (the C++ cannot check it) |
 | defaults: `maxCycles` 200,000,000, `queueSize` 4, the clock 1 GHz | `BAMBU_KERNEL_DEFAULT_*` in `src/BambuKernelEngine.h` (the Config, the Device, the parameter docs) and `KERNEL_CLOCK`, `MAX_CYCLES`, `QUEUE_SIZE` in `configs/bambu_model.py` (every configuration, `bambu_rev`) | one place per language, each pointing at the other |
 | the model subcomponent, its parameters and `SST_LIB_PATH` | `configs/bambu_model.py` (`add_model`, `add_library`) | one place: every configuration and `bambu_rev` use it |
-| the Vanadis compile flags | `sw/Makefile`, `polybench_vanadis.sh`, `polybench_vanadis_multi.sh`, `polybench_vanadis_mixed.sh`, `pageend_test.sh`, `example_user.sh` (`-O1`, the others `-O2`), `package_kernel.sh`'s `USE.txt` | nothing |
+| the Vanadis compile flags | `sw/Makefile`, `polybench_vanadis.sh`, `polybench_vanadis_multi.sh`, `polybench_vanadis_mixed.sh`, `pageend_test.sh`, `example_user.sh` and `example_eels.sh` (`-O1`, the others `-O2`), `package_kernel.sh`'s `USE.txt` | nothing |
 | `REV_SRC` / `RVCC` defaults | `scripts/env.sh`, and again in the Rev scripts, `sw/rev/Makefile`, `CMakeLists.txt` | the same literal strings |
 | the 13 kernel names, and the TFLite models' | `results.sh`, `results_tables.py`, README | nothing |
 
@@ -183,7 +187,7 @@ ownership, so read it before moving work from one repository to another.
 
 | Repository | Owns | The version in use |
 |---|---|---|
-| **soda-benchmarks** | the kernels (`benches/`, `models/`, `examples/`); the flow from a framework to bambu (Makefiles, `scripts/mkinc/`, `sb_cli`); the test data and PyTorch's result (`torchscript.py --emit-testdata`); bambu's testbench on real inputs and the check against PyTorch (`gen_bambu_tb.py`, `check_golden.py`); the same for a TensorFlow model (`tf_testdata.py`, EELS' `make model`) and a TFLite one (`tflite_testdata.py`, `scripts/mkinc/tflite_model.mk`); the model directory's `model.json` (`write_model_json.py`); a closed-box check that bambu's testbench runs under SST (`scripts/verilator_sst_devpanda_tb.sh`); the Verilator and verilator-sst options both SST builds use (`scripts/verilator_sst_options.sh`) | the fork `tdysart/soda-benchmarks`, branch `tjd-verilator-sst` (eb3da87), with `pnnl/soda-benchmarks` `main` merged in |
+| **soda-benchmarks** | the kernels (`benches/`, `models/`, `examples/`); the flow from a framework to bambu (Makefiles, `scripts/mkinc/`, `sb_cli`); the test data and PyTorch's result (`torchscript.py --emit-testdata`); bambu's testbench on real inputs and the check against PyTorch (`gen_bambu_tb.py`, `check_golden.py`); the same for a TensorFlow model (`tf_testdata.py`, EELS' `make model`) and a TFLite one (`tflite_testdata.py`, `scripts/mkinc/tflite_model.mk`); the model directory's `model.json` (`write_model_json.py`); a closed-box check that bambu's testbench runs under SST (`scripts/verilator_sst_devpanda_tb.sh`); the Verilator and verilator-sst options both SST builds use (`scripts/verilator_sst_options.sh`) | the fork `tdysart/soda-benchmarks`, branch `tjd-verilator-sst` (eb3da87; 9c0e7c5 for int32 kernels), with `pnnl/soda-benchmarks` `main` merged in |
 | **soda-opt** | MLIR to an outlined kernel for bambu; the kernel's argument order; the C testbench | `pnnl/soda-opt` `main` (c1e883e), built against the flow's LLVM 19.1.5 |
 | **bambu** | HLS: the Verilog with the native memory ports; the pure-Verilog testbench (`--testbench-style=verilog`) and its memory images | the fork `tdysart/PandA-bambu`, branch `spike/devpanda-macos-testbench` (PandA 2026.11), on `ferrandi/PandA-bambu` `dev/panda` (4e1b2aef9); the testbench, the macOS port and the sized address parameters are not upstream |
 | **torch-mlir**, **TensorFlow** | the front ends: a model to MLIR | upstream builds |
@@ -239,6 +243,8 @@ bambu, torch-mlir, Rev) are in [Results](Results.md)'s provenance block, which `
 |---|---|---|
 | The engine (timing, ports, back pressure) | `scripts/results.sh` | every kernel still passes on every path, and ideal memory is still bambu − 2 for all 13 (the engine's key invariant: the script fails if not); compare the tables with [Results](Results.md) |
 | Relocation, the range check, `bambu_check` | `tests/relocate_test.sh` | the 17 Rev and Vanadis cases, including the checks that must stop a run, and the no-core comparisons of request counts (two kernels, two instances) |
+| Several Vanadis cores (`system.py`'s cores, caches, router or processes) | `tests/multicore_openmp.sh`, `tests/mixed_streams.sh` | threads on several cores against upstream's output; a different kernel on each core, and the checks that must stop a run |
+| `CalyxKernelHost`, its scripts, or the version of Calyx or verilator-sst | `tests/calyx_test.sh` | Calyx's kernels ([HLSGenerators](HLSGenerators.md#running-a-calyx-kernel)) still give the right results and the recorded cycles |
 | The read width | `tests/pageend_test.sh <kernels>` | reads at the end of the program's data on Vanadis |
 | An owner, the instructions, the C API, the generated headers | `scripts/example_user.sh`, then `scripts/results.sh` | own programs on both cores, two RoCC units, trmm/symm constants; the generic drivers |
 | The same, for a TensorFlow model or a kernel's constants on Rev | `scripts/example_eels.sh` (about an hour and a half) | EELS from a program of its own on both cores, its weights as constants (`--globals` on Rev, the header on Vanadis), its result against TensorFlow's |
@@ -247,14 +253,15 @@ bambu, torch-mlir, Rev) are in [Results](Results.md)'s provenance block, which `
 | The flow, or a dependency's version | `FRESH=1 scripts/results.sh` | every kernel rebuilt from PyTorch and measured |
 | The docs | `scripts/check_doc_links.py` | every relative link and section link resolves |
 
-**Everything, before a release:** `FRESH=1 scripts/results.sh`, `tests/relocate_test.sh`, `scripts/example_user.sh`,
-`scripts/example_memcoproc.sh`, then compare `build/results/tables.md` with [Results](Results.md) and update it if a
+**Everything, before a release:** `FRESH=1 scripts/results.sh`, `tests/relocate_test.sh`, `tests/multicore_openmp.sh`,
+`tests/mixed_streams.sh`, `tests/calyx_test.sh`, `scripts/example_user.sh`, `scripts/example_memcoproc.sh`, then compare `build/results/tables.md` with [Results](Results.md) and update it if a
 number changed for a reason you understand.
 
 **Not covered by any script:**
 
 * the statistics (`--stats-file`, `bambu_stats`), except by hand;
-* the fatal paths: SETARG beyond the kernel's arguments, START while running, `maxCycles`;
+* the fatal paths: SETARG beyond the kernel's arguments, START while running, `maxCycles`, a kernel with inputs that nothing
+  drives (checked by hand);
 * the ideal memory with relocation; a kernel built at another base through `BAMBU_BASE_ADDRESS`, in `kernel.py` or
   `kernel_pair.py` (checked by hand: gemm built at 0x50000000 passes in both);
 * the owners' rejection of wrong parameters (checked by hand);
@@ -263,8 +270,8 @@ number changed for a reason you understand.
 * a numeric regression: `results.sh` fails on a run that does not pass, not on a number that changed.
 
 **Every script judges its runs:** the ones that show a run's output through a filter source `scripts/judge.sh`, so a
-run that prints FAILED, FATAL, MISMATCH or no PASSED makes the script exit 1, naming it, after the remaining runs. `results.sh`
-and `tests/relocate_test.sh` judge their own. `tests/pageend_test.sh` and `tests/rev_limits.sh` are observations,
+run that prints FAILED, FATAL, MISMATCH or no PASSED makes the script exit 1, naming it, after the remaining runs. `results.sh`,
+`tests/relocate_test.sh`, `tests/multicore_openmp.sh`, `tests/mixed_streams.sh` and `tests/calyx_test.sh` judge their own. `tests/pageend_test.sh` and `tests/rev_limits.sh` are observations,
 read by eye.
 
 ## Known issues

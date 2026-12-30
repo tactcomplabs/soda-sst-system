@@ -237,7 +237,7 @@ To add a kernel of your own, copy that one:
    dataset table of its own). `python -m sb_cli list` (README, [Needs](../README.md#needs)) then shows it; nothing else is registered.
 2. `scripts/polybench_host.sh <name>`: it passes `--dataset MINI --dtype float32 --device nangate45 --clock_period 5
    --flow baseline` to `sb_cli init`, so the kernel needs a `MINI` entry and float32 (the test data also supports int32,
-   with soda-benchmarks' `int32-dtype` branch, and float64, which is not tried). For another dataset size or data type, edit that `sb_cli init` line; the
+   with soda-benchmarks 9c0e7c5 or later, and float64, which is not tried). For another dataset size or data type, edit that `sb_cli init` line; the
    clock period, target library and bambu's other settings are set with environment variables
    ([Overview, "The bambu side"](Overview.md#the-bambu-side)). Use a work directory of its own (the script's second
    argument) for a variant, since `build/<name>/` is reused.

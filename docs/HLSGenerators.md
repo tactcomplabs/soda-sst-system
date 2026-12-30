@@ -2,7 +2,7 @@
 
 A survey of the high-level synthesis tools that could feed kernels into the verilator-sst flow instead of
 soda-opt and bambu, with short notes on running a Calyx kernel. It stands on its own: the rest of this
-repository's documentation covers the bambu flow only.
+repository's documentation covers the bambu flow and only points here for Calyx.
 
 The survey reflects each project's main branch, documentation and releases as of 2026-12-14. These projects
 move quickly; check a tool's repository before relying on a detail here.

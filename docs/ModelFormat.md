@@ -76,8 +76,7 @@ bicg, as soda-benchmarks would describe it:
 | `name` | the kernel's name: the prefix of the C API (`bicg_run`) | `gen_kernel_api.py` |
 | `source` | where the model came from. Informational: never acted on | — |
 | `parameters` | one entry per argument, **in the order the kernel takes them** (`P0`, `P1`, ...) | `gen_kernel_api.py` |
-| `parameters[].name` | the name in the framework, if it has one (PyTorch's `forward()` names its inputs, not its results; a TensorFlow
-graph names both); otherwise `p0`, `p1`, ... for inputs and `out`, `out0`, `out1`, ... for results | the C API's parameter names |
+| `parameters[].name` | the name in the framework, if it has one (PyTorch's `forward()` names its inputs, not its results; a TensorFlow graph names both); otherwise `p0`, `p1`, ... for inputs and `out`, `out0`, `out1`, ... for results | the C API's parameter names |
 | `parameters[].role` | `input`, `output`, or `inout` (read and written) | the C API (results last), the drivers' checks |
 | `parameters[].type`, `shape` | element type (`float32`, `float64` or `int32`; others are refused) and shape; `[]` for a scalar | the C API's types and sizes (`BICG_A_ELEMS`) |
 | `parameters[].position` | the argument's place in the framework's own signature, results after inputs. The C API presents the arguments in this order and hides the kernel's | `gen_kernel_api.py` |

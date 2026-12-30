@@ -9,8 +9,8 @@
 <div class="orow"><p class="k">PyTorch check</p><p class="v">OK: 500 elements</p><p class="v2">largest error 2.34e-07</p></div>
 <div class="orow"><p class="k">No core, ideal memory</p><p class="v">PASSED: 123482</p><p class="v2">bambu − 2</p></div>
 <div class="orow"><p class="k">No core, L1, 50 ns, 3 runs</p><p class="v">286132 273417 272327</p><p class="v2">the first run is cold</p></div>
-<div class="orow"><p class="k">Vanadis core, 3 runs</p><p class="v">455281 425574 425582</p><p class="v2">PASSED; the first run maps pages</p></div>
-<div class="orow" style="border-bottom:none"><p class="k">Rev core, 3 runs</p><p class="v">351404 347470 346083</p><p class="v2">PASSED; no MMU</p></div>
+<div class="orow"><p class="k">Vanadis core, 3 runs</p><p class="v">455280 425639 425580</p><p class="v2">PASSED; the first run maps pages</p></div>
+<div class="orow" style="border-bottom:none"><p class="k">Rev core, 3 runs</p><p class="v">351258 347470 346009</p><p class="v2">PASSED; no MMU</p></div>
 </div>
 <p class="small">Kernel cycles from the README’s run. Runs are deterministic: the same build gives the same counts. gemm_mini.sh uses hand-written gemm programs, so its core numbers differ slightly from the generic driver’s in Results.</p>
 <aside>Walk the live terminal if the run finished; this slide is the backup. Each line maps to a map region: the first two come from the model directory, the rest from SST runs in build/gemm/.</aside>

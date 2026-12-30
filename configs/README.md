@@ -21,8 +21,9 @@ Why you would choose one core over another is in [Overview](../docs/Overview.md#
 |---|---|---|---|
 | check the SST install and have a reference for memory latency | [`baseline.py`](#baselinepy) | none (a traffic generator) | none |
 | check a kernel's RTL on a memory system, no core | [`kernel.py`](#kernelpy) | none | `BambuKernelHost`, a component of its own |
+| run a kernel from Calyx instead of bambu, no core | `calyx_kernel.py` ([HLSGenerators](../docs/HLSGenerators.md#running-a-calyx-kernel)) | none | `CalyxKernelHost`, a component of its own |
 | run two kernels at once on one memory | [`kernel_pair.py`](#kernel_pairpy) | none | two stand-alone components |
-| run a program on a RISC-V core that calls the kernel | [`system.py`](#systempy) | Vanadis | a RoCC accelerator (1 to 4) |
+| run a program on a RISC-V core that calls the kernel | [`system.py`](#systempy) | Vanadis (one or several cores) | a RoCC accelerator (1 to 4 per core) |
 | the same on Rev | [`rev_system.py`](#rev_systempy) | Rev | the core's coprocessor (1) |
 | see what a Rev program does by itself (heap and stack limits) | [`rev_plain.py`](#rev_plainpy) | Rev | none |
 
@@ -123,7 +124,8 @@ The program must be linked with each kernel's memory: `-Wl,--defsym=KHEAP=<addre
 for further kernels) with `sw/link.ld`, as in [HOWTO-Vanadis](../docs/HOWTO-Vanadis.md#3-call-the-kernel-from-your-own-program);
 `bambu_check` stops the run if it is not, and prints the flags. Other options:
 `--kernel DEVICE:MODEL_DIR[:TARGET]` (a further kernel, on the next RoCC unit), `--heap-target`, `--read-size`,
-`--queue-size`, `--cpu-clock`, `--kernel-clock`, `--max-cycles`, `--stats-file`, `--stop-at`, `--verbose`, `--cores`.
+`--queue-size`, `--cpu-clock`, `--kernel-clock`, `--max-cycles`, `--stats-file`, `--stop-at`, `--verbose`, `--cores`, `--per-core`
+and `--l2-ways` (both below).
 
 **Several cores (`--cores N`).** Use it to run a multithreaded program, where the threads share the memory system
 with the kernels. Each further core is a copy of core 0: its own TLBs, L1I, L1D and private L2, on the same router
@@ -169,7 +171,7 @@ not in the same physical pages: the OS gives out pages in the order the processe
 physical address, and at 1 MB and 16 ways a page can land in only one sixteenth of its sets, so a process whose pages
 crowd into a few of them misses in its own L2 where the others hit, and its kernel waits on memory for longer. With
 `anomaly_detection` on four cores this made one core's kernel far slower than the other three, which matched the
-one-core run; with a 256-way L2 (64 sets, one page's worth, so no page can crowd any set) all four matched it. Which
+one-core run; with a 256-way L2 (`--l2-ways 256`: 64 sets, one page's worth, so no page can crowd any set) all four matched it. Which
 core is hit depends on the order of page faults, so report every core, and suspect page placement before contention
 when one core stands apart.
 

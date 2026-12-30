@@ -19,6 +19,10 @@ This repository replaces the testbench with a system. A core (or a stand-in for 
 buffers, starts the kernel, waits for it and checks the result, while the kernel's hardware sits
 on the memory system like any other device.
 
+The kernels come from bambu. A kernel from another HLS generator, [Calyx](https://github.com/calyxir/calyx), also runs
+here, without a core only: [docs/HLSGenerators.md](docs/HLSGenerators.md) says how, and compares the other generators
+that could be used. Everything else in these docs is about bambu's kernels.
+
 ![From a kernel to a system: the build flow, the engine and its three owners, and your own system](docs/img/flow_and_hosts.svg)
 
 ## Where to start
@@ -37,9 +41,11 @@ side and have not used SST, its [SST in brief](docs/Overview.md#sst-in-brief) ex
 | run another PolyBench kernel, with or without a core | [Use](#use) below; [scripts/](scripts/README.md) |
 | know which SST system does what (no core, Vanadis core, Rev core), with pictures | [configs/](configs/README.md) |
 | run a kernel on a Vanadis core, step by step | [docs/HOWTO-Vanadis.md](docs/HOWTO-Vanadis.md) |
+| run a kernel on each of several Vanadis cores | [docs/HOWTO-Vanadis.md, "A kernel on every core"](docs/HOWTO-Vanadis.md#6-a-kernel-on-every-core) |
 | run a kernel on a Rev core, step by step | [docs/HOWTO-Rev.md](docs/HOWTO-Rev.md) |
 | put a kernel in an SST system of my own | [docs/OwnSystem.md](docs/OwnSystem.md) |
 | call a kernel from my own C program (the reference for both) | [docs/Integrating.md](docs/Integrating.md); `examples/rev_user/` |
+| run a kernel from Calyx, or compare HLS generators besides bambu | [docs/HLSGenerators.md](docs/HLSGenerators.md) |
 | write my own coprocessor on Rev's `RevMemCoProc` | [examples/rev_memcoproc](examples/rev_memcoproc/README.md) |
 | move the kernel's memory, or understand its address checks | [docs/Addressing.md](docs/Addressing.md) |
 | write programs for the cores | [sw/](sw/README.md) |
@@ -51,13 +57,13 @@ side and have not used SST, its [SST in brief](docs/Overview.md#sst-in-brief) ex
 
 | Path | Holds |
 |---|---|
-| [`src/`](src/) | the SST element libraries, built into `build/elements`: `sodakernel` (the elements `BambuKernelHost` and `BambuKernelRoCC`) and, needing Rev, `sodarev` (`src/rev/`: `BambuKernelRevCoProc`) and `sodaexample` (`examples/rev_memcoproc`). The engine and its `BambuKernelDevice` helper are compiled into both |
+| [`src/`](src/) | the SST element libraries, built into `build/elements`: `sodakernel` (the elements `BambuKernelHost` and `BambuKernelRoCC`, and `CalyxKernelHost` for Calyx's kernels) and, needing Rev, `sodarev` (`src/rev/`: `BambuKernelRevCoProc`) and `sodaexample` (`examples/rev_memcoproc`). The engine and its `BambuKernelDevice` helper are compiled into `sodakernel` and `sodarev` |
 | [`configs/`](configs/README.md) | the SST systems, with a picture of each, and helpers for your own |
 | [`sw/`](sw/README.md) | programs for the Vanadis and Rev cores, and the kernel C API |
 | [`scripts/`](scripts/README.md) | the flow: PyTorch to Verilog to SST, packaging, tests |
-| [`examples/`](examples/) | [`rev_user`](examples/rev_user/README.md) (a kernel from your own program, on either core) and [`rev_memcoproc`](examples/rev_memcoproc/README.md) (your own coprocessor on Rev) |
-| [`docs/`](docs/) | [`Overview.md`](docs/Overview.md) (start here), `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md) (the decisions and why), [`Maintaining.md`](docs/Maintaining.md) (for changing it), [`Results.md`](docs/Results.md), [`Integrating.md`](docs/Integrating.md), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md); `img/` has the pictures |
-| [`tests/`](tests/) | checks of specific behaviour (relocation, page boundaries, Rev's heap and stack limits); not needed to use a kernel |
+| [`examples/`](examples/) | [`rev_user`](examples/rev_user/README.md) (a kernel from your own program, on either core) and [`rev_memcoproc`](examples/rev_memcoproc/README.md) (your own coprocessor on Rev); `calyx_gemm` generates an integer GEMM for Calyx |
+| [`docs/`](docs/) | [`Overview.md`](docs/Overview.md) (start here), `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md) (the decisions and why), [`Maintaining.md`](docs/Maintaining.md) (for changing it), [`Results.md`](docs/Results.md), [`Integrating.md`](docs/Integrating.md), [`ModelFormat.md`](docs/ModelFormat.md) (what a kernel's model directory holds), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md), [`HLSGenerators.md`](docs/HLSGenerators.md) (generators besides bambu, and Calyx's kernels); `img/` has the pictures, [`tutorial/`](docs/tutorial/README.md) a talk that introduces the flow |
+| [`tests/`](tests/README.md) | checks of specific behaviour (relocation, page boundaries, several cores, Rev's heap and stack limits, Calyx's kernels); not needed to use a kernel |
 
 ## Needs
 
@@ -102,7 +108,8 @@ it up. A build that does not find Rev prints `Rev not found at ...` and skips th
   memory grows every cycle.
 * [soda-benchmarks](https://github.com/tdysart/soda-benchmarks/tree/tjd-verilator-sst) at commit eb8661d or
   later (`sb_cli`'s `bambu-tb` backend, which writes `model.json`; EELS' `make model`; the verilator-sst options
-  `scripts/build_kernel.sh` sources), or eb3da87 or later for the TFLite models' `make model`, with its toolchain
+  `scripts/build_kernel.sh` sources), eb3da87 or later for the TFLite models' `make model`, or 9c0e7c5 or later for
+  int32 kernels, with its toolchain
   (soda-opt, bambu, torch-mlir; TensorFlow and tf-opt for EELS and the TFLite models). How to install the toolchain is soda-benchmarks' job: see its `docs/ModelConversionTools.md`. This
   repository needs torch-mlir built in place (`$TORCH_MLIR_DIR/venv` and
   `$TORCH_MLIR_DIR/build/tools/torch-mlir/python_packages`), as that guide builds it.
@@ -115,6 +122,8 @@ it up. A build that does not find Rev prints `Rev not found at ...` and skips th
 * For Rev: the [`coproc-ext`](https://github.com/tactcomplabs/rev/tree/coproc-ext) branch of
   `tactcomplabs/rev`, built and installed (it adds the `Xcoproc` extension, `RevMemCoProc`, and forwards
   init/setup/finish/complete to a coprocessor), and Rev's newlib RISC-V toolchain (`RVCC`).
+* For Calyx's kernels only: a Calyx checkout and a Rust toolchain
+  ([docs/HLSGenerators.md](docs/HLSGenerators.md#running-a-calyx-kernel)).
 * For Vanadis: `riscv64-elf-gcc`, a freestanding RISC-V compiler (`brew install riscv64-elf-gcc`). It is not
   Rev's newlib `riscv64-unknown-elf-gcc`; Vanadis programs use no libc.
 
@@ -144,10 +153,10 @@ BambuKernelHost: PASSED: 123482 kernel cycles, 34555 reads, 4536 writes ..., 0 o
 == --mem-latency 50ns --runs 3
 BambuKernelHost: kernel cycles per run: 286132 273417 272327
 == core + kernel (Vanadis)
-gemm on the kernel, kernel cycles per run: 455281 425574 425582
+gemm on the kernel, kernel cycles per run: 455280 425639 425580
 PASSED
 == Rev core + kernel
-gemm on the kernel, kernel cycles per run: 351404 347470 346083
+gemm on the kernel, kernel cycles per run: 351258 347470 346009
 PASSED
 ```
 
@@ -182,7 +191,9 @@ controller.
 
 All 13 PolyBench kernels (MINI, float32) run on real PolyBench data, checked against PyTorch, on the
 no-core path, as a coprocessor of a Rev core and as a RoCC accelerator of a Vanadis core, through
-programs generated from bambu's testbench; up to four kernels, the same or different, run at once on one Vanadis core, and two on the no-core path. Programs call a kernel
+programs generated from bambu's testbench; up to four kernels, the same or different, run at once on one Vanadis core, and two on the no-core path. Several Vanadis cores can each run a program on
+kernels of their own (`--per-core`). The TensorFlow model EELS and three TFLite models run on the same three paths
+([Overview](docs/Overview.md#the-bambu-side)). Programs call a kernel
 through a generated C header, in a system the user configures (`examples/rev_user/`). The core
 works while the kernel runs (`scripts/overlap.sh`). Per-run counters are SST statistics.
 

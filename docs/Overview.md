@@ -86,7 +86,7 @@ to check that two kernels share one memory correctly before any software is invo
 | **Configuration** | `configs/kernel.py` | `configs/system.py` | `configs/rev_system.py` |
 | **Script** | `polybench_host.sh` | `polybench_vanadis.sh`, `polybench_vanadis_multi.sh`, `polybench_vanadis_mixed.sh` | `polybench_rev.sh` |
 | **Step by step** | — | [HOWTO-Vanadis](HOWTO-Vanadis.md) | [HOWTO-Rev](HOWTO-Rev.md) |
-| **Kernels per system** | 1 or 2 (`kernel_pair.py`) | 1 to 4, one per RoCC unit | 1 (Rev takes one coprocessor per core) |
+| **Kernels per system** | 1 or 2 (`kernel_pair.py`) | 1 to 4 per core, one per RoCC unit; several cores with `--per-core` | 1 (Rev takes one coprocessor per core) |
 | **Program** | none: bambu's test image | freestanding C, no libc (`riscv64-elf-gcc`) | newlib C (Rev's toolchain), but no `printf`/`malloc` |
 | **Kernel addresses** | physical | virtual, through the core's data TLB | the program's addresses, passed straight to memory |
 | **Address space** | the memory you configure | 2 GiB | up to 128 GiB tested |
@@ -156,7 +156,7 @@ directory of its own (`scripts/polybench_host.sh <kernel> <work_dir>`; `polybenc
 | base address | 0x40000000 | `BAMBU_BASE_ADDRESS=<address>` | where the kernel's own memory is; moving it at run time instead is usually better ([Overview](#the-kernels-own-memory)) |
 | testbench | `--testbench-style=verilog`: `tb_init.mem`, `tb_expected.mem` | — | required (the bambu branch in the README): every no-core run and generic driver reads them |
 | testbench queue | `QUEUE_SIZE` 4, in bambu's generated testbench | `--queue-size` (the engine models the testbench's memory side) | none for these kernels: they wait for each answer, so the queue never fills |
-| dataset, data type | MINI, float32 | edit the `sb_cli init` line in `scripts/polybench_host.sh` | the kernel's sizes; int32 (soda-benchmarks' `int32-dtype` branch) gives a kernel without floating-point latency, to compare with a tool that has no floating point; float64 is supported by the test data, not tried |
+| dataset, data type | MINI, float32 | edit the `sb_cli init` line in `scripts/polybench_host.sh` | the kernel's sizes; int32 (soda-benchmarks 9c0e7c5 or later) gives a kernel without floating-point latency, to compare with a tool that has no floating point; float64 is supported by the test data, not tried |
 
 **Kernels that enter the flow:** the engine sees only bambu's output (the Verilog and the testbench's memory
 images), not the framework the kernel came from, so any kernel bambu builds with the native ports and
@@ -189,8 +189,10 @@ images), not the framework the kernel came from, so any kernel bambu builds with
   a link `<work_dir>/model_dir` to the bambu directory makes the work directory the scripts for a core take, and
   `configs/kernel.py -- --device <name> --model <bambu_dir> --element-dir <work_dir>/element` runs it without a
   core. It is checked against bambu's `tb_expected.mem` only, not against the framework's own result.
-- **C kernels** do not: soda-benchmarks' C route needs `m_axi` pragmas, so bambu gives the kernel AXI ports instead
-  of the native ones.
+- **C kernels** have no route in the scripts: soda-benchmarks' C route needs `m_axi` pragmas, so bambu gives the kernel
+  AXI ports instead of the native ones. By hand, a C function compiled to LLVM IR with clang
+  (`-fdiscard-value-names`, see [Integrating](Integrating.md#when-it-does-not-work)) and given to bambu does get the
+  native ports; an int32 gemm made this way passes without a core. It is then like any other bambu output directory.
 
 **Two builds of one kernel** in one system do not work: both build `libverilatorsst<kernel>Direct`, SST loads one
 library for both, and the kernel that gets the other build's model never finishes (checked with gemm built at
@@ -222,16 +224,20 @@ docs link here instead of keeping lists of their own.
 
 ### Not supported
 
-- **C kernels and other AXI kernels.** The engine needs bambu's native memory ports, and soda-benchmarks' C route
-  makes AXI ones ([The bambu side](#the-bambu-side)).
+- **AXI kernels, which includes C kernels from soda-benchmarks' C route.** The engine needs bambu's native memory
+  ports ([The bambu side](#the-bambu-side)).
 - **Per-channel or per-request detail.** The statistics are per run and summed over the channels; there is no
   waveform or request trace (a statistic of your own: [Integrating](Integrating.md#statistics)).
 - **More than one kernel on a Rev core.** Rev takes one coprocessor per core, so two different kernels,
   or a second coprocessor next to a kernel, do not fit. Use a Vanadis core (up to four kernels) or the
   no-core path (two). The ways Rev could take several are an open question (below).
-- **More than one core.**
-- **Kernels much larger than PolyBench MINI** (ML models with weights and a heap that never frees). They
-  fail in the soda-benchmarks flow before anything in this repository is involved.
+- **More than one Rev core.** Vanadis takes several ([configs](../configs/README.md#systempy)).
+- **Threads of one program that each drive a kernel on their own core.** With `--per-core` each core runs a process of
+  its own; threads share one address space, so their kernels would share one memory
+  ([configs](../configs/README.md#systempy)).
+- **Kernels whose live buffers exceed bambu's `malloc` pool** (`squeezenet` needs about 25 MB). They fail in the
+  soda-benchmarks flow before anything in this repository is involved (its `docs/FlowSurvey.md`). Large models that
+  fit do run, up to `visual_wake_words` ([Results](Results.md#the-tflite-models)).
 - **Cores other than Rev and Vanadis.** A core with neither a RoCC nor a coprocessor interface would need a
   fourth owner, for example a memory-mapped device ([OwnSystem](OwnSystem.md#other-cores)).
 - **The kernel's memory above 2 GiB on Vanadis**, whose address space ends there; it works on Rev
@@ -241,8 +247,8 @@ docs link here instead of keeping lists of their own.
 
 ### Not tried
 
-- **Kernels unlike the ones run so far:** constant tables other than trmm's and symm's, more than one
-  result other than bicg and mvt, float64 (the test data supports it),
+- **Kernels unlike the ones run so far:** constants other than trmm's and symm's
+  tables and the models' weights, more than one result other than bicg and mvt, float64 (the test data supports it),
   datasets other than MINI. Kernels of your own work through the same flow (`vadd_relu`,
   [Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
 - **TFLite models with an integer interface** (`image_classification`): the model format has no 8-bit
@@ -272,7 +278,8 @@ These are known gaps in the checks ([Addressing](Addressing.md) has the detail):
   ([Results](Results.md#the-engine-against-bambus-testbench)), but it has not been measured hop by hop.
 - **Several coprocessors on one Rev core:** the options are in
   [Extension](Extension.md#for-the-rev-discussion-on-several-coprocessors).
-- **More than one core**, sharing memory with one or more kernels.
+- **Several cores sharing the same kernels or data:** with `--per-core` the cores share only the path to memory, and
+  with `--cores` alone the kernels are on core 0.
 - **The boundaries between the repositories:** what crosses past the bambu output directory, and where each piece
   should live ([Maintaining](Maintaining.md#where-the-boundaries-leak)).
 - **An AXI interface**, if a kernel needs one ([DESIGN](DESIGN.md#the-kernel-connects-through-bambus-native-memory-ports)).

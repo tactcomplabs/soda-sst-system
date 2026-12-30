@@ -179,7 +179,7 @@ build/
 
 | Repository | Branch or version | Minimum |
 |---|---|---|
-| soda-benchmarks | fork `tdysart/soda-benchmarks`, `tjd-verilator-sst` | eb8661d; eb3da87 for TFLite |
+| soda-benchmarks | fork `tdysart/soda-benchmarks`, `tjd-verilator-sst` | eb8661d; eb3da87 for TFLite; 9c0e7c5 for int32 |
 | soda-opt | `pnnl/soda-opt` `main`, built against LLVM 19.1.5 | c1e883e |
 | bambu | fork `tdysart/PandA-bambu`, `spike/devpanda-macos-testbench` | required branch |
 | torch-mlir, TensorFlow | upstream; torch-mlir built in place with its venv | — |

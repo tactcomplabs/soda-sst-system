@@ -272,6 +272,6 @@ Each of these breaks a run if it is not handled.
 
 ## Open questions
 
-The open design questions (where each setup's latency goes, several coprocessors on a Rev core, more than
-one core, AXI) are kept with the rest of the open work in
+The open design questions (where each setup's latency goes, several coprocessors on a Rev core,
+cores that share kernels, AXI) are kept with the rest of the open work in
 [Overview, "Limits and open work"](Overview.md#limits-and-open-work).
