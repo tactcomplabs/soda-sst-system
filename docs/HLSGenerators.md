@@ -104,6 +104,11 @@ The data and expect files are Calyx's own test files; the run prints `CalyxKerne
 memories end as the expect file says. Calyx's `tests/correctness/seq-mem-dot-product.futil` is a first kernel
 to try.
 
+`tests/calyx_test.sh` does all of this for that kernel and for an integer GEMM (`examples/calyx_gemm`), with and
+without a cache, and checks the results and cycle counts. Run it after changing the host, its scripts, or the
+version of Calyx. It looks for the checkout in `calyx` beside this repository (`CALYX_LIB` for another place) and
+prints the commands to make one if it is missing.
+
 - **Memories as ports**: the build compiles with `external-to-ref`, so each external memory `m` is the ports
   `m_addr0`, `m_content_en`, `m_write_en`, `m_write_data`, `m_read_data` and `m_done` on `main`.
 - **Any memory latency**: the kernel waits on `m_done`, so the host answers whenever the memory system does.
