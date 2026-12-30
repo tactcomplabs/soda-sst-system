@@ -68,7 +68,7 @@ matching directory on the include path, `#include "rt.h"` lets one source print 
 ### The rules (the interface has no interlocks)
 
 * Every argument is a pointer to contiguous, naturally aligned memory the program owns. Scalars are
-  one-element arrays. Element type is what the header says (float32 or float64).
+  one-element arrays. Element type is what the header says (float32, float64 or int32).
 * From `*_start` until `bk_wait` returns, do not write the kernel's inputs and do not read or write
   its results. Reading the inputs is fine.
 * The kernel's own memory (bambu's malloc pool and tables) is at 0x40000000 and up by default,
@@ -236,8 +236,8 @@ To add a kernel of your own, copy that one:
    `get_dataset_dimensions(kernel, dataset)` and `resolve_dtype` (`benches/Custom/utils.py` shows one with a
    dataset table of its own). `python -m sb_cli list` (README, [Needs](../README.md#needs)) then shows it; nothing else is registered.
 2. `scripts/polybench_host.sh <name>`: it passes `--dataset MINI --dtype float32 --device nangate45 --clock_period 5
-   --flow baseline` to `sb_cli init`, so the kernel needs a `MINI` entry and float32 (float64 is the other type the test
-   data supports; others are not tried). For another dataset size or data type, edit that `sb_cli init` line; the
+   --flow baseline` to `sb_cli init`, so the kernel needs a `MINI` entry and float32 (the test data also supports int32,
+   with soda-benchmarks' `int32-dtype` branch, and float64, which is not tried). For another dataset size or data type, edit that `sb_cli init` line; the
    clock period, target library and bambu's other settings are set with environment variables
    ([Overview, "The bambu side"](Overview.md#the-bambu-side)). Use a work directory of its own (the script's second
    argument) for a variant, since `build/<name>/` is reused.

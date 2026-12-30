@@ -13,7 +13,7 @@ set -e -o pipefail
 KERNEL="$1"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$HERE/scripts/env.sh"
-WORK="${2:-$HERE/build/$KERNEL}"
+WORK="${2:-$HERE/build/$KERNEL}"; WORK="$(cd "$WORK" 2>/dev/null && pwd || echo "$WORK")"   # absolute: the run is in a folder of its own
 MODEL="$WORK/model_dir"
 [ -f "$WORK/element/build/libverilatorsst${KERNEL}Direct.dylib" ] || { echo "$KERNEL is not prepared: scripts/polybench_host.sh $KERNEL, or scripts/prepare_kernel.sh <model_dir>" >&2; exit 1; }
 RUNS="${RUNS:-3}"

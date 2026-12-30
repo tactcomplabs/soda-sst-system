@@ -156,7 +156,7 @@ directory of its own (`scripts/polybench_host.sh <kernel> <work_dir>`; `polybenc
 | base address | 0x40000000 | `BAMBU_BASE_ADDRESS=<address>` | where the kernel's own memory is; moving it at run time instead is usually better ([Overview](#the-kernels-own-memory)) |
 | testbench | `--testbench-style=verilog`: `tb_init.mem`, `tb_expected.mem` | — | required (the bambu branch in the README): every no-core run and generic driver reads them |
 | testbench queue | `QUEUE_SIZE` 4, in bambu's generated testbench | `--queue-size` (the engine models the testbench's memory side) | none for these kernels: they wait for each answer, so the queue never fills |
-| dataset, data type | MINI, float32 | edit the `sb_cli init` line in `scripts/polybench_host.sh` | the kernel's sizes; float64 is the other type the test data supports, not tried |
+| dataset, data type | MINI, float32 | edit the `sb_cli init` line in `scripts/polybench_host.sh` | the kernel's sizes; int32 (soda-benchmarks' `int32-dtype` branch) gives a kernel without floating-point latency, to compare with a tool that has no floating point; float64 is supported by the test data, not tried |
 
 **Kernels that enter the flow:** the engine sees only bambu's output (the Verilog and the testbench's memory
 images), not the framework the kernel came from, so any kernel bambu builds with the native ports and
@@ -242,11 +242,11 @@ docs link here instead of keeping lists of their own.
 ### Not tried
 
 - **Kernels unlike the ones run so far:** constant tables other than trmm's and symm's, more than one
-  result other than bicg and mvt, element types other than float32 (the test data also supports float64),
+  result other than bicg and mvt, float64 (the test data supports it),
   datasets other than MINI. Kernels of your own work through the same flow (`vadd_relu`,
   [Integrating](Integrating.md#your-own-kernel-not-a-polybench-one)).
-- **TFLite models with an integer interface** (`image_classification`): the model format has no integer
-  element types yet, so soda-benchmarks makes no model directory for them.
+- **TFLite models with an integer interface** (`image_classification`): the model format has no 8-bit
+  element type yet, so soda-benchmarks makes no model directory for them.
 - **More than two kernels on the no-core path.**
 - **Memory above 128 GiB.**
 - **The flow at a base of 4 GiB or more:** bambu's own testbench fails there, so the kernel was not run

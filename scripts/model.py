@@ -14,7 +14,7 @@ import sys
 
 FORMATS = (1,)              # the versions of the format this repository reads
 INTERFACE_KINDS = ("bambu-native",)
-C_TYPES = {"float32": "float", "float64": "double"}
+C_TYPES = {"float32": "float", "float64": "double", "int32": "int"}
 
 
 def refuse(model_dir, why):

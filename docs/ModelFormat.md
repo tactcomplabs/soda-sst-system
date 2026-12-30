@@ -79,7 +79,7 @@ bicg, as soda-benchmarks would describe it:
 | `parameters[].name` | the name in the framework, if it has one (PyTorch's `forward()` names its inputs, not its results; a TensorFlow
 graph names both); otherwise `p0`, `p1`, ... for inputs and `out`, `out0`, `out1`, ... for results | the C API's parameter names |
 | `parameters[].role` | `input`, `output`, or `inout` (read and written) | the C API (results last), the drivers' checks |
-| `parameters[].type`, `shape` | element type and shape; `[]` for a scalar | the C API's sizes (`BICG_A_ELEMS`) |
+| `parameters[].type`, `shape` | element type (`float32`, `float64` or `int32`; others are refused) and shape; `[]` for a scalar | the C API's types and sizes (`BICG_A_ELEMS`) |
 | `parameters[].position` | the argument's place in the framework's own signature, results after inputs. The C API presents the arguments in this order and hides the kernel's | `gen_kernel_api.py` |
 | `reference` | **required.** The model source's check of the kernel against the framework it came from: `kind` (`pytorch`, `tensorflow`, `tflite`, ...), `passed`, `largest_error`, `tolerance` (relative above 1, absolute below), and for a quantized result also `tolerance_abs` and `largest_abs_error`: an element passes within either tolerance. This repository refuses a model without it, or with `passed` false ([why](#why-the-reference-is-required)) | `scripts/model.py`; `results.sh` reports it |
 | `interface` | how the kernel connects: everything that depends on the tool that made it | below |
