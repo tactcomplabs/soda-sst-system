@@ -4,12 +4,12 @@
 #   dot    Calyx's own test seq-mem-dot-product, one write: behind an L1 and with no cache
 #   gemm   examples/calyx_gemm, 30500 reads and 500 writes, checked against Python: the same two
 #   systolic  examples/calyx_systolic, Calyx's 8 x 8 systolic array behind 16 loading lanes: the same two, and an L1
-#          that takes one request a cycle; wide, the same array with 512-bit loads and 256-bit stores. Skipped without a Python that has numpy (Calyx's generator needs it)
+#          that takes one request a cycle; wide, the same array with 512-bit loads and 256-bit stores; widec, wide that also adds 2 * C. Skipped without a Python that has numpy (Calyx's generator needs it)
 #   and gemm with one expected value changed, which has to be reported as FAILED
 #   rev    gemm as a Rev core's coprocessor (examples/calyx_gemm/gemm_rev.c), three runs on data the program writes,
 #          checked on the core; a wrong result has to be FAILED, and a bad pointer has to stop the run with its
 #          address. The systolic array too (examples/calyx_systolic/systolic_rev.c), and the
-#          whole gemm done on it in tiles (gemm_tiled_rev.c): both widths, and a wrong result. Skipped without Rev (REV_SRC's sodarev library, RVCC)
+#          whole gemm done on it in tiles (gemm_tiled_rev.c): both widths, widec, and a wrong result. Skipped without Rev (REV_SRC's sodarev library, RVCC)
 #
 #   tests/calyx_test.sh        run it after changing CalyxKernelEngine or its owners, KernelRevCoProc,
 #                              build_calyx_kernel.sh, gen_calyx_api.py, calyx_kernel.py, or the version of Calyx or verilator-sst
@@ -58,8 +58,11 @@ fi
 if [ -n "$NUMPY_PYTHON" ]; then
   "$NUMPY_PYTHON" "$HERE/examples/calyx_systolic/gen_systolic.py" "$W/kernels" > /dev/null
   "$NUMPY_PYTHON" "$HERE/examples/calyx_systolic/gen_systolic.py" "$W/kernels/w" --load 512 --store 256 > /dev/null
-  for f in futil futil.data expect; do mv "$W/kernels/w/systolic.$f" "$W/kernels/wide.$f"; done
-  kernels="$kernels systolic wide"
+  "$NUMPY_PYTHON" "$HERE/examples/calyx_systolic/gen_systolic.py" "$W/kernels/c" --load 512 --store 256 --beta 2 > /dev/null
+  for f in futil futil.data expect; do
+    mv "$W/kernels/w/systolic.$f" "$W/kernels/wide.$f"; mv "$W/kernels/c/systolic.$f" "$W/kernels/widec.$f"
+  done
+  kernels="$kernels systolic wide widec"
 fi
 pids=()
 for k in $kernels; do
@@ -92,6 +95,7 @@ if [ -n "$NUMPY_PYTHON" ]; then
   run systolic_nocache systolic systolic --no-cache &
   run wide_l1 wide wide &
   run wide_nocache wide wide --no-cache &
+  run widec_l1 widec widec &
 fi
 
 # rev CASE DEFINES...: gemm_rev.c built with DEFINES, on a Rev core
@@ -125,6 +129,7 @@ if [ -f "$HERE/build/elements/libsodarev.dylib" ] && [ -x "$RVCC" ]; then
     rev_array rev_systolic_wrong systolic_rev systolic -DCORRUPT &
     rev_array rev_tiled gemm_tiled_rev systolic &
     rev_array rev_tiled_wide gemm_tiled_rev wide &
+    rev_array rev_tiled_widec gemm_tiled_rev widec -DKERNEL_ADDS_C &
     rev_array rev_tiled_wrong gemm_tiled_rev systolic -DCORRUPT &
   fi
 fi
@@ -155,6 +160,7 @@ if [ -n "$NUMPY_PYTHON" ]; then
   check systolic_nocache PASSED 2410
   check wide_l1 PASSED 338
   check wide_nocache PASSED 260
+  check widec_l1 PASSED 344
 else
   echo "calyx_test.sh: no Python with numpy: the systolic cases are skipped"
 fi
@@ -180,8 +186,9 @@ if [ "$have_rev" = 1 ]; then
     check_rev rev_systolic '^PASSED' "587 587 587"
     check_rev rev_wide '^PASSED' "108 108 108"
     check_rev rev_systolic_wrong '^FAILED'
-    check_rev rev_tiled '^PASSED' "7842 7920 7920"
-    check_rev rev_tiled_wide '^PASSED' "2119 2202 2202"
+    check_rev rev_tiled '^PASSED' "7882 7882 7743"
+    check_rev rev_tiled_wide '^PASSED' "2197 2185 2043"
+    check_rev rev_tiled_widec '^PASSED' "1848 1902 1756"
     check_rev rev_tiled_wrong '^FAILED'
   fi
 else

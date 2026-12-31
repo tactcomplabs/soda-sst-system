@@ -9,6 +9,10 @@
 //   tiles    for each tile, the pointers of its rows, columns and results, and a run
 //   finish   the product without its padding, plus 2 * C
 //
+// -DKERNEL_ADDS_C is for a kernel generated with --beta 2, which takes the rows of C too. It writes the result itself,
+// straight into out, so there is no finish. Nothing may be written past a row of out, so the last tiles start early
+// enough to end with the matrix: they overlap the ones before and compute some results again, to the same values.
+//
 // The kernel takes its arguments when it starts, so the pointers of the next tile are set while this one runs;
 // -DSET_BETWEEN sets them between the runs instead, to see what that saves.
 //
@@ -36,7 +40,9 @@ static int32_t A[NI][NK], B[NK][NJ], C[NI][NJ], out[NI][NJ], expected[NI][NJ];
 // for the array: whole tiles, aligned so that no wide request is split over two cache lines
 static int32_t Ap[TI * ROWS][DEPTH] __attribute__((aligned(64)));
 static int32_t Bp[TJ * COLS][DEPTH] __attribute__((aligned(64)));
+#ifndef KERNEL_ADDS_C
 static int32_t product[TI * ROWS][TJ * COLS] __attribute__((aligned(64)));
+#endif
 
 static inline uint64_t core_cycles(void) {
   uint64_t c;
@@ -65,13 +71,25 @@ static void pack(void) {
 
 static void set_tile(int t) {
   const int ti = t % TI, tj = t / TI;
+  int i = ti * ROWS, j = tj * COLS; // the tile's first row and column
+#ifdef KERNEL_ADDS_C
+  if (i > NI - ROWS)
+    i = NI - ROWS;
+  if (j > NJ - COLS)
+    j = NJ - COLS;
+#endif
   for (int r = 0; r < ROWS; r++) {
-    bk_set_arg(r, Ap[ti * ROWS + r]);
-    bk_set_arg(ROWS + COLS + r, &product[ti * ROWS + r][tj * COLS]);
+    bk_set_arg(r, Ap[i + r]);
+#ifdef KERNEL_ADDS_C
+    bk_set_arg(ROWS + COLS + r, &C[i + r][j]);
+    bk_set_arg(ROWS + COLS + ROWS + r, &out[i + r][j]);
+#else
+    bk_set_arg(ROWS + COLS + r, &product[i + r][j]);
+#endif
   }
   if (ti == 0) // the columns of B stay for all the tiles below each other
     for (int c = 0; c < COLS; c++)
-      bk_set_arg(ROWS + c, Bp[tj * COLS + c]);
+      bk_set_arg(ROWS + c, Bp[j + c]);
 }
 
 // Returns the kernel cycles of all the tiles.
@@ -96,9 +114,11 @@ static uint64_t tiles(void) {
 }
 
 static void finish(void) {
+#ifndef KERNEL_ADDS_C
   for (int i = 0; i < NI; i++)
     for (int j = 0; j < NJ; j++)
       out[i][j] = product[i][j] + 2 * C[i][j];
+#endif
 }
 
 int main(void) {
@@ -114,6 +134,10 @@ int main(void) {
     for (int i = 0; i < NI; i++)
       for (int k = 0; k < NK; k++)
         A[i][k] = ((i * NK + k) * 29 + 7 * run) % 199 - 99;
+
+    for (int i = 0; i < NI; i++)
+      for (int j = 0; j < NJ; j++)
+        out[i][j] = 0x5a5a5a5a; // so that a result nobody wrote cannot pass
 
     const uint64_t t0 = core_cycles();
     pack();

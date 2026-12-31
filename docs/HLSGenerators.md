@@ -159,7 +159,8 @@ Use it to see what a kernel with many requests in flight does to a memory system
 a memory system: buffers, a lane per row and column that loads them, and a lane per row that stores the result. All
 lanes run at once, each with one request in flight, so the default 8 x 8 array has up to 16. `--rows`, `--cols` and
 `--depth` set the size; `--load` and `--store` set how many bits a lane reads or writes per request, 32 by default and up
-to 512, a cache line. The generator needs a Python with numpy, such as torch-mlir's:
+to 512, a cache line. `--beta`, a power of two, makes it A x B + beta x C, with C's rows as arguments before the
+result's; it takes up to 6 more cycles behind the L1. The generator needs a Python with numpy, such as torch-mlir's:
 
 ```bash
 <python with numpy> examples/calyx_systolic/gen_systolic.py build/systolic      # CALYX_LIB as above
@@ -240,27 +241,34 @@ kernel cycles.
 `examples/calyx_systolic/gemm_tiled_rev.c` does the 20 x 25 x 30 GEMM of the table further up on the 8 x 8 array, in 12
 tiles; build and run it as `systolic_rev.c`. It is a program to copy when a kernel is smaller than the problem. It starts
 from plain row-major matrices, as bambu's kernel does, so the core has work of its own: it packs A and B for the array
-before the tiles, and takes the product out of its padding and adds 2 x C after them.
+before the tiles, and takes the product out of its padding and adds 2 x C after them. With a kernel generated with
+`--beta 2`, `-DKERNEL_ADDS_C` leaves that last part to the kernel, which writes the result where it belongs.
 
 Core cycles at 2 GHz, the third of three runs (`-O1`), measured by hand; `tests/calyx_test.sh` checks the kernel cycles.
 The other kernels' are twice their kernel cycles on Rev, without the call.
 
 | | Pack | Tiles | Finish | Whole GEMM |
 | --- | --- | --- | --- | --- |
-| array, 32-bit requests (7,920 kernel cycles) | 26,475 | 17,339 | 22,662 | 66,476 |
-| array, 512 / 256-bit requests (2,202 kernel cycles) | 26,475 | 5,941 | 22,662 | 55,078 |
+| array, 32-bit requests (7,743 kernel cycles) | 26,592 | 16,368 | 22,531 | 65,491 |
+| array, 512 / 256-bit requests (2,043 kernel cycles) | 26,592 | 4,968 | 22,531 | 54,091 |
+| array that adds C, 32-bit requests (7,631 kernel cycles) | 26,821 | 16,765 | 360 | 43,946 |
+| array that adds C, 512 / 256-bit requests (1,756 kernel cycles) | 26,821 | 5,391 | 360 | 32,572 |
 | bambu's GEMM (147,520 kernel cycles) | | | | 295,040 |
 | Calyx's GEMM (270,164 kernel cycles) | | | | 540,328 |
-| the core alone | | | | 337,560 |
+| the core alone | | | | 337,924 |
 
-- **The core is the limit**: the array takes a quarter of the time with 32-bit requests and a ninth with the widest, so
-  a faster array would gain little. Data that is already packed, or a kernel that adds C itself, would gain more.
-- **Kernel cycles alone mislead here**: they say the array is 19 to 67 times faster than bambu's GEMM; the whole
-  GEMM is 4.4 to 5.4 times faster.
+- **The core is the limit**: even in the last array row, the tiles are a sixth of the time and packing the rest, so a faster
+  array would gain little. Letting the kernel add C gained more than widening its requests did, for a shift and an adder
+  per element of a request.
+- **Kernel cycles alone mislead here**: they say the array is 19 to 84 times faster than bambu's GEMM; the whole
+  GEMM is 4.5 to 9.1 times faster.
 - **Not the same hardware**: the array has 64 multipliers, bambu's GEMM 3 and Calyx's 1.
+- **Tiles that overlap instead of padding**: when the kernel writes the result itself, the last tiles start early enough
+  to end with the matrix, and compute some elements twice. That only works because C is an input of its own: a kernel
+  that added to the result in place would add twice.
 - **New pointers for each tile cost little**: the kernel takes its arguments when it starts, so the program sets the next
-  tile's while this one runs. Setting them between the runs (`-DSET_BETWEEN`) adds 200 to 1,300 core
-  cycles to the tiles, at most 2% of the whole.
+  tile's while this one runs. Setting them between the runs (`-DSET_BETWEEN`) adds 900 to 2,600 core
+  cycles to the tiles, 2 to 6% of the whole.
 
 ## XLS
 
