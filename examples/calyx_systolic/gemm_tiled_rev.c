@@ -1,0 +1,158 @@
+// The integer GEMM of examples/calyx_gemm, out = 3 * A x B + 2 * C (20 x 25 x 30), on a Rev core with the systolic
+// array of gen_systolic.py as its coprocessor: the array computes the product a tile of ROWS x COLS at a time.
+//
+// The matrices are the plain row-major ones any GEMM kernel gets, so the program has work of its own around the array,
+// and times it:
+//
+//   pack     A copied with its rows filled up to DEPTH with zeros (and scaled by 3 on the way), B copied by columns;
+//            both filled up to whole tiles
+//   tiles    for each tile, the pointers of its rows, columns and results, and a run
+//   finish   the product without its padding, plus 2 * C
+//
+// The kernel takes its arguments when it starts, so the pointers of the next tile are set while this one runs;
+// -DSET_BETWEEN sets them between the runs instead, to see what that saves.
+//
+// Each of the RUNS runs has other values in A and is compared with the same GEMM on the core. DEPTH has to be at least
+// NK: a longer product would need the array to keep its sums from one run to the next, which it does not. The core
+// cycles need a machine with Zicntr (rev_system.py --machine RV64GC_Zicntr_Xcoproc).
+
+#include "bambu_kernel.h"
+#include "rt.h"
+
+#ifndef ROWS // the array the kernel was generated with
+#define ROWS 8
+#define COLS 8
+#define DEPTH 32
+#endif
+#ifndef RUNS
+#define RUNS 3
+#endif
+
+enum { NI = 20, NJ = 25, NK = 30 };
+enum { TI = (NI + ROWS - 1) / ROWS, TJ = (NJ + COLS - 1) / COLS }; // tiles
+_Static_assert(DEPTH >= NK, "the array is not deep enough");
+
+static int32_t A[NI][NK], B[NK][NJ], C[NI][NJ], out[NI][NJ], expected[NI][NJ];
+// for the array: whole tiles, aligned so that no wide request is split over two cache lines
+static int32_t Ap[TI * ROWS][DEPTH] __attribute__((aligned(64)));
+static int32_t Bp[TJ * COLS][DEPTH] __attribute__((aligned(64)));
+static int32_t product[TI * ROWS][TJ * COLS] __attribute__((aligned(64)));
+
+static inline uint64_t core_cycles(void) {
+  uint64_t c;
+  __asm__ volatile("fence; rdcycle %0" : "=r"(c)::"memory");
+  return c;
+}
+
+static void put_runs(const char *what, const uint64_t *v) {
+  put(what);
+  for (int run = 0; run < RUNS; run++) {
+    put(" ");
+    put_dec(v[run]);
+  }
+  put("\n");
+}
+
+// The padding is zero from the start and nothing writes it.
+static void pack(void) {
+  for (int i = 0; i < NI; i++)
+    for (int k = 0; k < NK; k++)
+      Ap[i][k] = 3 * A[i][k];
+  for (int k = 0; k < NK; k++)
+    for (int j = 0; j < NJ; j++)
+      Bp[j][k] = B[k][j];
+}
+
+static void set_tile(int t) {
+  const int ti = t % TI, tj = t / TI;
+  for (int r = 0; r < ROWS; r++) {
+    bk_set_arg(r, Ap[ti * ROWS + r]);
+    bk_set_arg(ROWS + COLS + r, &product[ti * ROWS + r][tj * COLS]);
+  }
+  if (ti == 0) // the columns of B stay for all the tiles below each other
+    for (int c = 0; c < COLS; c++)
+      bk_set_arg(ROWS + c, Bp[tj * COLS + c]);
+}
+
+// Returns the kernel cycles of all the tiles.
+static uint64_t tiles(void) {
+  uint64_t kernel = 0;
+#ifndef SET_BETWEEN
+  set_tile(0);
+#endif
+  for (int t = 0; t < TI * TJ; t++) {
+#ifdef SET_BETWEEN
+    set_tile(t);
+#endif
+    bk_start();
+#ifndef SET_BETWEEN
+    if (t + 1 < TI * TJ)
+      set_tile(t + 1);
+#endif
+    bk_wait();
+    kernel += bk_cycles();
+  }
+  return kernel;
+}
+
+static void finish(void) {
+  for (int i = 0; i < NI; i++)
+    for (int j = 0; j < NJ; j++)
+      out[i][j] = product[i][j] + 2 * C[i][j];
+}
+
+int main(void) {
+  uint64_t kernel[RUNS], packing[RUNS], tiling[RUNS], finishing[RUNS], total[RUNS], software[RUNS];
+  int bad = 0;
+  for (int k = 0; k < NK; k++)
+    for (int j = 0; j < NJ; j++)
+      B[k][j] = ((k * NJ + j) * 37) % 201 - 100;
+  for (int i = 0; i < NI; i++)
+    for (int j = 0; j < NJ; j++)
+      C[i][j] = ((i * NJ + j) * 53) % 301 - 150;
+  for (int run = 0; run < RUNS; run++) {
+    for (int i = 0; i < NI; i++)
+      for (int k = 0; k < NK; k++)
+        A[i][k] = ((i * NK + k) * 29 + 7 * run) % 199 - 99;
+
+    const uint64_t t0 = core_cycles();
+    pack();
+    const uint64_t t1 = core_cycles();
+    kernel[run] = tiles();
+    const uint64_t t2 = core_cycles();
+    finish();
+    const uint64_t t3 = core_cycles();
+    packing[run] = t1 - t0;
+    tiling[run] = t2 - t1;
+    finishing[run] = t3 - t2;
+    total[run] = t3 - t0;
+#ifdef CORRUPT // a deliberately wrong result, to see that the comparison fails
+    out[NI - 1][NJ - 1]++;
+#endif
+
+    const uint64_t t = core_cycles();
+    for (int i = 0; i < NI; i++)
+      for (int j = 0; j < NJ; j++) {
+        int32_t acc = 0;
+        for (int k = 0; k < NK; k++)
+          acc += A[i][k] * B[k][j];
+        expected[i][j] = 3 * acc + 2 * C[i][j];
+      }
+    software[run] = core_cycles() - t;
+    for (int i = 0; i < NI; i++)
+      for (int j = 0; j < NJ; j++)
+        bad += out[i][j] != expected[i][j];
+  }
+  put_runs("kernel cycles per run:", kernel);
+  put_runs("core cycles per run, pack:", packing);
+  put_runs("core cycles per run, tiles:", tiling);
+  put_runs("core cycles per run, finish:", finishing);
+  put_runs("core cycles per run, all of the GEMM:", total);
+  put_runs("core cycles per run, the same GEMM on the core:", software);
+  put_dec(bad);
+  put(" of ");
+  put_dec(RUNS * NI * NJ);
+  put(" results wrong\n");
+  put(bad ? "FAILED\n" : "PASSED\n");
+  return bad != 0;
+}

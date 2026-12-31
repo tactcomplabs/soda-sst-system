@@ -235,6 +235,33 @@ kernel cycles.
 - **The call has a price of its own**: setting 24 arguments adds about 300 core cycles, more than a wide kernel runs for.
   Set them once when the data stays where it is.
 
+##### A whole GEMM in tiles
+
+`examples/calyx_systolic/gemm_tiled_rev.c` does the 20 x 25 x 30 GEMM of the table further up on the 8 x 8 array, in 12
+tiles; build and run it as `systolic_rev.c`. It is a program to copy when a kernel is smaller than the problem. It starts
+from plain row-major matrices, as bambu's kernel does, so the core has work of its own: it packs A and B for the array
+before the tiles, and takes the product out of its padding and adds 2 x C after them.
+
+Core cycles at 2 GHz, the third of three runs (`-O1`), measured by hand; `tests/calyx_test.sh` checks the kernel cycles.
+The other kernels' are twice their kernel cycles on Rev, without the call.
+
+| | Pack | Tiles | Finish | Whole GEMM |
+| --- | --- | --- | --- | --- |
+| array, 32-bit requests (7,920 kernel cycles) | 26,475 | 17,339 | 22,662 | 66,476 |
+| array, 512 / 256-bit requests (2,202 kernel cycles) | 26,475 | 5,941 | 22,662 | 55,078 |
+| bambu's GEMM (147,520 kernel cycles) | | | | 295,040 |
+| Calyx's GEMM (270,164 kernel cycles) | | | | 540,328 |
+| the core alone | | | | 337,560 |
+
+- **The core is the limit**: the array takes a quarter of the time with 32-bit requests and a ninth with the widest, so
+  a faster array would gain little. Data that is already packed, or a kernel that adds C itself, would gain more.
+- **Kernel cycles alone mislead here**: they say the array is 19 to 67 times faster than bambu's GEMM; the whole
+  GEMM is 4.4 to 5.4 times faster.
+- **Not the same hardware**: the array has 64 multipliers, bambu's GEMM 3 and Calyx's 1.
+- **New pointers for each tile cost little**: the kernel takes its arguments when it starts, so the program sets the next
+  tile's while this one runs. Setting them between the runs (`-DSET_BETWEEN`) adds 200 to 1,300 core
+  cycles to the tiles, at most 2% of the whole.
+
 ## XLS
 
 XLS ([google/xls](https://github.com/google/xls)) produces the cleanest and most configurable SystemVerilog of
