@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Write an integer matrix product on Calyx's systolic array, with its data and the expected result.
 
-    examples/calyx_systolic/gen_systolic.py <out_dir> [--rows 8 --cols 8 --depth 32 --load 32 --store 32 --beta 0]
+    examples/calyx_systolic/gen_systolic.py <out_dir> [--rows 8 --cols 8 --depth 32 --load 32 --store 32]
+        [--alpha 1 --beta 0 --b-rows]
 
 out (rows x cols) = A (rows x depth) x B (depth x cols) on 32-bit integers (wrapping), one processing element per
-element of out; with --beta, a power of two, out = A x B + beta * C. Writes systolic.futil, systolic.futil.data and systolic.expect, what scripts/build_calyx_kernel.sh
-and configs/calyx_kernel.py take. The expected result is computed here, in Python, not by Calyx.
+element of out; with --alpha and --beta, a power of two, out = alpha * A x B + beta * C. Writes systolic.futil,
+systolic.futil.data and systolic.expect, what scripts/build_calyx_kernel.sh and configs/calyx_kernel.py take. The
+expected result is computed here, in Python, not by Calyx.
 
 The array is the output of Calyx's own generator (frontends/systolic-lang/gen-systolic.py in the checkout CALYX_LIB
 names, which needs numpy), with two changes:
@@ -17,11 +19,15 @@ names, which needs numpy), with two changes:
 - Its processing elements are made integer; the generator writes 16.16 fixed point.
 
 C is loaded with A and B, by a lane per row with requests as wide as the stores, and added as the result is stored: a
-shift and an adder for each element of a request.
+shift and an adder for each element of a request. alpha is a multiplication by a constant in the same place.
 
-The external memories, in order: A<r>, row r of A; B<c>, column c of B; C<r>, row r of C, with --beta;
-out<r>, row r of out. So a row-major A, C or out is one array in memory, and B has to be stored by columns (transposed). An element of an external memory is as wide as
-the request, several of the matrix, so the files have wide integers.
+With --b-rows, B is loaded by rows: a lane per row, depth of them, each with one request for the cols elements of its
+row and a register that keeps them, which all the columns of the array read. --load is then for A only.
+
+The external memories, in order: A<r>, row r of A; B<c>, column c of B, or with --b-rows B<k>, row k of B; C<r>, row r
+of C, with --beta; out<r>, row r of out. So a row-major A, C or out is one array in memory, and B too with --b-rows;
+without it, B has to be stored by columns (transposed). An element of an external memory is as wide as the request,
+several of the matrix, so the files have wide integers.
 """
 import argparse
 import json
@@ -40,6 +46,8 @@ p.add_argument("--depth", type=int, default=32)
 p.add_argument("--load", type=int, default=32, help="bits a loading lane reads at a time")
 p.add_argument("--store", type=int, default=32, help="bits a storing lane writes at a time")
 p.add_argument("--beta", type=int, default=0, help="add beta * C to the product: a power of two, or 0 (default) for no C")
+p.add_argument("--alpha", type=int, default=1, help="multiply the product by this constant (default 1)")
+p.add_argument("--b-rows", action="store_true", help="load B by rows, a row per request, instead of by columns")
 a = p.parse_args()
 rows, cols, depth = a.rows, a.cols, a.depth
 for name, bits, size in ("--load", a.load, depth), ("--store", a.store, cols):
@@ -47,6 +55,10 @@ for name, bits, size in ("--load", a.load, depth), ("--store", a.store, cols):
         p.error("%s %d: has to be 32, 64, 128, 256 or 512, and to divide the %d elements a lane copies" % (name, bits, size))
 if a.beta < 0 or a.beta & (a.beta - 1) or a.beta >= 1 << 31:
     p.error("--beta %d: has to be 0 or a power of two" % a.beta)
+if not 1 <= a.alpha < 1 << 31:
+    p.error("--alpha %d: has to be 1 or more and fit 32 bits" % a.alpha)
+if a.b_rows and cols not in (1, 2, 4, 8, 16):
+    p.error("--b-rows with %d columns: a row has to be a request of 32, 64, 128, 256 or 512 bits" % cols)
 load, store = a.load // 32, a.store // 32
 if "CALYX_LIB" not in os.environ:
     sys.exit("gen_systolic.py: set CALYX_LIB to a Calyx checkout")
@@ -103,6 +115,10 @@ def lane(ext, buf, size, words, load, c=None):
         use += ["{b}_%d.write_data = %s.{b}_write_data; {b}_%d.write_en = %s%s.{b}_write_en;" % (k, side, k, is_bank[k], side)
                 for k in banks]
         elems, join = ["{b}_%d.read_data" % k for k in banks], ""
+        if a.alpha != 1:
+            cells += ["{e}_alpha_%d = std_const_mult(32, %d);" % (k, a.alpha) for k in banks]
+            join += "".join("{e}_alpha_%d.in = %s; " % (k, elems[k]) for k in banks)
+            elems = ["{e}_alpha_%d.out" % k for k in banks]
         if c:
             for k in banks:
                 cells += ["{e}_scale_%d = std_lsh(32); {e}_sum_%d = std_add(32);" % (k, k)]
@@ -122,6 +138,21 @@ def lane(ext, buf, size, words, load, c=None):
             for indent, lines in (("\n    ", cells), ("\n    ", groups), ("\n        ", [control]), ("\n      ", use))]
 
 
+def b_row_lane(k):
+    """The lane that loads row k of B into a register, in the form lane() returns. The array asks for element k of
+    column c at t<c>_addr0 = k and gets it from this register."""
+    wide, full = 32 * cols, depth.bit_length()
+    cells = ["@external B%d = seq_mem_d1(%d, 1, 1);" % (k, wide), "B%d_row = std_reg(%d);" % (k, wide)]
+    cells += ["B%d_%d = std_bit_slice(%d, %d, %d, 32);" % (k, c, wide, 32 * c, 32 * c + 31) for c in range(cols)]
+    groups = ["group B%d_read { B%d.addr0 = 1'd0; B%d.content_en = 1'd1; B%d_read[done] = B%d.done; }" % ((k,) * 5),
+              "group B%d_keep { B%d_row.in = B%d.read_data; B%d_row.write_en = 1'd1; B%d_keep[done] = B%d_row.done; }" % ((k,) * 6)]
+    use = ["B%d_%d.in = B%d_row.out; systolic_array_component.t%d_read_data = systolic_array_component.t%d_addr0 == %d'd%d ? B%d_%d.out;"
+           % (k, c, k, c, c, full, k, k, c) for c in range(cols)]
+    return ["".join(indent + line for line in lines)
+            for indent, lines in (("\n    ", cells), ("\n    ", groups), ("\n        ", ["seq { B%d_read; B%d_keep; }" % (k, k)]),
+                                  ("\n      ", use))]
+
+
 gen = calyx / "frontends/systolic-lang/gen-systolic.py"
 made = subprocess.run(
     [sys.executable, "-B", str(gen), "-tl", str(cols), "-td", str(depth), "-ll", str(rows), "-ld", str(depth)],
@@ -133,7 +164,7 @@ text = re.sub(r'@pos\{\d+\} |<"pos"=\{\d+\}>', "", text)   # they point into the
 text = swap(text, "(32, 16, 16)", "(32, 32, 0)", 2)
 
 loads = [lane("A%d" % r, "l%d" % r, depth, load, True) for r in range(rows)]
-loads += [lane("B%d" % c, "t%d" % c, depth, load, True) for c in range(cols)]
+loads += [b_row_lane(k) for k in range(depth)] if a.b_rows else [lane("B%d" % c, "t%d" % c, depth, load, True) for c in range(cols)]
 if a.beta:
     loads += [lane("C%d" % r, "c_mem_%d" % r, cols, store, True, True) for r in range(rows)]
 stores = [lane("out%d" % r, "out_mem_%d" % r, cols, store, False, "c_mem_%d" % r if a.beta else None) for r in range(rows)]
@@ -159,9 +190,9 @@ main = swap(main, "    perform_computation;", """    seq {
       }
     }""" % ("".join(x[2] for x in loads), "".join(x[2] for x in stores)), 1)
 kernel = """\
-// out = A x B%s, %d x %d x %d, on Calyx's systolic array: made by examples/calyx_systolic/gen_systolic.py
+// out = %sA x B%s, %d x %d x %d, on Calyx's systolic array: made by examples/calyx_systolic/gen_systolic.py
 import "primitives/memories/seq.futil";
-""" % (" + %d * C" % a.beta if a.beta else "", rows, cols, depth) + head + "component main" + main
+""" % ("%d * " % a.alpha if a.alpha != 1 else "", " + %d * C" % a.beta if a.beta else "", rows, cols, depth) + head + "component main" + main
 
 
 def signed32(v):
@@ -175,9 +206,8 @@ B = [[rng.randint(-1000, 1000) for _ in range(depth)] for _ in range(cols)]   # 
 # one pair of large values, whose product only fits if it wraps as int32 does
 A[0][0], B[0][0] = 123456789, -987654321
 inputs = {"A%d" % r: v for r, v in enumerate(A)}
-inputs.update({"B%d" % c: v for c, v in enumerate(B)})
 C = [[rng.randint(-1000, 1000) for _ in range(cols)] for _ in range(rows)]
-result = {"out%d" % r: [signed32(sum(x * y for x, y in zip(A[r], B[c])) + a.beta * C[r][c]) for c in range(cols)]
+result = {"out%d" % r: [signed32(a.alpha * sum(x * y for x, y in zip(A[r], B[c])) + a.beta * C[r][c]) for c in range(cols)]
           for r in range(rows)}
 
 
@@ -191,8 +221,12 @@ def fmt(words):
 
 
 inputs = {n: pack(v, load) for n, v in inputs.items()}
-result = {n: pack(v, store) for n, v in result.items()}
 data = {n: {"data": v, "format": fmt(load)} for n, v in inputs.items()}
+b_words = cols if a.b_rows else load
+b_mems = {"B%d" % i: pack(v, b_words) for i, v in enumerate(zip(*B) if a.b_rows else B)}
+inputs.update(b_mems)
+data.update({n: {"data": v, "format": fmt(b_words)} for n, v in b_mems.items()})
+result = {n: pack(v, store) for n, v in result.items()}
 if a.beta:
     addends = {"C%d" % r: pack(v, store) for r, v in enumerate(C)}
     inputs.update(addends)
@@ -203,5 +237,6 @@ a.out_dir.mkdir(parents=True, exist_ok=True)
 (a.out_dir / "systolic.futil").write_text(kernel)
 (a.out_dir / "systolic.futil.data").write_text(json.dumps(data) + "\n")
 (a.out_dir / "systolic.expect").write_text(json.dumps({**inputs, **result}) + "\n")
-print("%s: systolic array %dx%d, depth %d, %d-bit loads, %d-bit stores%s"
-      % (a.out_dir, rows, cols, depth, a.load, a.store, ", + %d * C" % a.beta if a.beta else ""))
+print("%s: systolic array %dx%d, depth %d, %d-bit loads, %d-bit stores%s%s%s"
+      % (a.out_dir, rows, cols, depth, a.load, a.store, ", times %d" % a.alpha if a.alpha != 1 else "",
+         ", + %d * C" % a.beta if a.beta else "", ", B by rows" if a.b_rows else ""))

@@ -17,6 +17,9 @@
 // is packed. The array reads DEPTH elements of a row of NK: the ones past its end are multiplied by B's zeros. They are
 // the start of the next row, and for the last row what follows A, so memory the kernel may read has to follow it.
 //
+// -DB_BY_ROWS, with both, is for a kernel generated with --b-rows and --alpha 3 too. It takes the rows of B where they
+// are and does the scaling, so nothing is packed. B has NK rows and the array takes DEPTH: the others are a row of zeros.
+//
 // The kernel takes its arguments when it starts, so the pointers of the next tile are set while this one runs;
 // -DSET_BETWEEN sets them between the runs instead, to see what that saves.
 //
@@ -40,6 +43,9 @@ enum { NI = 20, NJ = 25, NK = 30 };
 enum { TI = (NI + ROWS - 1) / ROWS, TJ = (NJ + COLS - 1) / COLS }; // tiles
 _Static_assert(DEPTH >= NK, "the array is not deep enough");
 
+#if defined(B_BY_ROWS) && !defined(A_IN_PLACE)
+#error "B_BY_ROWS needs A_IN_PLACE: the kernel scales, so there is no reason to copy A"
+#endif
 #ifdef A_IN_PLACE
 #ifndef KERNEL_ADDS_C
 #error "A_IN_PLACE needs KERNEL_ADDS_C: the padded tiles have rows that A does not"
@@ -57,7 +63,13 @@ static int32_t B[NK][NJ], C[NI][NJ], out[NI][NJ], expected[NI][NJ];
 #ifndef A_IN_PLACE
 static int32_t Ap[TI * ROWS][DEPTH] __attribute__((aligned(64)));
 #endif
+#ifdef B_BY_ROWS
+static int32_t zeros[COLS] __attribute__((aligned(64)));
+enum { B_ARGS = DEPTH };
+#else
 static int32_t Bp[TJ * COLS][DEPTH] __attribute__((aligned(64)));
+enum { B_ARGS = COLS };
+#endif
 #ifndef KERNEL_ADDS_C
 static int32_t product[TI * ROWS][TJ * COLS] __attribute__((aligned(64)));
 #endif
@@ -79,6 +91,7 @@ static void put_runs(const char *what, const uint64_t *v) {
 
 // The padding is zero from the start and nothing writes it.
 static void pack(void) {
+#ifndef B_BY_ROWS
 #ifdef A_IN_PLACE
   const int scale = 3;
 #else
@@ -90,6 +103,7 @@ static void pack(void) {
   for (int k = 0; k < NK; k++)
     for (int j = 0; j < NJ; j++)
       Bp[j][k] = scale * B[k][j];
+#endif
 }
 
 static void set_tile(int t) {
@@ -108,15 +122,20 @@ static void set_tile(int t) {
     bk_set_arg(r, Ap[i + r]);
 #endif
 #ifdef KERNEL_ADDS_C
-    bk_set_arg(ROWS + COLS + r, &C[i + r][j]);
-    bk_set_arg(ROWS + COLS + ROWS + r, &out[i + r][j]);
+    bk_set_arg(ROWS + B_ARGS + r, &C[i + r][j]);
+    bk_set_arg(ROWS + B_ARGS + ROWS + r, &out[i + r][j]);
 #else
-    bk_set_arg(ROWS + COLS + r, &product[i + r][j]);
+    bk_set_arg(ROWS + B_ARGS + r, &product[i + r][j]);
 #endif
   }
-  if (ti == 0) // the columns of B stay for all the tiles below each other
+  if (ti == 0) // the part of B stays for all the tiles below each other
+#ifdef B_BY_ROWS
+    for (int k = 0; k < DEPTH; k++)
+      bk_set_arg(ROWS + k, k < NK ? &B[k][j] : zeros);
+#else
     for (int c = 0; c < COLS; c++)
       bk_set_arg(ROWS + c, Bp[j + c]);
+#endif
 }
 
 // Returns the kernel cycles of all the tiles.

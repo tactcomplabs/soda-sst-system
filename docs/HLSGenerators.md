@@ -160,7 +160,9 @@ a memory system: buffers, a lane per row and column that loads them, and a lane 
 lanes run at once, each with one request in flight, so the default 8 x 8 array has up to 16. `--rows`, `--cols` and
 `--depth` set the size; `--load` and `--store` set how many bits a lane reads or writes per request, 32 by default and up
 to 512, a cache line. `--beta`, a power of two, makes it A x B + beta x C, with C's rows as arguments before the
-result's; it takes up to 6 more cycles behind the L1. The generator needs a Python with numpy, such as torch-mlir's:
+result's; it takes up to 6 more cycles behind the L1. `--alpha` multiplies the product by a constant. `--b-rows` loads B
+by rows, a whole row of the tile per request, so that a row-major B needs no copy; each of its rows is then an argument.
+The generator needs a Python with numpy, such as torch-mlir's:
 
 ```bash
 <python with numpy> examples/calyx_systolic/gen_systolic.py build/systolic      # CALYX_LIB as above
@@ -185,8 +187,9 @@ An 8 x 8 result with a depth of 32 and 32-bit requests, against the GEMM of `exa
   what the GEMM reads again. The GEMM also scales its result and adds a third matrix, a small part of its time.
 - **Memory is most of what is left**: the array itself runs for about depth + rows + cols + 4 cycles, 52 here. The rest
   is loading and storing, which wider requests shorten.
-- **What the memory system allows**: by default memHierarchy's L1 takes any number of requests a cycle and the memory
-  behind it any number at once. That suits 16 lanes better than hardware would; `--l1-requests` limits the L1.
+- **What the memory system allows**: by default memHierarchy's L1 takes any number of requests a cycle, which suits 16
+  lanes better than hardware would; `--l1-requests` limits it. The memory (`simpleMem`) starts one request a cycle, though
+  its help says any number, and has any number in flight.
 
 The same array with wider requests. `tests/calyx_test.sh` checks the first row and, but for the one-request L1, the last;
 the others were measured by hand.
@@ -243,10 +246,11 @@ tiles; build and run it as `systolic_rev.c`. It is a program to copy when a kern
 from plain row-major matrices, as bambu's kernel does, so the core has work of its own: it packs A and B for the array
 before the tiles, and takes the product out of its padding and adds 2 x C after them. With a kernel generated with
 `--beta 2`, `-DKERNEL_ADDS_C` leaves that last part to the kernel, which writes the result where it belongs. `-DA_IN_PLACE` with it also
-leaves A where it is, so only B is packed.
+leaves A where it is, so only B is packed. `-DB_BY_ROWS` with both, for a kernel generated with `--alpha 3 --beta 2 --b-rows`, leaves B
+where it is as well.
 
 Core cycles at 2 GHz, the third of three runs (`-O1`), measured by hand; `tests/calyx_test.sh` checks the kernel cycles
-of all but the two 32-bit rows that add C. The other kernels' are twice their kernel cycles on Rev, without the call.
+of all but the 32-bit rows after the first. The other kernels' are twice their kernel cycles on Rev, without the call.
 
 | | Pack | Tiles | Finish | Whole GEMM |
 | --- | --- | --- | --- | --- |
@@ -256,15 +260,18 @@ of all but the two 32-bit rows that add C. The other kernels' are twice their ke
 | array that adds C, 512 / 256-bit requests (1,830 kernel cycles) | 26,821 | 5,464 | 360 | 32,645 |
 | the same, A in place, 32-bit requests (7,535 kernel cycles) | 15,635 | 16,287 | 352 | 32,274 |
 | the same, A in place, 512 / 256-bit requests (1,640 kernel cycles) | 15,635 | 4,869 | 352 | 20,856 |
+| the same, B by rows, 32-bit requests (7,138 kernel cycles) | 3 | 15,236 | 62 | 15,301 |
+| the same, B by rows, 512 / 256-bit requests (1,650 kernel cycles) | 3 | 4,952 | 62 | 5,017 |
 | bambu's GEMM (147,520 kernel cycles) | | | | 295,040 |
 | Calyx's GEMM (270,164 kernel cycles) | | | | 540,328 |
 | the core alone | | | | 337,897 |
 
-- **The core is the limit**: in the last array row, copying B by columns is three quarters of the time, so a faster array would gain
-  little. Letting the kernel add C gained more than widening its requests did, for a shift and an adder per element of a
-  request; reading A in place gained as much as widening them, for nothing.
-- **Kernel cycles alone mislead here**: they say the array is 19 to 90 times faster than bambu's GEMM; the whole
-  GEMM is 4.5 to 14 times faster.
+- **The core's own work is the first thing to remove**: in the first row it is three quarters of the time, and the array
+  could be infinitely fast without gaining more than a quarter. Each step after it takes work from the core, not from the
+  array: together they gain 11 times with the widest requests, where widening them had gained a sixth.
+- **Wide requests pay once the core is out of the way**: 3 times between the last two array rows, a sixth between the first two.
+- **Kernel cycles alone mislead here**: they say the array is 19 to 90 times faster than bambu's GEMM in every row; the
+  whole GEMM goes from 4.5 to 59 times faster.
 - **Not the same hardware**: the array has 64 multipliers, bambu's GEMM 3 and Calyx's 1.
 - **Tiles that overlap instead of padding**: when the kernel writes the result itself, the last tiles start early enough
   to end with the matrix, and compute some elements twice. That only works because C is an input of its own: a kernel
@@ -272,12 +279,16 @@ of all but the two 32-bit rows that add C. The other kernels' are twice their ke
 - **Reading A in place**: a row of A has 30 elements and the array reads 32. The two past its end are multiplied by the
   zeros B is filled up with, so they do not count, but the kernel does read them: the program needs memory it may read
   after the last row. The scaling by 3 moves to B, which is copied anyway.
+- **Reading B by rows**: each row has a pointer of its own, so any distance between rows will do, and the two rows B does
+  not have point to zeros. It costs a register for each row, a request for each row (24 more in flight), and 56
+  arguments instead of 32.
 - **The program's path changes the count a little**: Rev puts it on the program's stack, so a longer path moves the stack
   to other cache lines. The same kernel took up to 74 kernel cycles more, about one miss. The numbers here are from paths
   as long as the test's; the same path always gives the same number.
-- **New pointers for each tile cost little**: the kernel takes its arguments when it starts, so the program sets the next
-  tile's while this one runs. Setting them between the runs (`-DSET_BETWEEN`) adds 900 to 2,600 core
-  cycles to the tiles, 2 to 6% of the whole.
+- **Set the next tile's pointers while this one runs**: the kernel takes its arguments when it starts, so that is safe.
+  Setting them between the runs (`-DSET_BETWEEN`) adds 900 to 2,600 core cycles to the tiles. That is 2 to 6% of the whole
+  while the core packs, but 16 to 38% with B by rows. Even so, in the last row a third of the time is the core's: 1,650
+  kernel cycles are 3,300 of the 4,952 core cycles.
 
 ## XLS
 
