@@ -121,7 +121,7 @@ public:
   void read(uint64_t addr, unsigned size, std::function<void(const std::vector<uint8_t> &)> done);
 
   /// Write memory through the same interface; nobody waits for the answer.
-  void write(uint64_t addr, const std::vector<uint8_t> &data);
+  void write(uint64_t addr, const std::vector<uint8_t> &data) override;
 
   bool running() const override { return state == State::Reset || state == State::Run; }
   /// done_port seen and every request answered

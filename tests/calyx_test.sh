@@ -1,5 +1,5 @@
 #!/bin/bash
-# Calyx kernels without a core and on a Rev core (docs/HLSGenerators.md, "Running a Calyx kernel"), from source each time:
+# Calyx kernels without a core, on a Rev core and on a Vanadis core (docs/HLSGenerators.md, "Running a Calyx kernel"), from source each time:
 #
 #   dot    Calyx's own test seq-mem-dot-product, one write: behind an L1 and with no cache
 #   gemm   examples/calyx_gemm, 30500 reads and 500 writes, checked against Python: the same two
@@ -11,8 +11,13 @@
 #          checked on the core; a wrong result has to be FAILED, and a bad pointer has to stop the run with its
 #          address. The systolic array too (examples/calyx_systolic/systolic_rev.c), and the
 #          whole gemm done on it in tiles (gemm_tiled_rev.c): both widths, widec, widec reading A in place, brows, small, and a wrong result. Skipped without Rev (REV_SRC's sodarev library, RVCC)
+#   van    the same programs on a Vanadis core, the kernel as its RoCC accelerator: gemm, a wrong result and a bad
+#          pointer; the array, whose arguments are set in a loop, which fails if a RoCC instruction of a mispredicted
+#          path gets through (bk_gate in sw/vanadis/bambu_kernel.h); the gemm in tiles, on systolic and on brows; and
+#          two_tools.c, bambu's gemm and Calyx's on one core at once. Skipped without a riscv64-elf-gcc (CC), and
+#          two_tools without bambu's gemm (build/gemm, scripts/prepare_kernel.sh)
 #
-#   tests/calyx_test.sh        run it after changing CalyxKernelEngine or its owners, KernelRevCoProc,
+#   tests/calyx_test.sh        run it after changing CalyxKernelEngine or its owners, KernelRevCoProc, KernelRoCC,
 #                              build_calyx_kernel.sh, gen_calyx_api.py, calyx_kernel.py, or the version of Calyx or verilator-sst
 #
 #   CALYX_LIB  the Calyx checkout (default: calyx beside this repository)
@@ -134,7 +139,7 @@ if [ -f "$HERE/build/elements/libsodarev.dylib" ] && [ -x "$RVCC" ]; then
   have_rev=1
   rev rev_gemm &
   rev rev_wrong -DCORRUPT &
-  rev rev_badptr -DBAD_POINTER &
+  rev rev_badptr -DBAD_POINTER=0x90000000 &
   if [ -n "$NUMPY_PYTHON" ]; then
     rev_array rev_systolic systolic_rev systolic &
     rev_array rev_wide systolic_rev wide &
@@ -146,6 +151,50 @@ if [ -f "$HERE/build/elements/libsodarev.dylib" ] && [ -x "$RVCC" ]; then
     rev_array rev_tiled_b_rows gemm_tiled_rev brows -DKERNEL_ADDS_C -DA_IN_PLACE -DB_BY_ROWS &
     rev_array rev_tiled_small gemm_tiled_rev small -DROWS=2 -DCOLS=2 -DDEPTH=32 -DKERNEL_ADDS_C -DA_IN_PLACE &
     rev_array rev_tiled_wrong gemm_tiled_rev systolic -DCORRUPT &
+  fi
+fi
+
+VCC="${CC:-riscv64-elf-gcc}"
+VFLAGS="-march=rv64imafd -mabi=lp64d -O1 -mno-relax -nostdlib -static -ffreestanding -I$HERE/sw/vanadis -I$HERE/sw"
+VLINK="-T $HERE/sw/link.ld -Wl,--no-warn-rwx-segments $HERE/sw/crt0.S"
+# van CASE PROGRAM KERNEL DEFINES...: the program built with DEFINES, on a Vanadis core
+van() {
+  local case="$1" program="$2" k="$3"; shift 3
+  mkdir -p "$W/$case"
+  "$VCC" $VFLAGS -I"$W/$k" "$@" -o "$W/$case/$case" $VLINK "$HERE/examples/$program.c" > "$W/$case.log" 2>&1 || return 0
+  (cd "$W/$case" && sst "$HERE/configs/system.py" -- --exe "$case" --device "calyx$k" --element-dir "$W/$k") \
+    >> "$W/$case.log" 2>&1 || true
+  cat "$W/$case"/stdout-* >> "$W/$case.log" 2> /dev/null || true
+}
+# bambu's kernel on unit 0, with its own memory where the program is linked to have it, and Calyx's on unit 1
+van_two_tools() {
+  local case=van_two_tools b="$HERE/build/gemm" heap; local d="$W/$case"
+  mkdir -p "$d"
+  { heap="$("$HERE/scripts/kheap_size.py" "$b/element")" &&
+    python3 "$HERE/scripts/gen_kernel_api.py" "$b/model_dir" "$d/gemm_kernel.h" --vanadis &&
+    "$VCC" $VFLAGS -DBK_UNIT=0 -I"$d" -c -o "$d/bambu.o" "$HERE/examples/rev_user/kernel_unit_gemm.c" &&
+    "$VCC" $VFLAGS -DBK_UNIT=1 -I"$W/gemm" -c -o "$d/calyx.o" "$HERE/examples/calyx_gemm/calyx_unit.c" &&
+    "$VCC" $VFLAGS -o "$d/$case" $VLINK -Wl,--defsym=KHEAP_SIZE="$heap" "$HERE/examples/calyx_gemm/two_tools.c" \
+      "$d/bambu.o" "$d/calyx.o" &&
+    (cd "$d" && sst "$HERE/configs/system.py" -- --exe "$case" --device gemm --element-dir "$b/element" \
+      --kernel "calyxgemm:$W/gemm"); } > "$W/$case.log" 2>&1 || true
+  cat "$d"/stdout-* >> "$W/$case.log" 2> /dev/null || true
+}
+have_van=0; have_two=0
+if command -v "$VCC" > /dev/null; then
+  have_van=1
+  gemm_h=('-DKERNEL_H="calyxgemm_kernel.h"' -DKERNEL_RUN=calyxgemm_run)
+  van van_gemm calyx_gemm/gemm_rev gemm "${gemm_h[@]}" -DRUNS=2 &
+  van van_wrong calyx_gemm/gemm_rev gemm "${gemm_h[@]}" -DRUNS=1 -DCORRUPT &
+  van van_badptr calyx_gemm/gemm_rev gemm "${gemm_h[@]}" -DRUNS=1 -DBAD_POINTER=0x190000000 &
+  if [ -n "$NUMPY_PYTHON" ]; then
+    van van_systolic calyx_systolic/systolic_rev systolic &
+    van van_tiled calyx_systolic/gemm_tiled_rev systolic &
+    van van_tiled_b_rows calyx_systolic/gemm_tiled_rev brows -DKERNEL_ADDS_C -DA_IN_PLACE -DB_BY_ROWS &
+  fi
+  if [ -f "$HERE/build/gemm/element/kernel_memory.json" ] && [ -f "$HERE/build/gemm/model_dir/model.json" ]; then
+    have_two=1
+    van_two_tools &
   fi
 fi
 wait
@@ -182,8 +231,8 @@ else
   echo "calyx_test.sh: no Python with numpy: the systolic cases are skipped"
 fi
 
-# check_rev CASE EXPECT [CYCLES]: EXPECT is a regular expression the log must contain
-check_rev() {
+# check_core CASE EXPECT [CYCLES]: EXPECT is a regular expression the log must contain
+check_core() {
   local line cycles
   line="$(grep -aE "$2" "$W/$1.log" | head -1 || true)"
   cycles="$(sed -nE 's/.*kernel cycles per run: ([0-9 ]+).*/\1/p' "$W/$1.log")"
@@ -196,23 +245,40 @@ check_rev() {
   fi
 }
 if [ "$have_rev" = 1 ]; then
-  check_rev rev_gemm '^PASSED' "270164 270164 270164"
-  check_rev rev_wrong '^FAILED'
-  check_rev rev_badptr 'the kernel read 4 bytes at 0x90000000, outside the memory'
+  check_core rev_gemm '^PASSED' "270164 270164 270164"
+  check_core rev_wrong '^FAILED'
+  check_core rev_badptr 'the kernel read 4 bytes at 0x90000000, outside the memory'
   if [ -n "$NUMPY_PYTHON" ]; then
-    check_rev rev_systolic '^PASSED' "587 587 587"
-    check_rev rev_wide '^PASSED' "108 108 108"
-    check_rev rev_systolic_wrong '^FAILED'
-    check_rev rev_tiled '^PASSED' "7882 7881 7742"
-    check_rev rev_tiled_wide '^PASSED' "2197 2184 2042"
-    check_rev rev_tiled_widec '^PASSED' "1922 1976 1830"
-    check_rev rev_tiled_inplace '^PASSED' "1792 1641 1640"
-    check_rev rev_tiled_b_rows '^PASSED' "1646 1651 1650"
-    check_rev rev_tiled_small '^PASSED' "61395 61167 61167"
-    check_rev rev_tiled_wrong '^FAILED'
+    check_core rev_systolic '^PASSED' "587 587 587"
+    check_core rev_wide '^PASSED' "108 108 108"
+    check_core rev_systolic_wrong '^FAILED'
+    check_core rev_tiled '^PASSED' "7882 7881 7742"
+    check_core rev_tiled_wide '^PASSED' "2197 2184 2042"
+    check_core rev_tiled_widec '^PASSED' "1922 1976 1830"
+    check_core rev_tiled_inplace '^PASSED' "1792 1641 1640"
+    check_core rev_tiled_b_rows '^PASSED' "1646 1651 1650"
+    check_core rev_tiled_small '^PASSED' "61395 61167 61167"
+    check_core rev_tiled_wrong '^FAILED'
   fi
 else
   echo "calyx_test.sh: no Rev coprocessor library or compiler: the Rev cases are skipped"
+fi
+if [ "$have_van" = 1 ]; then
+  check_core van_gemm '^PASSED' "287178 287183"
+  check_core van_wrong '^FAILED'
+  check_core van_badptr 'the kernel read 4 bytes at 0x190000000, outside the memory'
+  if [ -n "$NUMPY_PYTHON" ]; then
+    check_core van_systolic '^PASSED' "637 637 637"
+    check_core van_tiled '^PASSED' "25462 7634 7636"
+    check_core van_tiled_b_rows '^PASSED' "1562 1563 1565"
+  fi
+  if [ "$have_two" = 1 ]; then
+    check_core van_two_tools '^PASSED' "455296 287344"
+  else
+    echo "calyx_test.sh: no bambu gemm in build/gemm: two_tools is skipped"
+  fi
+else
+  echo "calyx_test.sh: no $VCC: the Vanadis cases are skipped"
 fi
 
 [ "$failed" = 0 ] && echo "calyx_test.sh: all cases OK" || { echo "calyx_test.sh: $failed NOT OK"; exit 1; }

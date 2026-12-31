@@ -128,16 +128,24 @@ the same TLB and caches as the core's. The program's pointers are the kernel's p
 core just wrote (possibly still dirty in its L1) is what the kernel reads.
 
 Three custom instructions: SETARG (argument number, value), START, SETSTATUS (the address of a status
-record the accelerator writes when it starts and finishes). Two choices are workarounds for how
+record the accelerator writes when it starts and finishes). They are the same for a bambu and a Calyx
+kernel (`KernelRoCC`). The first two choices below are workarounds for how
 Vanadis executes RoCC instructions:
 
 - **Results come back through memory, not `rd`.** Vanadis writes a RoCC response into the physical
   register numbered like the ISA register, which after renaming belongs to another register
   (`vanadis.cc`, the RoCC tick). So the program uses rd = x0, and status and cycle count go to the
   status record.
-- **A `fence` before START.** RoCC instructions execute at issue, not at commit, so the program's
-  stores must be forced out first. The program also clears the status record before each START, so a
-  late "running" write cannot be confused with the previous run's "done".
+- **A gate before SETARG and START** (`bk_gate` in `sw/vanadis/bambu_kernel.h`). RoCC instructions
+  execute at issue, not at commit. One on a path that a mispredicted branch should not have taken
+  still reaches the accelerator, which cannot take it back: a loop that sets 24 arguments set a 25th,
+  and one that sets the arguments of the next run mixed up two runs' pointers. A `fence` before them is
+  not enough, since the core does not hold a RoCC instruction back for it. So these instructions get an
+  operand that depends on a load behind a store and a fence. The store leaves the core only when every
+  branch before it is decided, the fence waits for it, and the load for the fence. This also puts the
+  program's data in the cache before START. The price is a trip to the L1 and back per argument.
+- **The status record is cleared before each START**, so a late "running" write cannot be confused with
+  the previous run's "done".
 
 ### On Rev: a coprocessor driven by the `Xcoproc` extension
 

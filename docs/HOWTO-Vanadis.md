@@ -114,6 +114,8 @@ does that for gemm on unit 0 and bicg on unit 1, both running at once (`kernel_u
 `--kernel bicg:<model>:0x50000000`. (`sw/drivern.c` does not use the header; it picks the unit's
 instruction itself.)
 
+A kernel can also come from Calyx, alone or beside bambu's: [HLSGenerators](HLSGenerators.md#on-a-vanadis-core).
+
 ![four kernels on one core](img/topology/vanadis_4kernels.svg)
 
 ## 6. A kernel on every core

@@ -20,8 +20,8 @@ buffers, starts the kernel, waits for it and checks the result, while the kernel
 on the memory system like any other device.
 
 The kernels come from bambu. A kernel from another HLS generator, [Calyx](https://github.com/calyxir/calyx), also runs
-here, without a core or on a Rev core: [docs/HLSGenerators.md](docs/HLSGenerators.md) says how, and compares the other generators
-that could be used. Everything else in these docs is about bambu's kernels.
+here, without a core or on either core, also beside bambu's: [docs/HLSGenerators.md](docs/HLSGenerators.md) says how,
+and compares the other generators that could be used. Everything else in these docs is about bambu's kernels.
 
 ![From a kernel to a system: the build flow, the engine and its three owners, and your own system](docs/img/flow_and_hosts.svg)
 
@@ -57,11 +57,11 @@ side and have not used SST, its [SST in brief](docs/Overview.md#sst-in-brief) ex
 
 | Path | Holds |
 |---|---|
-| [`src/`](src/) | the SST element libraries, built into `build/elements`: `sodakernel` (the elements `BambuKernelHost` and `BambuKernelRoCC`, and `CalyxKernelHost` for Calyx's kernels) and, needing Rev, `sodarev` (`src/rev/`: `BambuKernelRevCoProc`, and `CalyxKernelRevCoProc` for Calyx's) and `sodaexample` (`examples/rev_memcoproc`). The engine and its `BambuKernelDevice` helper are compiled into `sodakernel` and `sodarev` |
+| [`src/`](src/) | the SST element libraries, built into `build/elements`: `sodakernel` (the elements `BambuKernelHost` and `BambuKernelRoCC`, and `CalyxKernelHost` and `CalyxKernelRoCC` for Calyx's kernels) and, needing Rev, `sodarev` (`src/rev/`: `BambuKernelRevCoProc`, and `CalyxKernelRevCoProc` for Calyx's) and `sodaexample` (`examples/rev_memcoproc`). The engine and its `BambuKernelDevice` helper are compiled into `sodakernel` and `sodarev` |
 | [`configs/`](configs/README.md) | the SST systems, with a picture of each, and helpers for your own |
 | [`sw/`](sw/README.md) | programs for the Vanadis and Rev cores, and the kernel C API |
 | [`scripts/`](scripts/README.md) | the flow: PyTorch to Verilog to SST, packaging, tests |
-| [`examples/`](examples/) | [`rev_user`](examples/rev_user/README.md) (a kernel from your own program, on either core) and [`rev_memcoproc`](examples/rev_memcoproc/README.md) (your own coprocessor on Rev); `calyx_gemm` generates an integer GEMM for Calyx and runs it from a program on Rev, and `calyx_systolic` a Calyx systolic array that loads its own buffers, and runs it the same way, alone and for a whole GEMM in tiles |
+| [`examples/`](examples/) | [`rev_user`](examples/rev_user/README.md) (a kernel from your own program, on either core) and [`rev_memcoproc`](examples/rev_memcoproc/README.md) (your own coprocessor on Rev); `calyx_gemm` generates an integer GEMM for Calyx and runs it from a program on Rev or Vanadis, there also beside bambu's, and `calyx_systolic` a Calyx systolic array that loads its own buffers, and runs it the same way, alone and for a whole GEMM in tiles |
 | [`docs/`](docs/) | [`Overview.md`](docs/Overview.md) (start here), `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md) (the decisions and why), [`Maintaining.md`](docs/Maintaining.md) (for changing it), [`Results.md`](docs/Results.md), [`Integrating.md`](docs/Integrating.md), [`ModelFormat.md`](docs/ModelFormat.md) (what a kernel's model directory holds), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md), [`HLSGenerators.md`](docs/HLSGenerators.md) (generators besides bambu, and Calyx's kernels); `img/` has the pictures, [`tutorial/`](docs/tutorial/README.md) a talk that introduces the flow |
 | [`tests/`](tests/README.md) | checks of specific behaviour (relocation, page boundaries, several cores, Rev's heap and stack limits, Calyx's kernels); not needed to use a kernel |
 

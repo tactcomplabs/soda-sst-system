@@ -122,7 +122,8 @@ sst configs/system.py -- --exe <prog> --device gemm --element-dir <gemm>/element
 
 The program must be linked with each kernel's memory: `-Wl,--defsym=KHEAP=<address>` (and `KHEAP1` to `KHEAP3`
 for further kernels) with `sw/link.ld`, as in [HOWTO-Vanadis](../docs/HOWTO-Vanadis.md#3-call-the-kernel-from-your-own-program);
-`bambu_check` stops the run if it is not, and prints the flags. Other options:
+`bambu_check` stops the run if it is not, and prints the flags. A kernel from Calyx has no memory to link, and is
+recognised by its element directory ([HLSGenerators](../docs/HLSGenerators.md#on-a-vanadis-core)). Other options:
 `--kernel DEVICE:MODEL_DIR[:TARGET]` (a further kernel, on the next RoCC unit), `--heap-target`, `--read-size`,
 `--queue-size`, `--cpu-clock`, `--kernel-clock`, `--max-cycles`, `--stats-file`, `--stop-at`, `--verbose`, `--cores`, `--per-core`
 and `--l2-ways` (both below).

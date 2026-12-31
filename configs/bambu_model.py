@@ -1,7 +1,7 @@
 #
 # bambu_model.py
 #
-# The kernel's Verilator model, for every owner (BambuKernelHost, BambuKernelRoCC, BambuKernelRevCoProc):
+# The kernel's Verilator model, for every owner (BambuKernelHost, BambuKernelRoCC, BambuKernelRevCoProc and Calyx's):
 #
 #   bambu_model.add_library(element_dir)                         # before the components are made
 #   model = bambu_model.add_model(owner, device, element_dir, clock)
@@ -11,6 +11,7 @@
 # add_model sets both from one value. A configuration that makes the model by hand must do the same.
 #
 
+import json
 import os
 
 # The kernel parameters' defaults on the Python side, for every configuration and bambu_rev. The C++ components
@@ -28,6 +29,16 @@ def add_library(element_dir):
         if d not in libs:
             libs.append(d)
     os.environ["SST_LIB_PATH"] = ":".join(libs)
+
+
+def calyx_memories(element_dir):
+    """A Calyx kernel's memories, comma separated in the order of its arguments (the memories parameter of its
+    owners), or None if the element is not a Calyx kernel's (scripts/build_calyx_kernel.sh writes the file)."""
+    try:
+        with open(os.path.join(element_dir, "kernel_memories.json")) as f:
+            return ",".join(m["name"] for m in json.load(f))
+    except FileNotFoundError:
+        return None
 
 
 def add_model(owner, device, element_dir, clock):

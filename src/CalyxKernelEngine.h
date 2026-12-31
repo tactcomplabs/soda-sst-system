@@ -3,8 +3,8 @@
 //
 // Everything about running one Calyx kernel (a verilator-sst Direct model of Calyx's `main`) that does not depend on
 // who is in charge of it: reset, go held until done, and the kernel's external memories turned into StandardMem
-// requests. It is BambuKernelEngine for Calyx's interface. Two owners drive it: CalyxKernelHost (no core) and
-// CalyxKernelRevCoProc (a Rev core's coprocessor).
+// requests. It is BambuKernelEngine for Calyx's interface. Three owners drive it: CalyxKernelHost (no core),
+// CalyxKernelRoCC (a Vanadis core's accelerator) and CalyxKernelRevCoProc (a Rev core's coprocessor).
 //
 // The kernel is compiled so that each @external memory becomes ports on main
 // (calyx -p external-to-ref -x external-to-ref:activate=true -p all -b verilog --synthesis;
@@ -77,6 +77,7 @@ public:
   void handleMem(StdMem::Request *req);
   /// Read memory through the same interface, so that what sits dirty in a cache counts.
   void read(uint64_t addr, unsigned size, std::function<void(const std::vector<uint8_t> &)> done);
+  void write(uint64_t addr, const std::vector<uint8_t> &data) override;
 
 private:
   enum class State { Idle, Reset, Run, Finished };
@@ -93,15 +94,15 @@ private:
     unsigned partsLeft = 0;
     std::vector<uint8_t> data; ///< read data of the request in flight, then held on read_data
   };
-  /// A read of the owner's.
-  struct OwnRead {
+  /// A read or write of the owner's.
+  struct OwnRequest {
     std::vector<uint8_t> data;
     unsigned partsLeft = 0;
-    std::function<void(const std::vector<uint8_t> &)> done;
+    std::function<void(const std::vector<uint8_t> &)> done; ///< of a read
   };
   struct Part {
     unsigned mem = 0, offset = 0;
-    std::shared_ptr<OwnRead> own; ///< set: the owner's read, not the kernel's
+    std::shared_ptr<OwnRequest> own; ///< set: the owner's request, not the kernel's
   };
 
   void serve();

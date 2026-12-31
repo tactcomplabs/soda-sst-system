@@ -1,5 +1,5 @@
 // Minimal runtime for a freestanding program on Vanadis: Linux syscalls and the kernel's RoCC
-// instructions (custom-0), see ../src/BambuKernelRoCC.h.
+// instructions (custom-0), see ../src/KernelRoCC.h.
 #ifndef RT_H
 #define RT_H
 
@@ -41,7 +41,7 @@ static inline void exit_(int code) {
 }
 
 // Every kernel instruction uses rd = x0: Vanadis cannot return a RoCC result in a register that
-// has been renamed (see ../src/BambuKernelRoCC.h).
+// has been renamed (see ../src/KernelRoCC.h).
 // The unit is the opcode: custom-0 (0x0b) is the first kernel (--device), custom-1 (0x2b) the second
 // (--kernel), then custom-2 (0x5b) and custom-3 (0x7b).
 #define ROCC_UNIT(opcode, f7, rs1, rs2)                                                            \

@@ -29,7 +29,6 @@ What the system around it must provide:
   * the kernel's model library, built by scripts/build_kernel.sh (scripts/package_kernel.sh makes
     both that and the program's header).
 """
-import json
 import os
 import sys
 
@@ -95,14 +94,15 @@ def add_calyx_kernel(cpu, device, element_dir, kernel_clock=bambu_model.KERNEL_C
     """
     md = os.path.abspath(element_dir)
     bambu_model.add_library(md)
-    with open(os.path.join(md, "kernel_memories.json")) as f:
-        memories = [m["name"] for m in json.load(f)]
+    memories = bambu_model.calyx_memories(md)
+    if memories is None:
+        sys.exit("bambu_rev: no kernel_memories.json in %s: not a Calyx kernel (scripts/build_calyx_kernel.sh)" % md)
 
     cpu.addParams({"enableCoProc": 1})
     cp = cpu.setSubComponent("co_proc", "sodarev.CalyxKernelRevCoProc")
     if stats:
         bambu_stats.enable_component(cp, ["kernel_cycles", "kernel_reads", "kernel_writes"])
-    cp.addParams({"verbose": verbose, "maxCycles": max_cycles, "memories": ",".join(memories)})
+    cp.addParams({"verbose": verbose, "maxCycles": max_cycles, "memories": memories})
     if valid_range:
         cp.addParams({"validStart": valid_range[0], "validEnd": valid_range[1]})
     bambu_model.add_model(cp, device, md, kernel_clock).addParams({"clockPort": "clk"})

@@ -115,8 +115,8 @@ So `funct3` is `011` for `bk_set_arg`, `100` for `bk_status` and `bk_cycles`, `0
 
 ## 3. On a Vanadis core: the RoCC command set
 
-Vanadis has its own RoCC interface, so the kernel on a Vanadis core (`BambuKernelRoCC`) is not the `Xcoproc`
-extension above. The program uses the same `bk_*` functions (`sw/vanadis/bambu_kernel.h`), on these
+Vanadis has its own RoCC interface, so the kernel on a Vanadis core (`BambuKernelRoCC`, or `CalyxKernelRoCC` for Calyx's)
+is not the `Xcoproc` extension above. The program uses the same `bk_*` functions (`sw/vanadis/bambu_kernel.h`), on these
 instructions. The opcode selects the RoCC unit, and with it the kernel: custom-0 to custom-3 for units 0 to 3
 (`BK_UNIT`).
 
@@ -131,9 +131,12 @@ the physical register numbered like the ISA register, which after renaming belon
 ([DESIGN](DESIGN.md#on-vanadis-a-rocc-accelerator-on-the-processor-bus-before-the-tlb)). Instead the unit writes a
 16-byte status record in the program's memory, `{uint32 state; uint32 reserved; uint64 cycles}`: state 1 when
 the kernel starts, then 2 and the kernel's cycles when it finishes. `bk_start` issues SETSTATUS, clears the
-record, puts a `fence` before START (RoCC instructions execute at issue, so the program's stores must be out
-first), and `bk_wait` polls the record with loads. Those loads go through the same processor bus, TLB and L1
+record and starts the kernel, and `bk_wait` polls the record with loads. Those loads go through the same processor bus, TLB and L1
 as the kernel's requests, which a Rev core's `bk_status` instruction does not do.
 
-A new command needs a case in `BambuKernelRoCC::execute` (`src/BambuKernelRoCC.cpp`) and a function in
+SETARG and START must not be issued on a mispredicted path, nor START before the program's stores are out. `bk_set_arg`
+and `bk_start` take care of it (`bk_gate`; [DESIGN](DESIGN.md#on-vanadis-a-rocc-accelerator-on-the-processor-bus-before-the-tlb)
+says why). A program that emits the instructions itself, as `sw/driver.c` does with `sw/rt.h`'s macros, has to.
+
+A new command needs a case in `KernelRoCC::execute` (`src/KernelRoCC.cpp`) and a function in
 `sw/vanadis/bambu_kernel.h`; keep `rd = x0`.

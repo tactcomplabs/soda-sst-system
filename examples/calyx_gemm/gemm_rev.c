@@ -1,4 +1,4 @@
-// The integer GEMM of gen_gemm.py on a Rev core, as its coprocessor: out = 3 * A x B + 2 * C on 32-bit integers.
+// The integer GEMM of gen_gemm.py on a Rev or a Vanadis core, as its accelerator: out = 3 * A x B + 2 * C on 32-bit integers.
 //
 // The program writes the data, runs the kernel RUNS times on it and compares each result with the same computation on
 // the core. Every run has other values in A, written just before the start and so still dirty in the L1: a kernel that
@@ -34,8 +34,8 @@ int main(void) {
       out[i] = 0x5a5a5a5a; // so that a result nobody wrote cannot pass
     for (int i = 0; i < NI * NK; i++)
       A[i] = (i * 29 + 7 * run) % 199 - 99;
-#ifdef BAD_POINTER // a deliberately wrong argument, to see that the run stops
-    KERNEL_RUN((int32_t *)0x90000000, B, C, out);
+#ifdef BAD_POINTER // an address the system has no memory at, to see that the run stops
+    KERNEL_RUN((int32_t *)BAD_POINTER, B, C, out);
 #else
     KERNEL_RUN(A, B, C, out);
 #endif

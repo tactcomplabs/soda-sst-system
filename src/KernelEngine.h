@@ -3,7 +3,7 @@
 //
 // What an owner needs to run a kernel once its data is in memory, whichever tool made it: the arguments (addresses),
 // a start, a step per kernel cycle and the end. BambuKernelEngine is one for bambu's ports, CalyxKernelEngine for
-// Calyx's; KernelRevCoProc drives either.
+// Calyx's; KernelRevCoProc and KernelRoCC drive either.
 //
 
 #ifndef _KERNELENGINE_H_
@@ -28,6 +28,8 @@ public:
   virtual bool finished() const = 0;
   /// the cycles of the last run
   virtual uint64_t cycles() const = 0;
+  /// Write memory through the kernel's interface, for the owner (a status record); nobody waits for the answer.
+  virtual void write(uint64_t addr, const std::vector<uint8_t> &data) = 0;
   /// requests of the current (or last) run
   uint64_t reads = 0, writes = 0;
 };

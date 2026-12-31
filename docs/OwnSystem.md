@@ -64,7 +64,9 @@ kernels and change the rest. The parts to keep:
   memory), `check_disjoint` (kernels do not overlap), and `SST_LIB_PATH` for each model.
 * **The RoCC unit**, one per kernel on the core (`cpu.setSubComponent("rocc", "sodakernel.BambuKernelRoCC", n)`),
   with its parameters (`clockFreq`, `maxCycles`, `readSize`, `validStart`/`validEnd`,
-  `bambu_check.relocation_params(element_dir, heap_target)`), its `model` and its `memory_interface`.
+  `bambu_check.relocation_params(element_dir, heap_target)`), its `model` and its `memory_interface`. For a Calyx kernel
+  it is `sodakernel.CalyxKernelRoCC`, with `memories` (`bambu_model.calyx_memories`) in place of `readSize` and the
+  relocation, and the checks above do not apply.
 * **The link** from each unit's memory interface to a high port of the processor bus that sits in front of the data
   TLB (`highlink1` for unit 0, `highlink2` for unit 1, ...).
 * **The OS parameter** `program_header_address`, when a program has the kernel's memory linked high

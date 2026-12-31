@@ -104,10 +104,10 @@ The data and expect files are Calyx's own test files; the run prints `CalyxKerne
 memories end as the expect file says. Calyx's `tests/correctness/seq-mem-dot-product.futil` is a first kernel
 to try.
 
-`tests/calyx_test.sh` does all of this for that kernel, an integer GEMM (`examples/calyx_gemm`, also on a Rev core)
-and a systolic array (`examples/calyx_systolic`), with and without a cache, and checks the results and cycle counts. Run it after changing the C++, the
-scripts, or the version of Calyx. It looks for the checkout in `calyx` beside this repository (`CALYX_LIB` for another place) and
-prints the commands to make one if it is missing.
+`tests/calyx_test.sh` does all of this for that kernel, an integer GEMM (`examples/calyx_gemm`, also on a Rev and a Vanadis core)
+and a systolic array (`examples/calyx_systolic`), with and without a cache, and checks the results and cycle counts. Run
+it after changing the C++, the scripts, or the version of Calyx. It looks for the checkout in `calyx` beside this
+repository (`CALYX_LIB` for another place) and prints the commands to make one if it is missing.
 
 - **Memories as ports**: the build compiles with `external-to-ref`, so each external memory `m` is the ports
   `m_addr0`, `m_content_en`, `m_write_en`, `m_write_data`, `m_read_data` and `m_done` on `main`.
@@ -117,7 +117,7 @@ prints the commands to make one if it is missing.
 - **Memories that must answer at once**: a kernel on a fixed schedule with `comb_mem` memories, as Calyx's systolic
   arrays are, cannot wait for a memory system. Give it buffers of its own and load them first, as the
   [systolic array](#a-systolic-array) here does.
-- **Not handled**: memories of more than one dimension, non-integer data, and a Vanadis core.
+- **Not handled**: memories of more than one dimension, and non-integer data.
 
 #### On a Rev core
 
@@ -136,11 +136,34 @@ SST_LIB_PATH=build/elements sst configs/rev_system.py -- --calyx --exe prog.exe 
 header takes a `void *`: point it at an array of the program's own type, aligned to the memory's width. In a system of your own, `bambu_rev.add_calyx_kernel` takes the
 place of `add_kernel`.
 
+#### On a Vanadis core
+
+Use it for a core with an MMU, a deeper cache hierarchy or several cores, or to put kernels from bambu and Calyx in one
+system. The kernel is a RoCC accelerator of the core ([HOWTO-Vanadis](HOWTO-Vanadis.md) has what Vanadis needs). The
+program and the generated header are the ones for Rev; only the compiler flags and the `sw/` files differ:
+
+```bash
+riscv64-elf-gcc -march=rv64imafd -mabi=lp64d -O1 -mno-relax -nostdlib -static -ffreestanding -I<element> \
+    -Isw/vanadis -Isw -T sw/link.ld -Wl,--no-warn-rwx-segments -o prog.exe sw/crt0.S prog.c
+SST_LIB_PATH=build/elements sst configs/system.py -- --exe prog.exe --device <device> --element-dir <element>
+```
+
+- **No option says it is Calyx's**: `system.py` sees it from the `kernel_memories.json` in the element directory.
+- **With other kernels**: each `--kernel DEVICE:ELEMENT_DIR` is one more on the same core, up to four, from either tool.
+  `examples/calyx_gemm/two_tools.c` runs bambu's GEMM and Calyx's at the same time. Only bambu's need memory reserved.
+- **Set arguments with the header or `bk_set_arg`**: Vanadis also runs accelerator instructions of a mispredicted path,
+  and these functions hold them back ([DESIGN](DESIGN.md#on-vanadis-a-rocc-accelerator-on-the-processor-bus-before-the-tlb)).
+  That costs about 45 core cycles per argument (12 tiles of the array that loads B by rows, with and without it), less
+  when the arguments are set while the kernel runs for longer than that.
+- **A bad pointer below 4 GiB is not caught**: the check only knows the 32-bit range. The kernel reads whatever the MMU
+  gives it, and the result is wrong.
+
 #### An integer GEMM from Calyx and from bambu
 
 The same loop (20 x 25 x 30, 32-bit integers), hand-scheduled in Calyx (`examples/calyx_gemm`) and compiled from C by
 bambu. Kernel cycles, measured by hand with Calyx `e1bca4b`; `tests/calyx_test.sh` checks Calyx's column but the first
-row. The Rev row is each of three runs, all the same, since the program has just written the data into the L1.
+row. The Rev row is each of three runs, all the same, since the program has just written the data into the L1. On a
+Vanadis core Calyx's takes 287,178, and 287,183 in the second run.
 
 | Setup | Calyx | bambu | Calyx / bambu |
 | --- | --- | --- | --- |
@@ -245,9 +268,9 @@ kernel cycles.
 tiles; build and run it as `systolic_rev.c`. It is a program to copy when a kernel is smaller than the problem. It starts
 from plain row-major matrices, as bambu's kernel does, so the core has work of its own: it packs A and B for the array
 before the tiles, and takes the product out of its padding and adds 2 x C after them. With a kernel generated with
-`--beta 2`, `-DKERNEL_ADDS_C` leaves that last part to the kernel, which writes the result where it belongs. `-DA_IN_PLACE` with it also
-leaves A where it is, so only B is packed. `-DB_BY_ROWS` with both, for a kernel generated with `--alpha 3 --beta 2 --b-rows`, leaves B
-where it is as well.
+`--beta 2`, `-DKERNEL_ADDS_C` leaves that last part to the kernel, which writes the result where it belongs.
+`-DA_IN_PLACE` with it also leaves A where it is, so only B is packed. `-DB_BY_ROWS` with both, for a kernel generated
+with `--alpha 3 --beta 2 --b-rows`, leaves B where it is as well. The program runs on a Vanadis core too.
 
 Core cycles at 2 GHz, the third of three runs (`-O1`), measured by hand; `tests/calyx_test.sh` checks the kernel cycles
 of all but the 32-bit rows after the first. The other kernels' are twice their kernel cycles on Rev, without the call.

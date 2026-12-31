@@ -195,13 +195,26 @@ void CalyxKernelEngine::issue(unsigned mi, uint64_t addr, bool write, const std:
 }
 
 void CalyxKernelEngine::read(uint64_t addr, unsigned size, std::function<void(const std::vector<uint8_t> &)> done) {
-  auto own = std::make_shared<OwnRead>();
+  auto own = std::make_shared<OwnRequest>();
   own->data.assign(size, 0);
   own->done = std::move(done);
   for (unsigned off = 0; off < size;) {
     const uint64_t a = addr + off;
     const unsigned n = std::min<uint64_t>(size - off, lineSize - (a % lineSize));
     auto *req = new StdMem::Read(a, n);
+    inflight[req->getID()] = Part{0, off, own};
+    own->partsLeft++;
+    memory->send(req);
+    off += n;
+  }
+}
+
+void CalyxKernelEngine::write(uint64_t addr, const std::vector<uint8_t> &data) {
+  auto own = std::make_shared<OwnRequest>();
+  for (unsigned off = 0; off < data.size();) {
+    const uint64_t a = addr + off;
+    const unsigned n = std::min<uint64_t>(data.size() - off, lineSize - (a % lineSize));
+    auto *req = new StdMem::Write(a, n, std::vector<uint8_t>(data.begin() + off, data.begin() + off + n));
     inflight[req->getID()] = Part{0, off, own};
     own->partsLeft++;
     memory->send(req);
@@ -220,7 +233,7 @@ void CalyxKernelEngine::handleMem(StdMem::Request *req) {
     std::copy_n(rr->data.begin(), std::min(rr->data.size(), data.size() - part.offset), data.begin() + part.offset);
   delete req;
   if (part.own) {
-    if (--part.own->partsLeft == 0)
+    if (--part.own->partsLeft == 0 && part.own->done)
       part.own->done(data);
   } else if (--mems[part.mem].partsLeft == 0) {
     mems[part.mem].answered = true;

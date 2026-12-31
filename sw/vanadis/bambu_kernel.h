@@ -1,9 +1,9 @@
-/* bambu_kernel.h -- using a bambu-generated kernel from a program on a Vanadis core.
+/* bambu_kernel.h -- using a kernel (bambu's or Calyx's) from a program on a Vanadis core.
  *
  * The same functions as sw/rev/bambu_kernel.h (bk_set_arg, bk_start, bk_status, bk_wait, bk_cycles), so a
  * program that calls a kernel through its generated <kernel>_kernel.h (scripts/package_kernel.sh)
  * is the same source on a Rev core and on a Vanadis core. The kernel is a RoCC accelerator of the core
- * (src/BambuKernelRoCC.h), its requests are the program's virtual addresses, through the core's TLB.
+ * (src/KernelRoCC.h), its requests are the program's virtual addresses, through the core's TLB.
  *
  * What the program must keep to, besides what sw/rev/bambu_kernel.h lists:
  *
@@ -30,7 +30,7 @@
 #define BK_OPCODE (BK_UNIT == 0 ? 0x0b : BK_UNIT == 1 ? 0x2b : BK_UNIT == 2 ? 0x5b : 0x7b)
 
 /* Every kernel instruction uses rd = x0: Vanadis cannot return a RoCC result in a register that has been
-   renamed (src/BambuKernelRoCC.h), so the status is a record in memory the accelerator writes. */
+   renamed (src/KernelRoCC.h), so the status is a record in memory the accelerator writes. */
 #define BK_ROCC(f7, rs1, rs2)                                                                      \
   __asm__ volatile(".insn r %3, 0, %2, x0, %0, %1"                                                 \
                    :                                                                               \
@@ -71,15 +71,26 @@ static inline void bk_touch_memory(void) {
     *p = 0;
 }
 
+/* Vanadis hands a RoCC instruction to the accelerator as soon as its operands are ready, even on a path that a
+   mispredicted branch should not have taken, and the accelerator cannot take it back: a loop of bk_set_arg ran one
+   argument too far. A fence alone does not hold it back. So the instructions that change something get an operand
+   that depends on this load. The load waits for the fence, the fence for the store, and a store only leaves the core
+   once every branch before it is decided. Always 0; everything stored before is in the cache when it returns. */
+static volatile uint64_t bk_gate_word;
+static inline uint64_t bk_gate(void) {
+  bk_gate_word = 0;
+  __asm__ volatile("fence" ::: "memory");
+  return bk_gate_word;
+}
+
 /* Set the kernel's argument i (counting in the order the kernel takes its parameters) to ptr. */
-static inline void bk_set_arg(unsigned i, const void *ptr) { BK_ROCC(0, i, ptr); }
+static inline void bk_set_arg(unsigned i, const void *ptr) { BK_ROCC(0, i + bk_gate(), ptr); }
 
 /* Start the kernel on the arguments that are set. Returns at once. */
 static inline void bk_start(void) {
   BK_ROCC(2, &bk_record, 0);
   bk_record.state = 0;
-  __asm__ volatile("fence" ::: "memory"); /* the data is in the cache before the kernel looks */
-  BK_ROCC(1, 0, 0);
+  BK_ROCC(1, bk_gate(), 0); /* after the gate: the data is in the cache before the kernel looks */
 }
 
 /* 0: never started, 1: running, 2: finished. */

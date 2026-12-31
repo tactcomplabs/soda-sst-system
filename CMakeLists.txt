@@ -42,7 +42,9 @@ target_compile_options(bambu_engine PRIVATE ${SST_CXXFLAGS})
 add_library(sodakernel SHARED
   $<TARGET_OBJECTS:bambu_engine>
   src/BambuKernelHost.cpp src/BambuKernelHost.h
+  src/KernelRoCC.cpp src/KernelRoCC.h
   src/BambuKernelRoCC.cpp src/BambuKernelRoCC.h
+  src/CalyxKernelRoCC.cpp src/CalyxKernelRoCC.h
   src/CalyxKernelHost.cpp src/CalyxKernelHost.h)
 set_property(TARGET sodakernel PROPERTY CXX_STANDARD 17)
 target_include_directories(sodakernel PRIVATE src
