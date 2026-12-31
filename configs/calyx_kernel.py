@@ -30,6 +30,8 @@ parser.add_argument("--data", required=True, help="Calyx data file: the memories
 parser.add_argument("--expect", default="", help="Calyx expect file: the memories' final values")
 parser.add_argument("--clock", default=bambu_model.KERNEL_CLOCK)
 parser.add_argument("--no-cache", action="store_true", help="kernel straight on the memory controller")
+parser.add_argument("--l1-requests", type=int, default=-1,
+                    help="requests the L1 takes per cycle (default -1: any number, memHierarchy's own default)")
 parser.add_argument("--mem-latency", default="50ns", help="DRAM access time (default 50ns)")
 parser.add_argument("--max-cycles", type=int, default=bambu_model.MAX_CYCLES)
 parser.add_argument("--verbose", type=int, default=0)
@@ -108,6 +110,7 @@ else:
         "associativity": 4,
         "cache_line_size": LINE,
         "L1": 1,
+        "max_requests_per_cycle": args.l1_requests,
         "replacement_policy": "lru",
         "coherence_protocol": "MESI",
     })

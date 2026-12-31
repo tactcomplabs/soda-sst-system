@@ -104,8 +104,8 @@ The data and expect files are Calyx's own test files; the run prints `CalyxKerne
 memories end as the expect file says. Calyx's `tests/correctness/seq-mem-dot-product.futil` is a first kernel
 to try.
 
-`tests/calyx_test.sh` does all of this for that kernel and for an integer GEMM (`examples/calyx_gemm`), with and
-without a cache and on a Rev core, and checks the results and cycle counts. Run it after changing the C++, the
+`tests/calyx_test.sh` does all of this for that kernel, an integer GEMM (`examples/calyx_gemm`, also on a Rev core)
+and a systolic array (`examples/calyx_systolic`), with and without a cache, and checks the results and cycle counts. Run it after changing the C++, the
 scripts, or the version of Calyx. It looks for the checkout in `calyx` beside this repository (`CALYX_LIB` for another place) and
 prints the commands to make one if it is missing.
 
@@ -114,6 +114,9 @@ prints the commands to make one if it is missing.
 - **Any memory latency**: the kernel waits on `m_done`, so the host answers whenever the memory system does.
 - **`--x-initial 0`**: Calyx leaves a read-only memory's write ports undriven, and a random value there would
   read as writes.
+- **Memories that must answer at once**: a kernel on a fixed schedule with `comb_mem` memories, as Calyx's systolic
+  arrays are, cannot wait for a memory system. Give it buffers of its own and load them first, as the
+  [systolic array](#a-systolic-array) here does.
 - **Not handled**: memories of more than one dimension, non-integer data, and a Vanadis core.
 
 #### On a Rev core
@@ -147,6 +150,40 @@ row. The Rev row is each of three runs, all the same, since the program has just
 
 The Calyx kernel takes more steps of its own around each access, so the slower the memory, the less that matters. It
 is one schedule written by hand, without pipelining: the table says what these two kernels do, not what the tools can.
+
+#### A systolic array
+
+Use it to see what a kernel with many requests in flight does to a memory system: the GEMMs above have one or two.
+`examples/calyx_systolic/gen_systolic.py` takes the array Calyx's own generator writes and adds what it needs to run on
+a memory system: buffers, a lane per row and column that loads them, and a lane per row that stores the result. All
+lanes run at once, each with one 4-byte request in flight, so the default 8 x 8 array has up to 16. `--rows`, `--cols`
+and `--depth` set the size. The generator needs a Python with numpy, such as torch-mlir's:
+
+```bash
+<python with numpy> examples/calyx_systolic/gen_systolic.py build/systolic      # CALYX_LIB as above
+scripts/build_calyx_kernel.sh build/systolic/systolic.futil systolic build/systolic/element
+sst configs/calyx_kernel.py -- --device systolic --element-dir build/systolic/element \
+    --data build/systolic/systolic.futil.data --expect build/systolic/systolic.expect [--l1-requests 1]
+```
+
+Each row of A, column of B and row of the result is a memory of its own. A row-major A is therefore one array in
+memory, and B has to be stored by columns.
+
+An 8 x 8 result with a depth of 32, against the GEMM of `examples/calyx_gemm` at that size (`--ni 8 --nj 8 --nk 32`).
+`tests/calyx_test.sh` checks the array's column; the GEMM's was measured by hand.
+
+| Setup, no core | Systolic array | GEMM | GEMM / array |
+| --- | --- | --- | --- |
+| L1, 50 ns | 712 | 33,218 | 47 |
+| L1 that takes one request a cycle | 898 | 35,250 | 39 |
+| no cache, 50 ns | 2,410 | 136,900 | 57 |
+
+- **Where the gain comes from**: 64 multipliers instead of one, and 512 reads instead of 4,160, since the buffers keep
+  what the GEMM reads again. The GEMM also scales its result and adds a third matrix, a small part of its time.
+- **Memory is most of what is left**: the array itself runs for about depth + rows + cols + 4 cycles, 52 here. The rest
+  is loading and storing.
+- **What the memory system allows**: by default memHierarchy's L1 takes any number of requests a cycle and the memory
+  behind it any number at once. That suits 16 lanes better than hardware would; `--l1-requests` limits the L1.
 
 ## XLS
 

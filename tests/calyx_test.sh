@@ -3,6 +3,8 @@
 #
 #   dot    Calyx's own test seq-mem-dot-product, one write: behind an L1 and with no cache
 #   gemm   examples/calyx_gemm, 30500 reads and 500 writes, checked against Python: the same two
+#   systolic  examples/calyx_systolic, Calyx's 8 x 8 systolic array behind 16 loading lanes: the same two, and an L1
+#          that takes one request a cycle. Skipped without a Python that has numpy (Calyx's generator needs it)
 #   and gemm with one expected value changed, which has to be reported as FAILED
 #   rev    gemm as a Rev core's coprocessor (examples/calyx_gemm/gemm_rev.c), three runs on data the program writes,
 #          checked on the core; a wrong result has to be FAILED, and a bad pointer has to stop the run with its
@@ -13,6 +15,7 @@
 #
 #   CALYX_LIB  the Calyx checkout (default: calyx beside this repository)
 #   CALYX      its compiler (default: $CALYX_LIB/target/release/calyx)
+#   NUMPY_PYTHON  a Python with numpy (default: python3 if it has it, else torch-mlir's)
 #
 # The cycle counts are compared too when the checkout is at the commit they were recorded with: another version of
 # Calyx may schedule a kernel differently. Prints a line per case, exits 1 if any is NOT OK. Works in build/calyx-test/.
@@ -45,9 +48,24 @@ d = json.load(open(sys.argv[1] + "/gemm.expect"))
 d["out"][-1] += 1
 json.dump(d, open(sys.argv[1] + "/wrong.expect", "w"))
 PY
-for k in dot gemm; do
-  "$HERE/scripts/build_calyx_kernel.sh" "$W/kernels/$k.futil" "calyx$k" "$W/$k" > "$W/$k.build.log" 2>&1 ||
-    { echo "calyx_test.sh: building $k failed: $W/$k.build.log, $W/$k/build.log" >&2; exit 1; }
+kernels="dot gemm"
+if [ -z "${NUMPY_PYTHON:-}" ]; then
+  for NUMPY_PYTHON in python3 "${TORCH_MLIR_DIR:-$SODA_ROOT/torch-mlir}/venv/bin/python" ""; do
+    [ -z "$NUMPY_PYTHON" ] || ! "$NUMPY_PYTHON" -c 'import numpy' 2> /dev/null || break
+  done
+fi
+if [ -n "$NUMPY_PYTHON" ]; then
+  "$NUMPY_PYTHON" "$HERE/examples/calyx_systolic/gen_systolic.py" "$W/kernels" > /dev/null
+  kernels="$kernels systolic"
+fi
+pids=()
+for k in $kernels; do
+  "$HERE/scripts/build_calyx_kernel.sh" "$W/kernels/$k.futil" "calyx$k" "$W/$k" > "$W/$k.build.log" 2>&1 &
+  pids+=($!)
+done
+for k in $kernels; do
+  wait "${pids[0]}" || { echo "calyx_test.sh: building $k failed: $W/$k.build.log, $W/$k/build.log" >&2; exit 1; }
+  pids=("${pids[@]:1}")
 done
 
 at="$(git -C "$CALYX_LIB" rev-parse HEAD 2>/dev/null || true)"
@@ -65,6 +83,11 @@ run dot_nocache dot dot --no-cache &
 run gemm_l1 gemm gemm &
 run gemm_nocache gemm gemm --no-cache &
 run gemm_wrong gemm wrong &
+if [ -n "$NUMPY_PYTHON" ]; then
+  run systolic_l1 systolic systolic &
+  run systolic_l1_one systolic systolic --l1-requests=1 &
+  run systolic_nocache systolic systolic --no-cache &
+fi
 
 # rev CASE DEFINES...: gemm_rev.c built with DEFINES, on a Rev core
 rev() {
@@ -104,6 +127,13 @@ check dot_nocache PASSED 688
 check gemm_l1 PASSED 234044
 check gemm_nocache PASSED 1006164
 check gemm_wrong FAILED 234044
+if [ -n "$NUMPY_PYTHON" ]; then
+  check systolic_l1 PASSED 712
+  check systolic_l1_one PASSED 898
+  check systolic_nocache PASSED 2410
+else
+  echo "calyx_test.sh: no Python with numpy: the systolic cases are skipped"
+fi
 
 # check_rev CASE EXPECT [CYCLES]: EXPECT is a regular expression the log must contain
 check_rev() {
