@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write an integer matrix product on Calyx's systolic array, with its data and the expected result.
 
-    examples/calyx_systolic/gen_systolic.py <out_dir> [--rows 8 --cols 8 --depth 32]
+    examples/calyx_systolic/gen_systolic.py <out_dir> [--rows 8 --cols 8 --depth 32 --load 32 --store 32]
 
 out (rows x cols) = A (rows x depth) x B (depth x cols) on 32-bit integers (wrapping), one processing element per
 element of out. Writes systolic.futil, systolic.futil.data and systolic.expect, what scripts/build_calyx_kernel.sh
@@ -13,11 +13,12 @@ names, which needs numpy), with two changes:
 - It runs on a fixed schedule: each of its memories has to answer in the same cycle, which no memory system does. So
   its memories become buffers inside the kernel, and main gets a lane per row and per column that fills them from
   the external memories before the array runs, and a lane per row that stores the result after it. The lanes run at
-  the same time, each with one request in flight.
+  the same time, each with one request in flight, of --load or --store bits (32 to 512, a cache line).
 - Its processing elements are made integer; the generator writes 16.16 fixed point.
 
 The external memories, in order: A<r>, row r of A; B<c>, column c of B; out<r>, row r of out. So a row-major A or out
-is one array in memory, and B has to be stored by columns (transposed).
+is one array in memory, and B has to be stored by columns (transposed). An element of an external memory is as wide as
+the request, several of the matrix, so the files have wide integers.
 """
 import argparse
 import json
@@ -33,8 +34,14 @@ p.add_argument("out_dir", type=pathlib.Path)
 p.add_argument("--rows", type=int, default=8)
 p.add_argument("--cols", type=int, default=8)
 p.add_argument("--depth", type=int, default=32)
+p.add_argument("--load", type=int, default=32, help="bits a loading lane reads at a time")
+p.add_argument("--store", type=int, default=32, help="bits a storing lane writes at a time")
 a = p.parse_args()
 rows, cols, depth = a.rows, a.cols, a.depth
+for name, bits, size in ("--load", a.load, depth), ("--store", a.store, cols):
+    if bits not in (32, 64, 128, 256, 512) or size % (bits // 32):
+        p.error("%s %d: has to be 32, 64, 128, 256 or 512, and to divide the %d elements a lane copies" % (name, bits, size))
+load, store = a.load // 32, a.store // 32
 if "CALYX_LIB" not in os.environ:
     sys.exit("gen_systolic.py: set CALYX_LIB to a Calyx checkout")
 calyx = pathlib.Path(os.environ["CALYX_LIB"])
@@ -48,33 +55,50 @@ def swap(text, old, new, count):
     return text.replace(old, new)
 
 
-def lane(ext, buf, size, load):
-    """Cells, groups and control of the lane that copies between external memory ext and buffer buf."""
-    w = size.bit_length()   # as the generator sizes its memories
-    cells = """
-    @external {e} = seq_mem_d1(32, {n}, {w});
-    {e}_i = std_reg({w}); {e}_add = std_add({w});"""
-    groups = """
-    group {e}_init {{ {e}_i.in = {w}'d0; {e}_i.write_en = 1'd1; {e}_init[done] = {e}_i.done; }}
-    group {e}_next {{
-      {e}_add.left = {e}_i.out; {e}_add.right = {w}'d1;
-      {e}_i.in = {e}_add.out; {e}_i.write_en = 1'd1; {e}_next[done] = {e}_i.done;
-    }}"""
+def lane(ext, buf, size, words, load):
+    """The lane that copies between external memory ext, words elements at a time, and the buffer that takes the place
+    of the array's memory buf: words banks of 32 bits, all filled or read at once by the lane, one element at a time
+    by the array. Returns its cells, groups and control, and what the array's group assigns to use the buffer."""
+    n, shift = size // words, words.bit_length() - 1
+    f = dict(e=ext, b=buf, n=n, w=n.bit_length(), full=size.bit_length(), wide=32 * words, shift=shift)   # widths as the generator has them
+    banks = range(words)
+    # the array's side: its address is the bank (low bits) and the element of the bank (the rest)
+    side = "post_op_component" if not load else "systolic_array_component"
+    cells = ["@external {e} = seq_mem_d1({wide}, {n}, {w});", "{e}_i = std_reg({w}); {e}_add = std_add({w});"]
+    cells += ["{b}_%d = comb_mem_d1(32, {n}, {w});" % k for k in banks]
+    use = []
+    if words == 1:
+        elem, is_bank = "%s.{b}_addr0" % side, [""]
+    else:
+        cells += ["{b}_bank = std_slice({full}, {shift}); {b}_elem = std_bit_slice({full}, {shift}, %d, {w});" % (f["full"] - 1)]
+        use += ["{b}_bank.in = %s.{b}_addr0;" % side, "{b}_elem.in = %s.{b}_addr0;" % side]
+        elem, is_bank = "{b}_elem.out", ["{b}_bank.out == {shift}'d%d ? " % k for k in banks]
+    use += ["{b}_%d.addr0 = %s;" % (k, elem) for k in banks]
+    groups = ["group {e}_init {{ {e}_i.in = {w}'d0; {e}_i.write_en = 1'd1; {e}_init[done] = {e}_i.done; }}",
+              "group {e}_next {{ {e}_add.left = {e}_i.out; {e}_add.right = {w}'d1; "
+              "{e}_i.in = {e}_add.out; {e}_i.write_en = 1'd1; {e}_next[done] = {e}_i.done; }}"]
+    addr = " ".join("{b}_%d.addr0 = {e}_i.out;" % k for k in banks)
     if load:
-        groups += """
-    group {e}_read {{ {e}.addr0 = {e}_i.out; {e}.content_en = 1'd1; {e}_read[done] = {e}.done; }}
-    group {e}_keep {{
-      {b}.addr0 = {e}_i.out; {b}.write_data = {e}.read_data; {b}.write_en = 1'd1; {e}_keep[done] = {b}.done;
-    }}"""
+        use += [side + ".{b}_read_data = %s{b}_%d.read_data;" % (is_bank[k], k) for k in banks]
+        cells += ["{e}_%d = std_bit_slice({wide}, %d, %d, 32);" % (k, 32 * k, 32 * k + 31) for k in banks]
+        keep = " ".join("{e}_%d.in = {e}.read_data; {b}_%d.write_data = {e}_%d.out; {b}_%d.write_en = 1'd1;" % (k, k, k, k)
+                        for k in banks)
+        groups += ["group {e}_read {{ {e}.addr0 = {e}_i.out; {e}.content_en = 1'd1; {e}_read[done] = {e}.done; }}",
+                   "group {e}_keep {{ " + addr + " " + keep + " {e}_keep[done] = {b}_0.done; }}"]
         control = "seq {{ {e}_init; repeat {n} {{ seq {{ {e}_read; par {{ {e}_keep; {e}_next; }} }} }} }}"
     else:
-        groups += """
-    group {e}_write {{
-      {b}.addr0 = {e}_i.out; {e}.addr0 = {e}_i.out; {e}.write_data = {b}.read_data;
-      {e}.content_en = 1'd1; {e}.write_en = 1'd1; {e}_write[done] = {e}.done;
-    }}"""
+        use += ["{b}_%d.write_data = %s.{b}_write_data; {b}_%d.write_en = %s%s.{b}_write_en;" % (k, side, k, is_bank[k], side)
+                for k in banks]
+        joined, join = "{b}_0.read_data", ""
+        for k in banks[1:]:   # element 0 ends in the lowest bits, which memory has first
+            cells += ["{e}_%d = std_cat(32, %d, %d);" % (k, 32 * k, 32 * k + 32)]
+            join += "{e}_%d.left = {b}_%d.read_data; {e}_%d.right = %s; " % (k, k, k, joined)
+            joined = "{e}_%d.out" % k
+        groups += ["group {e}_write {{ " + addr + " " + join + "{e}.addr0 = {e}_i.out; {e}.write_data = " + joined +
+                   "; {e}.content_en = 1'd1; {e}.write_en = 1'd1; {e}_write[done] = {e}.done; }}"]
         control = "seq {{ {e}_init; repeat {n} {{ seq {{ {e}_write; {e}_next; }} }} }}"
-    return [t.format(e=ext, b=buf, n=size, w=w) for t in (cells, groups, "\n        " + control)]
+    return ["".join(indent + line for line in lines).format(**f)
+            for indent, lines in (("\n    ", cells), ("\n    ", groups), ("\n        ", [control]), ("\n      ", use))]
 
 
 gen = calyx / "frontends/systolic-lang/gen-systolic.py"
@@ -86,12 +110,16 @@ if made.returncode:
 text = made.stdout[:made.stdout.index("metadata #{")]
 text = re.sub(r'@pos\{\d+\} |<"pos"=\{\d+\}>', "", text)   # they point into the source table just cut off
 text = swap(text, "(32, 16, 16)", "(32, 32, 0)", 2)
-text = swap(text, "@external ", "", 2 * rows + cols)
 
-loads = [lane("A%d" % r, "l%d" % r, depth, True) for r in range(rows)]
-loads += [lane("B%d" % c, "t%d" % c, depth, True) for c in range(cols)]
-stores = [lane("out%d" % r, "out_mem_%d" % r, cols, False) for r in range(rows)]
+loads = [lane("A%d" % r, "l%d" % r, depth, load, True) for r in range(rows)]
+loads += [lane("B%d" % c, "t%d" % c, depth, load, True) for c in range(cols)]
+stores = [lane("out%d" % r, "out_mem_%d" % r, cols, store, False) for r in range(rows)]
 head, main = text.split("component main")
+# the buffers take the place of the generator's memories, in the cells and in the group that runs the array
+bufs = "|".join(re.findall(r"@external (\w+) =", main))
+main = re.sub(r"    @external [^\n]*\n", "", main)
+main = re.sub(r"      (?:(?:%s)\.\w+ = |\w+\.\w+ = (?:%s)\.)[^\n]*\n" % (bufs, bufs), "", main)
+main = swap(main, "group perform_computation {", "group perform_computation {" + "".join(x[3] for x in loads + stores), 1)
 main = swap(main, "cells {", "cells {" + "".join(x[0] for x in loads + stores), 1)
 main = swap(main, "wires {", "wires {" + "".join(x[1] for x in loads + stores), 1)
 # The array's done follows its go in the same cycle. As one step of several, its go also follows its done, which would
@@ -126,11 +154,24 @@ A[0][0], B[0][0] = 123456789, -987654321
 inputs = {"A%d" % r: v for r, v in enumerate(A)}
 inputs.update({"B%d" % c: v for c, v in enumerate(B)})
 result = {"out%d" % r: [signed32(sum(x * y for x, y in zip(A[r], B[c]))) for c in range(cols)] for r in range(rows)}
-fmt = {"numeric_type": "bitnum", "is_signed": True, "width": 32}
-data = {n: {"data": v, "format": fmt} for n, v in {**inputs, **{n: [0] * cols for n in result}}.items()}
+
+
+def pack(values, words):
+    """Elements of words 32-bit integers each, the first in the lowest bits."""
+    return [sum((v & 0xFFFFFFFF) << (32 * k) for k, v in enumerate(values[i:i + words])) for i in range(0, len(values), words)]
+
+
+def fmt(words):
+    return {"numeric_type": "bitnum", "is_signed": False, "width": 32 * words}
+
+
+inputs = {n: pack(v, load) for n, v in inputs.items()}
+result = {n: pack(v, store) for n, v in result.items()}
+data = {n: {"data": v, "format": fmt(load)} for n, v in inputs.items()}
+data.update({n: {"data": [0] * len(v), "format": fmt(store)} for n, v in result.items()})
 
 a.out_dir.mkdir(parents=True, exist_ok=True)
 (a.out_dir / "systolic.futil").write_text(kernel)
 (a.out_dir / "systolic.futil.data").write_text(json.dumps(data) + "\n")
 (a.out_dir / "systolic.expect").write_text(json.dumps({**inputs, **result}) + "\n")
-print("%s: systolic array %dx%d, depth %d" % (a.out_dir, rows, cols, depth))
+print("%s: systolic array %dx%d, depth %d, %d-bit loads, %d-bit stores" % (a.out_dir, rows, cols, depth, a.load, a.store))

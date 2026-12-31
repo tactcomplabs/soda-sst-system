@@ -4,7 +4,7 @@
 #   dot    Calyx's own test seq-mem-dot-product, one write: behind an L1 and with no cache
 #   gemm   examples/calyx_gemm, 30500 reads and 500 writes, checked against Python: the same two
 #   systolic  examples/calyx_systolic, Calyx's 8 x 8 systolic array behind 16 loading lanes: the same two, and an L1
-#          that takes one request a cycle. Skipped without a Python that has numpy (Calyx's generator needs it)
+#          that takes one request a cycle; wide, the same array with 512-bit loads and 256-bit stores. Skipped without a Python that has numpy (Calyx's generator needs it)
 #   and gemm with one expected value changed, which has to be reported as FAILED
 #   rev    gemm as a Rev core's coprocessor (examples/calyx_gemm/gemm_rev.c), three runs on data the program writes,
 #          checked on the core; a wrong result has to be FAILED, and a bad pointer has to stop the run with its
@@ -56,7 +56,9 @@ if [ -z "${NUMPY_PYTHON:-}" ]; then
 fi
 if [ -n "$NUMPY_PYTHON" ]; then
   "$NUMPY_PYTHON" "$HERE/examples/calyx_systolic/gen_systolic.py" "$W/kernels" > /dev/null
-  kernels="$kernels systolic"
+  "$NUMPY_PYTHON" "$HERE/examples/calyx_systolic/gen_systolic.py" "$W/kernels/w" --load 512 --store 256 > /dev/null
+  for f in futil futil.data expect; do mv "$W/kernels/w/systolic.$f" "$W/kernels/wide.$f"; done
+  kernels="$kernels systolic wide"
 fi
 pids=()
 for k in $kernels; do
@@ -87,6 +89,8 @@ if [ -n "$NUMPY_PYTHON" ]; then
   run systolic_l1 systolic systolic &
   run systolic_l1_one systolic systolic --l1-requests=1 &
   run systolic_nocache systolic systolic --no-cache &
+  run wide_l1 wide wide &
+  run wide_nocache wide wide --no-cache &
 fi
 
 # rev CASE DEFINES...: gemm_rev.c built with DEFINES, on a Rev core
@@ -131,6 +135,8 @@ if [ -n "$NUMPY_PYTHON" ]; then
   check systolic_l1 PASSED 712
   check systolic_l1_one PASSED 898
   check systolic_nocache PASSED 2410
+  check wide_l1 PASSED 338
+  check wide_nocache PASSED 260
 else
   echo "calyx_test.sh: no Python with numpy: the systolic cases are skipped"
 fi

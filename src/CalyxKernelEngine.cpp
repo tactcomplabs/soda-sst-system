@@ -42,8 +42,8 @@ CalyxKernelEngine::CalyxKernelEngine(SST::Output &out, const SST::Params &params
     model->getPortWidth(m.name + "_write_data", w);
     m.elemBytes = (w + 7) / 8;
     model->getPortWidth(m.name + "_addr0", m.addrBits);
-    if (m.elemBytes > 8 || m.addrBits > 64)
-      out.fatal(CALL_INFO, -1, "memory %s: elements wider than 64 bits are not handled\n", m.name.c_str());
+    if (m.elemBytes > 64 || m.addrBits > 64)
+      out.fatal(CALL_INFO, -1, "memory %s: elements wider than 512 bits are not handled\n", m.name.c_str());
     const auto at = std::find(order.begin(), order.end(), m.name);
     if (at == order.end())
       out.fatal(CALL_INFO, -1, "memory %s is not in the memories parameter\n", m.name.c_str());

@@ -156,8 +156,9 @@ is one schedule written by hand, without pipelining: the table says what these t
 Use it to see what a kernel with many requests in flight does to a memory system: the GEMMs above have one or two.
 `examples/calyx_systolic/gen_systolic.py` takes the array Calyx's own generator writes and adds what it needs to run on
 a memory system: buffers, a lane per row and column that loads them, and a lane per row that stores the result. All
-lanes run at once, each with one 4-byte request in flight, so the default 8 x 8 array has up to 16. `--rows`, `--cols`
-and `--depth` set the size. The generator needs a Python with numpy, such as torch-mlir's:
+lanes run at once, each with one request in flight, so the default 8 x 8 array has up to 16. `--rows`, `--cols` and
+`--depth` set the size; `--load` and `--store` set how many bits a lane reads or writes per request, 32 by default and up
+to 512, a cache line. The generator needs a Python with numpy, such as torch-mlir's:
 
 ```bash
 <python with numpy> examples/calyx_systolic/gen_systolic.py build/systolic      # CALYX_LIB as above
@@ -167,9 +168,10 @@ sst configs/calyx_kernel.py -- --device systolic --element-dir build/systolic/el
 ```
 
 Each row of A, column of B and row of the result is a memory of its own. A row-major A is therefore one array in
-memory, and B has to be stored by columns.
+memory, and B has to be stored by columns. An element of these memories is as wide as a request, so with more than 64
+bits C has no type for it: `build_calyx_kernel.sh` writes no header, and the kernel runs without a core only.
 
-An 8 x 8 result with a depth of 32, against the GEMM of `examples/calyx_gemm` at that size (`--ni 8 --nj 8 --nk 32`).
+An 8 x 8 result with a depth of 32 and 32-bit requests, against the GEMM of `examples/calyx_gemm` at that size (`--ni 8 --nj 8 --nk 32`).
 `tests/calyx_test.sh` checks the array's column; the GEMM's was measured by hand.
 
 | Setup, no core | Systolic array | GEMM | GEMM / array |
@@ -181,9 +183,26 @@ An 8 x 8 result with a depth of 32, against the GEMM of `examples/calyx_gemm` at
 - **Where the gain comes from**: 64 multipliers instead of one, and 512 reads instead of 4,160, since the buffers keep
   what the GEMM reads again. The GEMM also scales its result and adds a third matrix, a small part of its time.
 - **Memory is most of what is left**: the array itself runs for about depth + rows + cols + 4 cycles, 52 here. The rest
-  is loading and storing.
+  is loading and storing, which wider requests shorten.
 - **What the memory system allows**: by default memHierarchy's L1 takes any number of requests a cycle and the memory
   behind it any number at once. That suits 16 lanes better than hardware would; `--l1-requests` limits the L1.
+
+The same array with wider requests. `tests/calyx_test.sh` checks the first row and, but for the one-request L1, the last;
+the others were measured by hand.
+
+| Bits per load / store | Reads + writes | L1, 50 ns | L1, one request a cycle | no cache, 50 ns |
+| --- | --- | --- | --- | --- |
+| 32 / 32 | 512 + 64 | 712 | 898 | 2,410 |
+| 64 / 64 | 256 + 32 | 512 | 602 | 1,250 |
+| 128 / 128 | 128 + 16 | 412 | 454 | 670 |
+| 256 / 256 | 64 + 8 | 358 | 376 | 376 |
+| 512 / 256 | 32 + 8 | 338 | 344 | 260 |
+
+- **Behind the L1 the gain flattens**: wider requests save hits, not misses, and every width misses on the same lines.
+  128 bits has most of it.
+- **With no cache it does not**: each request costs a trip to memory, so the time follows the number a lane makes. At a
+  line per request the L1 only adds to the trip, since each line is used once.
+- **Width is free in the model**: neither the L1 nor the memory takes longer for 64 bytes than for 4.
 
 ## XLS
 

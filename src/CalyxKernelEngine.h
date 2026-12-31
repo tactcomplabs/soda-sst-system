@@ -25,7 +25,8 @@
 // Clocking is BambuKernelEngine's: a clock at twice clockFreq, step() on its odd edges, halfway between two of the
 // model's own edges; useVPI=1 on the model.
 //
-// Only one-dimensional memories are handled (m_addr0 and no m_addr1).
+// Only one-dimensional memories are handled (m_addr0 and no m_addr1), with elements of up to 512 bits. An element is
+// one request, or one per cache line it touches.
 //
 
 #ifndef _CALYXKERNELENGINE_H_
