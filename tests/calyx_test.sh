@@ -8,7 +8,7 @@
 #   and gemm with one expected value changed, which has to be reported as FAILED
 #   rev    gemm as a Rev core's coprocessor (examples/calyx_gemm/gemm_rev.c), three runs on data the program writes,
 #          checked on the core; a wrong result has to be FAILED, and a bad pointer has to stop the run with its
-#          address. Skipped without Rev (REV_SRC's sodarev library, RVCC)
+#          address. The systolic array too (examples/calyx_systolic/systolic_rev.c), both widths, and a wrong result. Skipped without Rev (REV_SRC's sodarev library, RVCC)
 #
 #   tests/calyx_test.sh        run it after changing CalyxKernelEngine or its owners, KernelRevCoProc,
 #                              build_calyx_kernel.sh, gen_calyx_api.py, calyx_kernel.py, or the version of Calyx or verilator-sst
@@ -103,12 +103,26 @@ rev() {
   (cd "$W/$case" && sst "$HERE/configs/rev_system.py" -- --calyx --exe gemm.exe --device calyxgemm \
     --element-dir "$W/gemm") >> "$W/$case.log" 2>&1 || true
 }
+# rev_systolic CASE KERNEL DEFINES...: the same for systolic_rev.c, which reads the core's cycle counter
+rev_systolic() {
+  local case="$1" k="$2"; shift 2
+  mkdir -p "$W/$case"
+  "$RVCC" -march=rv64gc -static -O1 -I"$HERE/sw/rev" -I"$REV_SRC/common/syscalls" "$@" \
+    -o "$W/$case/systolic.exe" "$HERE/examples/calyx_systolic/systolic_rev.c" > "$W/$case.log" 2>&1 || return 0
+  (cd "$W/$case" && sst "$HERE/configs/rev_system.py" -- --calyx --machine RV64GC_Zicntr_Xcoproc --exe systolic.exe \
+    --device "calyx$k" --element-dir "$W/$k") >> "$W/$case.log" 2>&1 || true
+}
 have_rev=0
 if [ -f "$HERE/build/elements/libsodarev.dylib" ] && [ -x "$RVCC" ]; then
   have_rev=1
   rev rev_gemm &
   rev rev_wrong -DCORRUPT &
   rev rev_badptr -DBAD_POINTER &
+  if [ -n "$NUMPY_PYTHON" ]; then
+    rev_systolic rev_systolic systolic &
+    rev_systolic rev_wide wide &
+    rev_systolic rev_systolic_wrong systolic -DCORRUPT &
+  fi
 fi
 wait
 
@@ -158,6 +172,11 @@ if [ "$have_rev" = 1 ]; then
   check_rev rev_gemm '^PASSED' "270164 270164 270164"
   check_rev rev_wrong '^FAILED'
   check_rev rev_badptr 'the kernel read 4 bytes at 0x90000000, outside the memory'
+  if [ -n "$NUMPY_PYTHON" ]; then
+    check_rev rev_systolic '^PASSED' "587 587 587"
+    check_rev rev_wide '^PASSED' "108 108 108"
+    check_rev rev_systolic_wrong '^FAILED'
+  fi
 else
   echo "calyx_test.sh: no Rev coprocessor library or compiler: the Rev cases are skipped"
 fi

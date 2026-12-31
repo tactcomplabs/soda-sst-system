@@ -132,7 +132,8 @@ $RVCC -march=rv64gc -static -O1 -I<element> -Isw/rev -I$REV_SRC/common/syscalls 
 SST_LIB_PATH=build/elements sst configs/rev_system.py -- --calyx --exe prog.exe --device <device> --element-dir <element>
 ```
 
-`examples/calyx_gemm/gemm_rev.c` is a program to copy. In a system of your own, `bambu_rev.add_calyx_kernel` takes the
+`examples/calyx_gemm/gemm_rev.c` is a program to copy. For a memory wider than C's integers (more than 64 bits) the
+header takes a `void *`: point it at an array of the program's own type, aligned to the memory's width. In a system of your own, `bambu_rev.add_calyx_kernel` takes the
 place of `add_kernel`.
 
 #### An integer GEMM from Calyx and from bambu
@@ -168,8 +169,7 @@ sst configs/calyx_kernel.py -- --device systolic --element-dir build/systolic/el
 ```
 
 Each row of A, column of B and row of the result is a memory of its own. A row-major A is therefore one array in
-memory, and B has to be stored by columns. An element of these memories is as wide as a request, so with more than 64
-bits C has no type for it: `build_calyx_kernel.sh` writes no header, and the kernel runs without a core only.
+memory, and B has to be stored by columns.
 
 An 8 x 8 result with a depth of 32 and 32-bit requests, against the GEMM of `examples/calyx_gemm` at that size (`--ni 8 --nj 8 --nk 32`).
 `tests/calyx_test.sh` checks the array's column; the GEMM's was measured by hand.
@@ -203,6 +203,37 @@ the others were measured by hand.
 - **With no cache it does not**: each request costs a trip to memory, so the time follows the number a lane makes. At a
   line per request the L1 only adds to the trip, since each line is used once.
 - **Width is free in the model**: neither the L1 nor the memory takes longer for 64 bytes than for 4.
+
+`examples/calyx_systolic/systolic_rev.c` runs the array from a program on a Rev core, with any width. It has an argument
+per row and column, 24 for 8 x 8, so the program sets them in a loop with `bk_set_arg` instead of calling the header's
+function. It also counts core cycles, so the core needs Zicntr:
+
+```bash
+$RVCC -march=rv64gc -static -O1 -Isw/rev -I$REV_SRC/common/syscalls -o systolic.exe examples/calyx_systolic/systolic_rev.c
+SST_LIB_PATH=build/elements sst configs/rev_system.py -- --calyx --machine RV64GC_Zicntr_Xcoproc \
+    --exe systolic.exe --device systolic --element-dir build/systolic/element
+```
+
+The kernel runs at 1 GHz and the core at 2 GHz. The call is from the first argument to the end of the wait: the first of
+three runs sets the arguments, the second only starts and waits. `tests/calyx_test.sh` checks the kernel cycles of the
+first and last row; the rest were measured by hand.
+
+| Bits per load / store | Kernel cycles | Core cycles, first call | Core cycles, second call |
+| --- | --- | --- | --- |
+| 32 / 32 | 587 | 1,552 | 1,245 |
+| 64 / 64 | 331 | 1,039 | 732 |
+| 128 / 128 | 202 | 781 | 474 |
+| 256 / 256 | 134 | 646 | 339 |
+| 512 / 256 | 108 | 595 | 288 |
+
+The same product computed on the core takes about 43,700 core cycles (`-O1`), and the Calyx GEMM of this size 36,804
+kernel cycles.
+
+- **Fewer cycles than without a core**: the program has just written the data, so it is in the L1 and nothing misses.
+  Data that is not would cost what the table above shows, or more.
+- **Width keeps paying here**: with no misses, the time follows the number of requests.
+- **The call has a price of its own**: setting 24 arguments adds about 300 core cycles, more than a wide kernel runs for.
+  Set them once when the data stays where it is.
 
 ## XLS
 

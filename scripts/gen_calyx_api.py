@@ -5,7 +5,8 @@
 
 Writes <out_dir>/kernel_memories.json (configs/bambu_rev.py reads the order) and <out_dir>/<name>_kernel.h, the C
 functions <name>_start and <name>_run a program calls (on sw/rev/bambu_kernel.h). Only integer seq_mem_d1 memories
-of 8, 16, 32 or 64 bits, the ones CalyxKernelEngine and C both take.
+of 8 to 512 bits, a power of two, as CalyxKernelEngine takes them. C has no type for more than 64 bits: such an
+argument is a void *, to several elements of the program's own type for each of the memory's.
 """
 import json
 import pathlib
@@ -19,14 +20,14 @@ text = re.sub(r"//[^\n]*|/\*.*?\*/", "", futil.read_text(), flags=re.S)
 mems = []
 for m, prim, args in re.findall(r"@external(?:\(\d+\))?\s+(\w+)\s*=\s*(\w+)\(([^)]*)\)", text):
     width, size = [int(a) for a in args.split(",")[:2]] if prim == "seq_mem_d1" else (0, 0)
-    if width not in (8, 16, 32, 64):
+    if width not in (8, 16, 32, 64, 128, 256, 512):
         sys.exit("gen_calyx_api.py: memory %s is %s(%s): no C header for it" % (m, prim, args))
     mems.append({"name": m, "width": width, "size": size})
 if not mems:
     sys.exit("gen_calyx_api.py: %s has no @external memory" % futil)
 (out / "kernel_memories.json").write_text(json.dumps(mems, indent=1) + "\n")
 
-params = ", ".join("int%d_t *%s" % (m["width"], m["name"]) for m in mems)
+params = ", ".join(("int%d_t *%s" % (m["width"], m["name"]) if m["width"] <= 64 else "void *" + m["name"]) for m in mems)
 names = ", ".join(m["name"] for m in mems)
 up = name.upper()
 (out / (name + "_kernel.h")).write_text("""\

@@ -10,7 +10,11 @@
 #include "rt.h"
 #include KERNEL_H
 
-enum { NI = 20, NJ = 25, NK = 30 };
+#ifndef NI // the sizes the kernel was generated with
+#define NI 20
+#define NJ 25
+#define NK 30
+#endif
 
 #ifndef RUNS
 #define RUNS 3
