@@ -9,7 +9,7 @@
 #   rev    gemm as a Rev core's coprocessor (examples/calyx_gemm/gemm_rev.c), three runs on data the program writes,
 #          checked on the core; a wrong result has to be FAILED, and a bad pointer has to stop the run with its
 #          address. The systolic array too (examples/calyx_systolic/systolic_rev.c), and the
-#          whole gemm done on it in tiles (gemm_tiled_rev.c): both widths, widec, and a wrong result. Skipped without Rev (REV_SRC's sodarev library, RVCC)
+#          whole gemm done on it in tiles (gemm_tiled_rev.c): both widths, widec, widec reading A in place, and a wrong result. Skipped without Rev (REV_SRC's sodarev library, RVCC)
 #
 #   tests/calyx_test.sh        run it after changing CalyxKernelEngine or its owners, KernelRevCoProc,
 #                              build_calyx_kernel.sh, gen_calyx_api.py, calyx_kernel.py, or the version of Calyx or verilator-sst
@@ -98,14 +98,19 @@ if [ -n "$NUMPY_PYTHON" ]; then
   run widec_l1 widec widec &
 fi
 
+# The programs for Rev run from a path of a fixed length. Rev puts the path on the program's stack, so its length moves
+# the stack to other cache lines, which can change a count by a cycle or by a whole miss.
+EXE="$(mktemp -d /tmp/calyx.XXXXXX)"
+trap 'rm -rf "$EXE"' EXIT
+
 # rev CASE DEFINES...: gemm_rev.c built with DEFINES, on a Rev core
 rev() {
   local case="$1"; shift
   mkdir -p "$W/$case"
   "$RVCC" -march=rv64gc -static -O1 -I"$W/gemm" -I"$HERE/sw/rev" -I"$REV_SRC/common/syscalls" \
     '-DKERNEL_H="calyxgemm_kernel.h"' -DKERNEL_RUN=calyxgemm_run "$@" \
-    -o "$W/$case/gemm.exe" "$HERE/examples/calyx_gemm/gemm_rev.c" > "$W/$case.log" 2>&1 || return 0
-  (cd "$W/$case" && sst "$HERE/configs/rev_system.py" -- --calyx --exe gemm.exe --device calyxgemm \
+    -o "$EXE/$case" "$HERE/examples/calyx_gemm/gemm_rev.c" > "$W/$case.log" 2>&1 || return 0
+  (cd "$W/$case" && sst "$HERE/configs/rev_system.py" -- --calyx --exe "$EXE/$case" --device calyxgemm \
     --element-dir "$W/gemm") >> "$W/$case.log" 2>&1 || true
 }
 # rev_array CASE PROGRAM KERNEL DEFINES...: the same for the programs of the array, which read the core's cycle counter
@@ -113,8 +118,8 @@ rev_array() {
   local case="$1" program="$2" k="$3"; shift 3
   mkdir -p "$W/$case"
   "$RVCC" -march=rv64gc -static -O1 -I"$HERE/sw/rev" -I"$REV_SRC/common/syscalls" "$@" \
-    -o "$W/$case/array.exe" "$HERE/examples/calyx_systolic/$program.c" > "$W/$case.log" 2>&1 || return 0
-  (cd "$W/$case" && sst "$HERE/configs/rev_system.py" -- --calyx --machine RV64GC_Zicntr_Xcoproc --exe array.exe \
+    -o "$EXE/$case" "$HERE/examples/calyx_systolic/$program.c" > "$W/$case.log" 2>&1 || return 0
+  (cd "$W/$case" && sst "$HERE/configs/rev_system.py" -- --calyx --machine RV64GC_Zicntr_Xcoproc --exe "$EXE/$case" \
     --device "calyx$k" --element-dir "$W/$k") >> "$W/$case.log" 2>&1 || true
 }
 have_rev=0
@@ -130,6 +135,7 @@ if [ -f "$HERE/build/elements/libsodarev.dylib" ] && [ -x "$RVCC" ]; then
     rev_array rev_tiled gemm_tiled_rev systolic &
     rev_array rev_tiled_wide gemm_tiled_rev wide &
     rev_array rev_tiled_widec gemm_tiled_rev widec -DKERNEL_ADDS_C &
+    rev_array rev_tiled_inplace gemm_tiled_rev widec -DKERNEL_ADDS_C -DA_IN_PLACE &
     rev_array rev_tiled_wrong gemm_tiled_rev systolic -DCORRUPT &
   fi
 fi
@@ -186,9 +192,10 @@ if [ "$have_rev" = 1 ]; then
     check_rev rev_systolic '^PASSED' "587 587 587"
     check_rev rev_wide '^PASSED' "108 108 108"
     check_rev rev_systolic_wrong '^FAILED'
-    check_rev rev_tiled '^PASSED' "7882 7882 7743"
-    check_rev rev_tiled_wide '^PASSED' "2197 2185 2043"
-    check_rev rev_tiled_widec '^PASSED' "1848 1902 1756"
+    check_rev rev_tiled '^PASSED' "7882 7881 7742"
+    check_rev rev_tiled_wide '^PASSED' "2197 2184 2042"
+    check_rev rev_tiled_widec '^PASSED' "1922 1976 1830"
+    check_rev rev_tiled_inplace '^PASSED' "1792 1641 1640"
     check_rev rev_tiled_wrong '^FAILED'
   fi
 else

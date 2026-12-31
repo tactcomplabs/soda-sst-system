@@ -13,6 +13,10 @@
 // straight into out, so there is no finish. Nothing may be written past a row of out, so the last tiles start early
 // enough to end with the matrix: they overlap the ones before and compute some results again, to the same values.
 //
+// -DA_IN_PLACE, with -DKERNEL_ADDS_C, gives the array the rows of A where they are, and scales B by 3 instead, so only B
+// is packed. The array reads DEPTH elements of a row of NK: the ones past its end are multiplied by B's zeros. They are
+// the start of the next row, and for the last row what follows A, so memory the kernel may read has to follow it.
+//
 // The kernel takes its arguments when it starts, so the pointers of the next tile are set while this one runs;
 // -DSET_BETWEEN sets them between the runs instead, to see what that saves.
 //
@@ -36,9 +40,23 @@ enum { NI = 20, NJ = 25, NK = 30 };
 enum { TI = (NI + ROWS - 1) / ROWS, TJ = (NJ + COLS - 1) / COLS }; // tiles
 _Static_assert(DEPTH >= NK, "the array is not deep enough");
 
-static int32_t A[NI][NK], B[NK][NJ], C[NI][NJ], out[NI][NJ], expected[NI][NJ];
+#ifdef A_IN_PLACE
+#ifndef KERNEL_ADDS_C
+#error "A_IN_PLACE needs KERNEL_ADDS_C: the padded tiles have rows that A does not"
+#endif
+static struct {
+  int32_t rows[NI][NK];
+  int32_t after[DEPTH - NK]; // read with the last row
+} a;
+#define A a.rows
+#else
+static int32_t A[NI][NK];
+#endif
+static int32_t B[NK][NJ], C[NI][NJ], out[NI][NJ], expected[NI][NJ];
 // for the array: whole tiles, aligned so that no wide request is split over two cache lines
+#ifndef A_IN_PLACE
 static int32_t Ap[TI * ROWS][DEPTH] __attribute__((aligned(64)));
+#endif
 static int32_t Bp[TJ * COLS][DEPTH] __attribute__((aligned(64)));
 #ifndef KERNEL_ADDS_C
 static int32_t product[TI * ROWS][TJ * COLS] __attribute__((aligned(64)));
@@ -61,12 +79,17 @@ static void put_runs(const char *what, const uint64_t *v) {
 
 // The padding is zero from the start and nothing writes it.
 static void pack(void) {
+#ifdef A_IN_PLACE
+  const int scale = 3;
+#else
+  const int scale = 1;
   for (int i = 0; i < NI; i++)
     for (int k = 0; k < NK; k++)
       Ap[i][k] = 3 * A[i][k];
+#endif
   for (int k = 0; k < NK; k++)
     for (int j = 0; j < NJ; j++)
-      Bp[j][k] = B[k][j];
+      Bp[j][k] = scale * B[k][j];
 }
 
 static void set_tile(int t) {
@@ -79,7 +102,11 @@ static void set_tile(int t) {
     j = NJ - COLS;
 #endif
   for (int r = 0; r < ROWS; r++) {
+#ifdef A_IN_PLACE
+    bk_set_arg(r, A[i + r]);
+#else
     bk_set_arg(r, Ap[i + r]);
+#endif
 #ifdef KERNEL_ADDS_C
     bk_set_arg(ROWS + COLS + r, &C[i + r][j]);
     bk_set_arg(ROWS + COLS + ROWS + r, &out[i + r][j]);
@@ -124,6 +151,10 @@ static void finish(void) {
 int main(void) {
   uint64_t kernel[RUNS], packing[RUNS], tiling[RUNS], finishing[RUNS], total[RUNS], software[RUNS];
   int bad = 0;
+#ifdef A_IN_PLACE
+  for (int k = 0; k < DEPTH - NK; k++)
+    a.after[k] = 0x5a5a5a5a; // not zero, so that it would show in the result
+#endif
   for (int k = 0; k < NK; k++)
     for (int j = 0; j < NJ; j++)
       B[k][j] = ((k * NJ + j) * 37) % 201 - 100;
