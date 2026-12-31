@@ -272,7 +272,8 @@ of all but the 32-bit rows after the first. The other kernels' are twice their k
 - **Wide requests pay once the core is out of the way**: 3 times between the last two array rows, a sixth between the first two.
 - **Kernel cycles alone mislead here**: they say the array is 19 to 90 times faster than bambu's GEMM in every row; the
   whole GEMM goes from 4.5 to 59 times faster.
-- **Not the same hardware**: the array has 64 multipliers, bambu's GEMM 3 and Calyx's 1.
+- **Not the same hardware**: the array has 64 multipliers, the other two kernels 1 each. The next section makes the array
+  smaller.
 - **Tiles that overlap instead of padding**: when the kernel writes the result itself, the last tiles start early enough
   to end with the matrix, and compute some elements twice. That only works because C is an input of its own: a kernel
   that added to the result in place would add twice.
@@ -289,6 +290,33 @@ of all but the 32-bit rows after the first. The other kernels' are twice their k
   Setting them between the runs (`-DSET_BETWEEN`) adds 900 to 2,600 core cycles to the tiles. That is 2 to 6% of the whole
   while the core packs, but 16 to 38% with B by rows. Even so, in the last row a third of the time is the core's: 1,650
   kernel cycles are 3,300 of the 4,952 core cycles.
+
+##### The same GEMM with fewer multipliers
+
+How much of that is the array, and how much its size? The same program and generator with `--rows` and `--cols` 1 and 2
+(`-DROWS=1 -DCOLS=1 -DDEPTH=32` for the program), against bambu's GEMM with its one multiplier and two memory channels of
+32-bit accesses. All with C added in the kernel and A in place; whole GEMM in core cycles, the third of three runs,
+measured by hand. `tests/calyx_test.sh` checks the kernel cycles of the first 2 x 2 row.
+
+| Array | Multipliers | Bits per load / store | B | Whole GEMM | bambu / array |
+| --- | --- | --- | --- | --- | --- |
+| 1 x 1 | 1 | 32 / 32 | columns | 481,224 | 0.6 |
+| 1 x 1 | 1 | 512 / 32 | columns | 119,464 | 2.5 |
+| 2 x 2 | 4 | 32 / 32 | columns | 142,773 | 2.1 |
+| 2 x 2 | 4 | 64 / 64 | rows | 74,881 | 3.9 |
+| 2 x 2 | 4 | 512 / 64 | rows | 32,863 | 9.0 |
+| 8 x 8 | 64 | 32 / 32 | columns | 32,274 | 9.1 |
+| 8 x 8 | 64 | 512 / 256 | rows | 5,017 | 59 |
+| bambu's GEMM | 1 | 32 / 32 | | 295,040 | 1 |
+
+- **On equal terms bambu's kernel is faster**: 1.6 times, with one multiplier and 32-bit requests on both sides. The array
+  loads a tile, computes and stores, one after the other, and a lane waits for each answer before its next request.
+- **Four multipliers gain 3.4 times over one**, which puts the array 2.1 times ahead of bambu's kernel with four times its
+  multipliers. With 32-bit requests both small arrays spend most of a tile loading it.
+- **Wide requests matter more than multipliers at this size**: one multiplier with 512-bit loads beats four with 32-bit
+  ones. bambu's kernel has no such requests, so those rows compare memory interfaces, not generators.
+- **bambu from C, not from PyTorch**: this is the kernel bambu makes of the plain loop in C. The one from the PyTorch model
+  has 3 multipliers and takes 200,806 kernel cycles, 401,612 core cycles.
 
 ## XLS
 
