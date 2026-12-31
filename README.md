@@ -19,9 +19,9 @@ This repository replaces the testbench with a system. A core (or a stand-in for 
 buffers, starts the kernel, waits for it and checks the result, while the kernel's hardware sits
 on the memory system like any other device.
 
-The kernels come from bambu. A kernel from another HLS generator, [Calyx](https://github.com/calyxir/calyx), also runs
-here, without a core or on either core, also beside bambu's: [docs/HLSGenerators.md](docs/HLSGenerators.md) says how,
-and compares the other generators that could be used. Everything else in these docs is about bambu's kernels.
+The kernels come from bambu. Kernels from two other HLS generators, [Calyx](https://github.com/calyxir/calyx) and
+[CIRCT](https://github.com/llvm/circt)'s `hlstool`, also run here, without a core or on either core, also beside bambu's:
+[docs/HLSGenerators.md](docs/HLSGenerators.md) says how, and compares the other generators that could be used. Everything else in these docs is about bambu's kernels.
 
 ![From a kernel to a system: the build flow, the engine and its three owners, and your own system](docs/img/flow_and_hosts.svg)
 
@@ -45,7 +45,7 @@ side and have not used SST, its [SST in brief](docs/Overview.md#sst-in-brief) ex
 | run a kernel on a Rev core, step by step | [docs/HOWTO-Rev.md](docs/HOWTO-Rev.md) |
 | put a kernel in an SST system of my own | [docs/OwnSystem.md](docs/OwnSystem.md) |
 | call a kernel from my own C program (the reference for both) | [docs/Integrating.md](docs/Integrating.md); `examples/rev_user/` |
-| run a kernel from Calyx, or compare HLS generators besides bambu | [docs/HLSGenerators.md](docs/HLSGenerators.md) |
+| run a kernel from Calyx or CIRCT, or compare HLS generators besides bambu | [docs/HLSGenerators.md](docs/HLSGenerators.md) |
 | write my own coprocessor on Rev's `RevMemCoProc` | [examples/rev_memcoproc](examples/rev_memcoproc/README.md) |
 | move the kernel's memory, or understand its address checks | [docs/Addressing.md](docs/Addressing.md) |
 | write programs for the cores | [sw/](sw/README.md) |
@@ -57,13 +57,13 @@ side and have not used SST, its [SST in brief](docs/Overview.md#sst-in-brief) ex
 
 | Path | Holds |
 |---|---|
-| [`src/`](src/) | the SST element libraries, built into `build/elements`: `sodakernel` (the elements `BambuKernelHost` and `BambuKernelRoCC`, and `CalyxKernelHost` and `CalyxKernelRoCC` for Calyx's kernels) and, needing Rev, `sodarev` (`src/rev/`: `BambuKernelRevCoProc`, and `CalyxKernelRevCoProc` for Calyx's) and `sodaexample` (`examples/rev_memcoproc`). The engine and its `BambuKernelDevice` helper are compiled into `sodakernel` and `sodarev` |
+| [`src/`](src/) | the SST element libraries, built into `build/elements`: `sodakernel` (the elements `BambuKernelHost` and `BambuKernelRoCC`, and the same two for `Calyx` and `Circt` kernels) and, needing Rev, `sodarev` (`src/rev/`: `BambuKernelRevCoProc`, `CalyxKernelRevCoProc` and `CirctKernelRevCoProc`) and `sodaexample` (`examples/rev_memcoproc`). The engine and its `BambuKernelDevice` helper are compiled into `sodakernel` and `sodarev` |
 | [`configs/`](configs/README.md) | the SST systems, with a picture of each, and helpers for your own |
 | [`sw/`](sw/README.md) | programs for the Vanadis and Rev cores, and the kernel C API |
 | [`scripts/`](scripts/README.md) | the flow: PyTorch to Verilog to SST, packaging, tests |
-| [`examples/`](examples/) | [`rev_user`](examples/rev_user/README.md) (a kernel from your own program, on either core) and [`rev_memcoproc`](examples/rev_memcoproc/README.md) (your own coprocessor on Rev); `calyx_gemm` generates an integer GEMM for Calyx and runs it from a program on Rev or Vanadis, there also beside bambu's, and `calyx_systolic` a Calyx systolic array that loads its own buffers, and runs it the same way, alone and for a whole GEMM in tiles |
-| [`docs/`](docs/) | [`Overview.md`](docs/Overview.md) (start here), `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md) (the decisions and why), [`Maintaining.md`](docs/Maintaining.md) (for changing it), [`Results.md`](docs/Results.md), [`Integrating.md`](docs/Integrating.md), [`ModelFormat.md`](docs/ModelFormat.md) (what a kernel's model directory holds), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md), [`HLSGenerators.md`](docs/HLSGenerators.md) (generators besides bambu, and Calyx's kernels); `img/` has the pictures, [`tutorial/`](docs/tutorial/README.md) a talk that introduces the flow |
-| [`tests/`](tests/README.md) | checks of specific behaviour (relocation, page boundaries, several cores, Rev's heap and stack limits, Calyx's kernels); not needed to use a kernel |
+| [`examples/`](examples/) | [`rev_user`](examples/rev_user/README.md) (a kernel from your own program, on either core) and [`rev_memcoproc`](examples/rev_memcoproc/README.md) (your own coprocessor on Rev); `calyx_gemm` generates an integer GEMM for Calyx and runs it from a program on Rev or Vanadis, there also beside bambu's, and `calyx_systolic` a Calyx systolic array that loads its own buffers, and runs it the same way, alone and for a whole GEMM in tiles; `circt` has two kernels in MLIR for CIRCT's `hlstool` |
+| [`docs/`](docs/) | [`Overview.md`](docs/Overview.md) (start here), `HOWTO-Vanadis.md`, `HOWTO-Rev.md`, `OwnSystem.md`, [`DESIGN.md`](docs/DESIGN.md) (the decisions and why), [`Maintaining.md`](docs/Maintaining.md) (for changing it), [`Results.md`](docs/Results.md), [`Integrating.md`](docs/Integrating.md), [`ModelFormat.md`](docs/ModelFormat.md) (what a kernel's model directory holds), [`Extension.md`](docs/Extension.md) (the coprocessor instructions), [`Addressing.md`](docs/Addressing.md), [`HLSGenerators.md`](docs/HLSGenerators.md) (generators besides bambu, and running Calyx's and CIRCT's kernels); `img/` has the pictures, [`tutorial/`](docs/tutorial/README.md) a talk that introduces the flow |
+| [`tests/`](tests/README.md) | checks of specific behaviour (relocation, page boundaries, several cores, Rev's heap and stack limits, Calyx's and CIRCT's kernels); not needed to use a kernel |
 
 ## Needs
 
@@ -124,6 +124,8 @@ it up. A build that does not find Rev prints `Rev not found at ...` and skips th
   init/setup/finish/complete to a coprocessor), and Rev's newlib RISC-V toolchain (`RVCC`).
 * For Calyx's kernels only: a Calyx checkout and a Rust toolchain
   ([docs/HLSGenerators.md](docs/HLSGenerators.md#running-a-calyx-kernel)).
+* For CIRCT's kernels only: a CIRCT release, which has prebuilt tools
+  ([docs/HLSGenerators.md](docs/HLSGenerators.md#running-a-kernel-from-circt)).
 * For Vanadis: `riscv64-elf-gcc`, a freestanding RISC-V compiler (`brew install riscv64-elf-gcc`). It is not
   Rev's newlib `riscv64-unknown-elf-gcc`; Vanadis programs use no libc.
 

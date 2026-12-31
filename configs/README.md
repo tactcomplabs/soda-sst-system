@@ -21,7 +21,7 @@ Why you would choose one core over another is in [Overview](../docs/Overview.md#
 |---|---|---|---|
 | check the SST install and have a reference for memory latency | [`baseline.py`](#baselinepy) | none (a traffic generator) | none |
 | check a kernel's RTL on a memory system, no core | [`kernel.py`](#kernelpy) | none | `BambuKernelHost`, a component of its own |
-| run a kernel from Calyx instead of bambu, no core | `calyx_kernel.py` ([HLSGenerators](../docs/HLSGenerators.md#running-a-calyx-kernel)) | none | `CalyxKernelHost`, a component of its own |
+| run a kernel from Calyx or CIRCT instead of bambu, no core | `array_kernel.py` (HLSGenerators: [Calyx](../docs/HLSGenerators.md#running-a-calyx-kernel), [CIRCT](../docs/HLSGenerators.md#running-a-kernel-from-circt)) | none | `CalyxKernelHost` or `CirctKernelHost`, a component of its own |
 | run two kernels at once on one memory | [`kernel_pair.py`](#kernel_pairpy) | none | two stand-alone components |
 | run a program on a RISC-V core that calls the kernel | [`system.py`](#systempy) | Vanadis (one or several cores) | a RoCC accelerator (1 to 4 per core) |
 | the same on Rev | [`rev_system.py`](#rev_systempy) | Rev | the core's coprocessor (1) |
@@ -122,7 +122,7 @@ sst configs/system.py -- --exe <prog> --device gemm --element-dir <gemm>/element
 
 The program must be linked with each kernel's memory: `-Wl,--defsym=KHEAP=<address>` (and `KHEAP1` to `KHEAP3`
 for further kernels) with `sw/link.ld`, as in [HOWTO-Vanadis](../docs/HOWTO-Vanadis.md#3-call-the-kernel-from-your-own-program);
-`bambu_check` stops the run if it is not, and prints the flags. A kernel from Calyx has no memory to link, and is
+`bambu_check` stops the run if it is not, and prints the flags. A kernel from Calyx or CIRCT has no memory to link, and is
 recognised by its element directory ([HLSGenerators](../docs/HLSGenerators.md#on-a-vanadis-core)). Other options:
 `--kernel DEVICE:MODEL_DIR[:TARGET]` (a further kernel, on the next RoCC unit), `--heap-target`, `--read-size`,
 `--queue-size`, `--cpu-clock`, `--kernel-clock`, `--max-cycles`, `--stats-file`, `--stop-at`, `--verbose`, `--cores`, `--per-core`
@@ -213,11 +213,11 @@ sst configs/rev_system.py -- --exe sw/rev/gemm.exe --device gemm --element-dir b
 ```
 
 Options: `--cpu-clock`, `--kernel-clock`, `--mem-latency`, `--read-size`, `--queue-size`, `--max-cycles`, `--stats-file`,
-`--machine`; `--calyx` for a kernel from Calyx in the same system
-([HLSGenerators](../docs/HLSGenerators.md#on-a-rev-core)); the kernel's memory: `--heap-target`, `--valid-range`, `--globals` (a kernel's constants); the
+`--machine`; the kernel's memory: `--heap-target`, `--valid-range`, `--globals` (a kernel's constants); the
 memory system's extent: `--mem-size` (Rev's `memSize`), `--max-heap` (Rev's `maxHeapSize`, an address),
 `--mem-end` (the controller's last address) and `--backend-size`. A kernel memory above 2 GiB needs the last two
-raised as well as `--heap-target` ([Addressing](../docs/Addressing.md#kernel-memory-above-2-gib)).
+raised as well as `--heap-target` ([Addressing](../docs/Addressing.md#kernel-memory-above-2-gib)). A kernel from Calyx or
+CIRCT is recognised by its element directory; the options for the kernel's own memory do not apply to it.
 
 ## rev_plain.py
 
@@ -241,8 +241,8 @@ cycles.
 
 | File | Use |
 |---|---|
-| `bambu_model.py` | `add_model(owner, device, element_dir, clock)` makes the kernel's model in an owner's `model` slot with the owner and model at one clock (they must match), and puts its library on `SST_LIB_PATH`; every configuration uses it |
-| `bambu_rev.py` | `add_kernel(cpu, device, element_dir=...)` makes the kernel a coprocessor of a Rev core you built and returns its memory interface to connect to your memory ([Integrating](../docs/Integrating.md)); `add_calyx_kernel` does the same for a kernel from Calyx |
+| `bambu_model.py` | `add_model(owner, device, element_dir, clock)` makes the kernel's model in an owner's `model` slot with the owner and model at one clock (they must match), and puts its library on `SST_LIB_PATH`; every configuration uses it; `array_kernel(element_dir)` says what tool a kernel is from and its arguments, if it is Calyx's or CIRCT's |
+| `bambu_rev.py` | `add_kernel(cpu, device, element_dir=...)` makes the kernel a coprocessor of a Rev core you built and returns its memory interface to connect to your memory ([Integrating](../docs/Integrating.md)); `add_array_kernel` does the same for a kernel from Calyx or CIRCT |
 | `bambu_check.py` | `check(element_dir, ...)`: before the run, checks the kernel's memory lies where the system serves memory, and that the program maps it |
 | `bambu_stats.py` | `output("stats.csv")` / `enable(component)`: the kernel's per-run statistics to CSV ([Integrating](../docs/Integrating.md#statistics) lists them), and `enable_component` for any other component's |
 

@@ -115,7 +115,7 @@ So `funct3` is `011` for `bk_set_arg`, `100` for `bk_status` and `bk_cycles`, `0
 
 ## 3. On a Vanadis core: the RoCC command set
 
-Vanadis has its own RoCC interface, so the kernel on a Vanadis core (`BambuKernelRoCC`, or `CalyxKernelRoCC` for Calyx's)
+Vanadis has its own RoCC interface, so the kernel on a Vanadis core (`BambuKernelRoCC`, or `CalyxKernelRoCC` or `CirctKernelRoCC`)
 is not the `Xcoproc` extension above. The program uses the same `bk_*` functions (`sw/vanadis/bambu_kernel.h`), on these
 instructions. The opcode selects the RoCC unit, and with it the kernel: custom-0 to custom-3 for units 0 to 3
 (`BK_UNIT`).

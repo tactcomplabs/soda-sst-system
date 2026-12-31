@@ -17,8 +17,8 @@
 #          two_tools.c, bambu's gemm and Calyx's on one core at once. Skipped without a riscv64-elf-gcc (CC), and
 #          two_tools without bambu's gemm (build/gemm, scripts/prepare_kernel.sh)
 #
-#   tests/calyx_test.sh        run it after changing CalyxKernelEngine or its owners, KernelRevCoProc, KernelRoCC,
-#                              build_calyx_kernel.sh, gen_calyx_api.py, calyx_kernel.py, or the version of Calyx or verilator-sst
+#   tests/calyx_test.sh        run it after changing ArrayKernelEngine or its owners, CalyxKernelEngine, KernelRevCoProc, KernelRoCC,
+#                              build_calyx_kernel.sh, gen_calyx_api.py, array_api.py, array_kernel.py, or the version of Calyx or verilator-sst
 #
 #   CALYX_LIB  the Calyx checkout (default: calyx beside this repository)
 #   CALYX      its compiler (default: $CALYX_LIB/target/release/calyx)
@@ -87,11 +87,11 @@ done
 at="$(git -C "$CALYX_LIB" rev-parse HEAD 2>/dev/null || true)"
 case "$at" in "$RECORDED"*) timed=1 ;; *) timed=0; echo "calyx_test.sh: Calyx is at ${at:-an unknown commit}, not $RECORDED: cycle counts are shown, not checked" ;; esac
 
-# run CASE KERNEL EXPECT ARGS...: a directory of its own, since calyx_kernel.py writes its memory images there
+# run CASE KERNEL EXPECT ARGS...: each writes its memory images in a directory of its own
 run() {
   local case="$1" k="$2" expect="$3"; shift 3
-  mkdir -p "$W/$case"; ln -sfn "../$k/build" "$W/$case/build"
-  sst "$HERE/configs/calyx_kernel.py" -- --device "calyx$k" --element-dir "$W/$case" --data "$W/kernels/$k.futil.data" \
+  mkdir -p "$W/$case"
+  sst "$HERE/configs/array_kernel.py" -- --device "calyx$k" --element-dir "$W/$k" --work-dir "$W/$case" --data "$W/kernels/$k.futil.data" \
     --expect "$W/kernels/$expect.expect" "$@" > "$W/$case.log" 2>&1 || true
 }
 run dot_l1 dot dot &
@@ -122,7 +122,7 @@ rev() {
   "$RVCC" -march=rv64gc -static -O1 -I"$W/gemm" -I"$HERE/sw/rev" -I"$REV_SRC/common/syscalls" \
     '-DKERNEL_H="calyxgemm_kernel.h"' -DKERNEL_RUN=calyxgemm_run "$@" \
     -o "$EXE/$case" "$HERE/examples/calyx_gemm/gemm_rev.c" > "$W/$case.log" 2>&1 || return 0
-  (cd "$W/$case" && sst "$HERE/configs/rev_system.py" -- --calyx --exe "$EXE/$case" --device calyxgemm \
+  (cd "$W/$case" && sst "$HERE/configs/rev_system.py" -- --exe "$EXE/$case" --device calyxgemm \
     --element-dir "$W/gemm") >> "$W/$case.log" 2>&1 || true
 }
 # rev_array CASE PROGRAM KERNEL DEFINES...: the same for the programs of the array, which read the core's cycle counter
@@ -131,7 +131,7 @@ rev_array() {
   mkdir -p "$W/$case"
   "$RVCC" -march=rv64gc -static -O1 -I"$HERE/sw/rev" -I"$REV_SRC/common/syscalls" "$@" \
     -o "$EXE/$case" "$HERE/examples/calyx_systolic/$program.c" > "$W/$case.log" 2>&1 || return 0
-  (cd "$W/$case" && sst "$HERE/configs/rev_system.py" -- --calyx --machine RV64GC_Zicntr_Xcoproc --exe "$EXE/$case" \
+  (cd "$W/$case" && sst "$HERE/configs/rev_system.py" -- --machine RV64GC_Zicntr_Xcoproc --exe "$EXE/$case" \
     --device "calyx$k" --element-dir "$W/$k") >> "$W/$case.log" 2>&1 || true
 }
 have_rev=0
@@ -173,7 +173,8 @@ van_two_tools() {
   { heap="$("$HERE/scripts/kheap_size.py" "$b/element")" &&
     python3 "$HERE/scripts/gen_kernel_api.py" "$b/model_dir" "$d/gemm_kernel.h" --vanadis &&
     "$VCC" $VFLAGS -DBK_UNIT=0 -I"$d" -c -o "$d/bambu.o" "$HERE/examples/rev_user/kernel_unit_gemm.c" &&
-    "$VCC" $VFLAGS -DBK_UNIT=1 -I"$W/gemm" -c -o "$d/calyx.o" "$HERE/examples/calyx_gemm/calyx_unit.c" &&
+    "$VCC" $VFLAGS -DBK_UNIT=1 '-DKERNEL_H="calyxgemm_kernel.h"' -DKERNEL_START=calyxgemm_start -I"$W/gemm" -c \
+      -o "$d/calyx.o" "$HERE/examples/calyx_gemm/int_unit.c" &&
     "$VCC" $VFLAGS -o "$d/$case" $VLINK -Wl,--defsym=KHEAP_SIZE="$heap" "$HERE/examples/calyx_gemm/two_tools.c" \
       "$d/bambu.o" "$d/calyx.o" &&
     (cd "$d" && sst "$HERE/configs/system.py" -- --exe "$case" --device gemm --element-dir "$b/element" \

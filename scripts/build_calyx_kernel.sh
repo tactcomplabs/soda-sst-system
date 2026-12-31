@@ -42,7 +42,6 @@ cmake -S "$VERILATOR_SST_SRC" -B "$OUT/build" \
   -DENABLE_LINK_HANDLING=OFF \
   > "$OUT/cmake-config.log" 2>&1
 cmake --build "$OUT/build" -j "$(sysctl -n hw.ncpu 2>/dev/null || nproc)" > "$OUT/build.log" 2>&1
-# what a program on a core needs: the order of the arguments and a C header. A kernel it cannot
-# write one for (memories that are not integers of 8 to 512 bits) still runs without a core
-python3 "$HERE/scripts/gen_calyx_api.py" "$FUTIL" "$NAME" "$OUT" || echo "no header for a core: only configs/calyx_kernel.py runs this kernel"
+# the order of the arguments, and a C header for a program on a core
+python3 "$HERE/scripts/gen_calyx_api.py" "$FUTIL" "$NAME" "$OUT"
 echo "built: $(find "$OUT/build" -name "libverilatorsst${NAME}Direct*" | head -1)"

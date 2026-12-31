@@ -3,7 +3,7 @@
 //
 // The part of a kernel's RoCC accelerator on a Vanadis core that does not depend on the tool that made the kernel:
 // the core's instructions, the status record the program polls, the clock and the late set-up. BambuKernelRoCC and
-// CalyxKernelRoCC derive from it, make their KernelEngine and give it here.
+// ArrayKernelRoCC (Calyx's and CIRCT's) derive from it, make their KernelEngine and give it here.
 //
 // The core starts and polls the kernel with custom-0 instructions; the kernel reads and writes memory through the
 // memory_interface slot, which the config connects to the core's data side (behind its TLB), so it uses the

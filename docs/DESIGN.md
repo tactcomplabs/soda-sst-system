@@ -128,8 +128,8 @@ the same TLB and caches as the core's. The program's pointers are the kernel's p
 core just wrote (possibly still dirty in its L1) is what the kernel reads.
 
 Three custom instructions: SETARG (argument number, value), START, SETSTATUS (the address of a status
-record the accelerator writes when it starts and finishes). They are the same for a bambu and a Calyx
-kernel (`KernelRoCC`). The first two choices below are workarounds for how
+record the accelerator writes when it starts and finishes). They are the same for a kernel from
+any generator (`KernelRoCC`). The first two choices below are workarounds for how
 Vanadis executes RoCC instructions:
 
 - **Results come back through memory, not `rd`.** Vanadis writes a RoCC response into the physical

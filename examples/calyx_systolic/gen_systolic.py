@@ -6,7 +6,7 @@
 
 out (rows x cols) = A (rows x depth) x B (depth x cols) on 32-bit integers (wrapping), one processing element per
 element of out; with --alpha and --beta, a power of two, out = alpha * A x B + beta * C. Writes systolic.futil,
-systolic.futil.data and systolic.expect, what scripts/build_calyx_kernel.sh and configs/calyx_kernel.py take. The
+systolic.futil.data and systolic.expect, what scripts/build_calyx_kernel.sh and configs/array_kernel.py take. The
 expected result is computed here, in Python, not by Calyx.
 
 The array is the output of Calyx's own generator (frontends/systolic-lang/gen-systolic.py in the checkout CALYX_LIB

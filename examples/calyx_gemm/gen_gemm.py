@@ -5,7 +5,7 @@
 
 out = alpha * A x B + beta * C on 32-bit integers (wrapping), with the sizes of PolyBench MINI's gemm by
 default. Writes gemm.futil, gemm.futil.data and gemm.expect, what scripts/build_calyx_kernel.sh and
-configs/calyx_kernel.py take. The expected result is computed here, in Python, not by Calyx.
+configs/array_kernel.py take. The expected result is computed here, in Python, not by Calyx.
 
 The memories are flat (row-major), since CalyxKernelHost takes one-dimensional memories only. alpha and
 beta are constants of the kernel. A and B are read at the same time; otherwise one step follows another.

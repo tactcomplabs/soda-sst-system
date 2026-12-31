@@ -14,7 +14,8 @@
 #
 #   sst configs/rev_system.py -- --exe sw/rev/gemm.exe --device gemm --element-dir build/gemm/element
 #
-# --calyx: the kernel is a Calyx one (scripts/build_calyx_kernel.sh; docs/HLSGenerators.md) in the same system.
+# The kernel may be one from Calyx or CIRCT (docs/HLSGenerators.md): its element directory says so. It has no memory of its
+# own, so --heap-target, --globals, --read-size and --queue-size do not apply.
 #
 
 import argparse
@@ -51,10 +52,10 @@ parser.add_argument("--max-heap", type=lambda s: int(s, 0), default=None,
                     help="Rev's maxHeapSize, the heap segment above the program's static data (default memSize / 4)")
 parser.add_argument("--backend-size", default="2GiB", help="the memory backend's mem_size")
 parser.add_argument("--stats-file", default="", help="write the kernel statistics (cycles, reads, writes, ...) to this CSV file")
-parser.add_argument("--calyx", action="store_true", help="the kernel is a Calyx one (build_calyx_kernel.sh's element); it has no memory of its own, so --heap-target, --globals, --read-size and --queue-size do not apply")
 args = parser.parse_args(sys.argv[1:])
-if args.calyx and (args.heap_target is not None or args.globals):
-    sys.exit("rev_system.py: --heap-target and --globals are for bambu's kernels, not with --calyx")
+array_kernel = bambu_model.array_kernel(args.element_dir)   # None: a bambu kernel
+if array_kernel and (args.heap_target is not None or args.globals):
+    sys.exit("rev_system.py: --heap-target and --globals are for bambu's kernels")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bambu_stats  # noqa: E402
@@ -72,7 +73,7 @@ import bambu_rev  # noqa: E402  (add_kernel attaches the kernel to the core)
 MEM_END = args.mem_end
 mem_size = args.mem_size   # Rev's memory model; its stack ends just below it (0x40000000 for 1 GiB)
 BACKEND_SIZE = args.backend_size
-if not args.calyx:   # a Calyx kernel has no memory of its own
+if not array_kernel:   # one from Calyx or CIRCT has no memory of its own
     bambu_check.check(args.element_dir, 0, MEM_END, BACKEND_SIZE, rev_mem_size=mem_size, heap_target=args.heap_target,
                       rev_exe=args.exe, rev_max_heap=args.max_heap)
 
@@ -99,8 +100,8 @@ valid_range = (tuple(int(x, 0) for x in args.valid_range.split(",")) if args.val
                else bambu_check.valid_range(0, MEM_END, BACKEND_SIZE))
 common = dict(kernel_clock=args.kernel_clock, verbose=args.verbose, max_cycles=args.max_cycles,
               stats=bool(args.stats_file), valid_range=valid_range)
-if args.calyx:
-    cp_if = bambu_rev.add_calyx_kernel(cpu, args.device, args.element_dir, **common)
+if array_kernel:
+    cp_if = bambu_rev.add_array_kernel(cpu, args.device, args.element_dir, **common)
 else:
     cp_if = bambu_rev.add_kernel(cpu, args.device, args.element_dir, globals_file=args.globals or None,
                                  read_size=args.read_size, queue_size=args.queue_size,

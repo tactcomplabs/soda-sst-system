@@ -1,7 +1,7 @@
 #
 # bambu_model.py
 #
-# The kernel's Verilator model, for every owner (BambuKernelHost, BambuKernelRoCC, BambuKernelRevCoProc and Calyx's):
+# The kernel's Verilator model, for every owner (BambuKernelHost, BambuKernelRoCC, BambuKernelRevCoProc, and Calyx's and CIRCT's):
 #
 #   bambu_model.add_library(element_dir)                         # before the components are made
 #   model = bambu_model.add_model(owner, device, element_dir, clock)
@@ -31,20 +31,33 @@ def add_library(element_dir):
     os.environ["SST_LIB_PATH"] = ":".join(libs)
 
 
-def calyx_memories(element_dir):
-    """A Calyx kernel's memories, comma separated in the order of its arguments (the memories parameter of its
-    owners), or None if the element is not a Calyx kernel's (scripts/build_calyx_kernel.sh writes the file)."""
+# the generators whose kernels take arrays: the start of their components' names (<that>KernelHost, RoCC, RevCoProc) and
+# the name of their models' clock
+ARRAY_TOOLS = {"calyx": ("Calyx", "clk"), "circt": ("Circt", "clock")}
+
+
+def array_kernel(element_dir):
+    """What <element_dir>/kernel_arguments.json (scripts/build_calyx_kernel.sh and build_circt_kernel.sh write it) says
+    of a kernel whose arguments are arrays: {"component", "clock_port", "arguments": [{"name", "width", "size"}]}. None if
+    there is no such file: a bambu kernel."""
     try:
-        with open(os.path.join(element_dir, "kernel_memories.json")) as f:
-            return ",".join(m["name"] for m in json.load(f))
+        with open(os.path.join(element_dir, "kernel_arguments.json")) as f:
+            k = json.load(f)
     except FileNotFoundError:
         return None
+    component, clock_port = ARRAY_TOOLS[k["tool"]]
+    return {"component": component, "clock_port": clock_port, "arguments": k["arguments"]}
 
 
-def add_model(owner, device, element_dir, clock):
+def argument_names(kernel):
+    """The arguments parameter of the owners on a core, from array_kernel's result."""
+    return ",".join(a["name"] for a in kernel["arguments"])
+
+
+def add_model(owner, device, element_dir, clock, clock_port="clock"):
     """Make the kernel's model in the owner's "model" slot, owner and model both at clock; returns the model."""
     add_library(element_dir)
     owner.addParams({"clockFreq": clock})
     model = owner.setSubComponent("model", f"verilatorsst{device}Direct.VerilatorSST{device}Direct")
-    model.addParams({"clockPort": "clock", "clockFreq": clock, "useVPI": 1})
+    model.addParams({"clockPort": clock_port, "clockFreq": clock, "useVPI": 1})
     return model

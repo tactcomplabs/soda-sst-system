@@ -33,7 +33,8 @@ endif()
 # the kernel engines and the device helper are compiled once and go into both element libraries
 add_library(bambu_engine OBJECT src/BambuKernelEngine.cpp src/BambuKernelEngine.h src/BambuImage.cpp src/BambuImage.h
   src/BambuKernelDevice.cpp src/BambuKernelDevice.h src/KernelEngine.h
-  src/CalyxKernelEngine.cpp src/CalyxKernelEngine.h)
+  src/ArrayKernelEngine.cpp src/ArrayKernelEngine.h
+  src/CalyxKernelEngine.cpp src/CalyxKernelEngine.h src/CirctKernelEngine.cpp src/CirctKernelEngine.h)
 set_property(TARGET bambu_engine PROPERTY CXX_STANDARD 17)
 set_property(TARGET bambu_engine PROPERTY POSITION_INDEPENDENT_CODE ON)
 target_include_directories(bambu_engine PRIVATE src ${VERILATOR_SST_SRC}/verilator-sst-element ${SST_PREFIX}/include)
@@ -44,8 +45,8 @@ add_library(sodakernel SHARED
   src/BambuKernelHost.cpp src/BambuKernelHost.h
   src/KernelRoCC.cpp src/KernelRoCC.h
   src/BambuKernelRoCC.cpp src/BambuKernelRoCC.h
-  src/CalyxKernelRoCC.cpp src/CalyxKernelRoCC.h
-  src/CalyxKernelHost.cpp src/CalyxKernelHost.h)
+  src/ArrayKernels.cpp src/ArrayKernelHost.h src/ArrayKernelRoCC.h
+  src/CalyxKernelHost.h src/CalyxKernelRoCC.h src/CirctKernelHost.h src/CirctKernelRoCC.h)
 set_property(TARGET sodakernel PROPERTY CXX_STANDARD 17)
 target_include_directories(sodakernel PRIVATE src
   ${VERILATOR_SST_SRC}/verilator-sst-element ${SST_PREFIX}/include ${SST_ELEMENTS_SRC})
@@ -67,7 +68,8 @@ if(EXISTS "${REV_SRC}/include/RevMemCoProc.h")   # coproc-ext: plain Rev has Rev
   add_library(sodarev SHARED $<TARGET_OBJECTS:bambu_engine>
     src/rev/KernelRevCoProc.cpp src/rev/KernelRevCoProc.h
     src/rev/BambuKernelRevCoProc.cpp src/rev/BambuKernelRevCoProc.h
-    src/rev/CalyxKernelRevCoProc.cpp src/rev/CalyxKernelRevCoProc.h)
+    src/rev/ArrayKernels.cpp src/rev/ArrayKernelRevCoProc.h
+    src/rev/CalyxKernelRevCoProc.h src/rev/CirctKernelRevCoProc.h)
   set_property(TARGET sodarev PROPERTY CXX_STANDARD 17)
   target_include_directories(sodarev PRIVATE src src/rev ${VERILATOR_SST_SRC}/verilator-sst-element
     ${REV_SRC}/include ${REV_SRC}/common/include

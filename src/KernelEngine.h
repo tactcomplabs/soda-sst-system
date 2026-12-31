@@ -2,8 +2,8 @@
 // KernelEngine.h
 //
 // What an owner needs to run a kernel once its data is in memory, whichever tool made it: the arguments (addresses),
-// a start, a step per kernel cycle and the end. BambuKernelEngine is one for bambu's ports, CalyxKernelEngine for
-// Calyx's; KernelRevCoProc and KernelRoCC drive either.
+// a start, a step per kernel cycle and the end. BambuKernelEngine is one for bambu's ports, CalyxKernelEngine and
+// CirctKernelEngine (over ArrayKernelEngine) for Calyx's and CIRCT's; KernelRevCoProc and KernelRoCC drive any of them.
 //
 
 #ifndef _KERNELENGINE_H_

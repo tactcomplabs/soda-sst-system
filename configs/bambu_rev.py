@@ -85,25 +85,26 @@ def add_kernel(cpu, device, element_dir, kernel_clock=bambu_model.KERNEL_CLOCK, 
     return cp.setSubComponent("memory", "memHierarchy.standardInterface")
 
 
-def add_calyx_kernel(cpu, device, element_dir, kernel_clock=bambu_model.KERNEL_CLOCK, verbose=0,
+def add_array_kernel(cpu, device, element_dir, kernel_clock=bambu_model.KERNEL_CLOCK, verbose=0,
                      max_cycles=bambu_model.MAX_CYCLES, stats=False, valid_range=None):
-    """Make the Calyx kernel `device` (scripts/build_calyx_kernel.sh) a coprocessor of the RevCPU component `cpu`.
+    """Make the kernel `device` from Calyx or CIRCT (scripts/build_calyx_kernel.sh, build_circt_kernel.sh) a coprocessor
+    of the RevCPU component `cpu`.
 
-    The same as add_kernel, with the same parameters where they apply, and the same return value. A Calyx kernel has
+    The same as add_kernel, with the same parameters where they apply, and the same return value. Such a kernel has
     no memory of its own in the system, so there is nothing to relocate, preload or check before the run.
     """
     md = os.path.abspath(element_dir)
+    kernel = bambu_model.array_kernel(md)
+    if kernel is None:
+        sys.exit("bambu_rev: no kernel_arguments.json in %s: not a kernel from Calyx or CIRCT" % md)
     bambu_model.add_library(md)
-    memories = bambu_model.calyx_memories(md)
-    if memories is None:
-        sys.exit("bambu_rev: no kernel_memories.json in %s: not a Calyx kernel (scripts/build_calyx_kernel.sh)" % md)
 
     cpu.addParams({"enableCoProc": 1})
-    cp = cpu.setSubComponent("co_proc", "sodarev.CalyxKernelRevCoProc")
+    cp = cpu.setSubComponent("co_proc", "sodarev.%sKernelRevCoProc" % kernel["component"])
     if stats:
         bambu_stats.enable_component(cp, ["kernel_cycles", "kernel_reads", "kernel_writes"])
-    cp.addParams({"verbose": verbose, "maxCycles": max_cycles, "memories": memories})
+    cp.addParams({"verbose": verbose, "maxCycles": max_cycles, "arguments": bambu_model.argument_names(kernel)})
     if valid_range:
         cp.addParams({"validStart": valid_range[0], "validEnd": valid_range[1]})
-    bambu_model.add_model(cp, device, md, kernel_clock).addParams({"clockPort": "clk"})
+    bambu_model.add_model(cp, device, md, kernel_clock, kernel["clock_port"])
     return cp.setSubComponent("memory", "memHierarchy.standardInterface")

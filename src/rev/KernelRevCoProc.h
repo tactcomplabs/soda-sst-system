@@ -2,7 +2,8 @@
 // KernelRevCoProc.h
 //
 // The part of a kernel's Rev coprocessor that does not depend on the tool that made the kernel: the core's commands
-// and the order of a START after the core's stores. BambuKernelRevCoProc and CalyxKernelRevCoProc derive from it,
+// and the order of a START after the core's stores. BambuKernelRevCoProc and ArrayKernelRevCoProc (Calyx's
+// and CIRCT's) derive from it,
 // make their KernelEngine and give it here.
 //
 // The commands are custom-0 instructions of Rev's Xcoproc extension (docs/Extension.md): funct7 the

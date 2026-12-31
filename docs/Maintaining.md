@@ -52,13 +52,22 @@ they are undone.
 | Configs and helpers | the system around the kernel; the static checks; the defaults users see | anything inside the kernel |
 | Programs | the data, the calls, the check against the core's own result | the kernel's memory layout (they reserve it) |
 
-**Calyx's kernels** have an engine of their own, `CalyxKernelEngine`, with three owners: `CalyxKernelHost` (no core),
-`CalyxKernelRoCC` (Vanadis) and `CalyxKernelRevCoProc` (Rev). They follow the owner contract below without a Device, since a Calyx kernel has no memory
-of its own to relocate or load. Both engines implement `KernelEngine` (`src/KernelEngine.h`: the arguments, start, step
-and end of a run, and a write for the owner). Both Rev owners derive from `KernelRevCoProc`, which has the instructions
-and the START sequence, and both Vanadis owners from `KernelRoCC`, which has the instructions, the status record and the
-late set-up. So a change there is a change for bambu's kernels too
-([HLSGenerators](HLSGenerators.md#running-a-calyx-kernel)).
+**Kernels from Calyx and CIRCT** take arrays in memory as their arguments, and share all but the ports.
+`ArrayKernelEngine` has the steps of a run, the memory requests, the range check and the statistics;
+`CalyxKernelEngine` and `CirctKernelEngine` derive from it and add their tool's handshakes. Their owners are the
+templates `ArrayKernelHost` (no core), `ArrayKernelRoCC` (Vanadis) and `ArrayKernelRevCoProc` (Rev), and
+`CalyxKernelHost`, `CirctKernelRoCC` and so on only describe one to SST. They follow the owner contract below without a
+Device, since such a kernel has no memory of its own to relocate or load.
+
+All engines implement `KernelEngine` (`src/KernelEngine.h`: the arguments, start, step and end of a run, and a write for
+the owner). All Rev owners derive from `KernelRevCoProc`, which has the instructions and the START sequence, and all
+Vanadis owners from `KernelRoCC`, which has the instructions, the status record and the late set-up. So a change there
+is a change for bambu's kernels too.
+
+**Another generator** whose kernels take arrays needs an engine for its ports, three owner headers like Calyx's, a line in
+`ARRAY_TOOLS` (`configs/bambu_model.py`) and in `TOOLS` (`scripts/array_api.py`), and a build script that writes
+`kernel_arguments.json`. The configurations and the program side then work as they are
+([HLSGenerators](HLSGenerators.md#running-a-kernel-from-circt)).
 
 ## Where each responsibility lives
 
@@ -248,7 +257,8 @@ bambu, torch-mlir, Rev) are in [Results](Results.md)'s provenance block, which `
 | The engine (timing, ports, back pressure) | `scripts/results.sh` | every kernel still passes on every path, and ideal memory is still bambu − 2 for all 13 (the engine's key invariant: the script fails if not); compare the tables with [Results](Results.md) |
 | Relocation, the range check, `bambu_check` | `tests/relocate_test.sh` | the 17 Rev and Vanadis cases, including the checks that must stop a run, and the no-core comparisons of request counts (two kernels, two instances) |
 | Several Vanadis cores (`system.py`'s cores, caches, router or processes) | `tests/multicore_openmp.sh`, `tests/mixed_streams.sh` | threads on several cores against upstream's output; a different kernel on each core, and the checks that must stop a run |
-| `CalyxKernelEngine` or its owners, `KernelRevCoProc`, `KernelRoCC`, `bk_gate`, Calyx's scripts, or the version of Calyx or verilator-sst | `tests/calyx_test.sh` | Calyx's kernels ([HLSGenerators](HLSGenerators.md#running-a-calyx-kernel)) still give the right results and the recorded cycles |
+| `ArrayKernelEngine` or its owners, `KernelRevCoProc`, `KernelRoCC`, `bk_gate`, `array_kernel.py`, `array_api.py`, or the version of verilator-sst | `tests/calyx_test.sh` and `tests/circt_test.sh` | the kernels of both ([HLSGenerators](HLSGenerators.md)) still give the right results and the recorded cycles |
+| `CalyxKernelEngine`, Calyx's scripts or version; `CirctKernelEngine`, CIRCT's scripts or version | `tests/calyx_test.sh`; `tests/circt_test.sh` | that tool's kernels still give the right results and the recorded cycles |
 | The read width | `tests/pageend_test.sh <kernels>` | reads at the end of the program's data on Vanadis |
 | An owner, the instructions, the C API, the generated headers | `scripts/example_user.sh`, then `scripts/results.sh` | own programs on both cores, two RoCC units, trmm/symm constants; the generic drivers |
 | The same, for a TensorFlow model or a kernel's constants on Rev | `scripts/example_eels.sh` (about an hour and a half) | EELS from a program of its own on both cores, its weights as constants (`--globals` on Rev, the header on Vanadis), its result against TensorFlow's |
@@ -258,7 +268,7 @@ bambu, torch-mlir, Rev) are in [Results](Results.md)'s provenance block, which `
 | The docs | `scripts/check_doc_links.py` | every relative link and section link resolves |
 
 **Everything, before a release:** `FRESH=1 scripts/results.sh`, `tests/relocate_test.sh`, `tests/multicore_openmp.sh`,
-`tests/mixed_streams.sh`, `tests/calyx_test.sh`, `scripts/example_user.sh`, `scripts/example_memcoproc.sh`, then compare `build/results/tables.md` with [Results](Results.md) and update it if a
+`tests/mixed_streams.sh`, `tests/calyx_test.sh`, `tests/circt_test.sh`, `scripts/example_user.sh`, `scripts/example_memcoproc.sh`, then compare `build/results/tables.md` with [Results](Results.md) and update it if a
 number changed for a reason you understand.
 
 **Not covered by any script:**
@@ -275,7 +285,7 @@ number changed for a reason you understand.
 
 **Every script judges its runs:** the ones that show a run's output through a filter source `scripts/judge.sh`, so a
 run that prints FAILED, FATAL, MISMATCH or no PASSED makes the script exit 1, naming it, after the remaining runs. `results.sh`,
-`tests/relocate_test.sh`, `tests/multicore_openmp.sh`, `tests/mixed_streams.sh` and `tests/calyx_test.sh` judge their own. `tests/pageend_test.sh` and `tests/rev_limits.sh` are observations,
+`tests/relocate_test.sh`, `tests/multicore_openmp.sh`, `tests/mixed_streams.sh`, `tests/calyx_test.sh` and `tests/circt_test.sh` judge their own. `tests/pageend_test.sh` and `tests/rev_limits.sh` are observations,
 read by eye.
 
 ## Known issues

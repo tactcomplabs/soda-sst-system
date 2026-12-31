@@ -1,4 +1,4 @@
-/* bambu_kernel.h -- using a kernel (bambu's or Calyx's) from a program on a Vanadis core.
+/* bambu_kernel.h -- using a kernel (bambu's, Calyx's or CIRCT's) from a program on a Vanadis core.
  *
  * The same functions as sw/rev/bambu_kernel.h (bk_set_arg, bk_start, bk_status, bk_wait, bk_cycles), so a
  * program that calls a kernel through its generated <kernel>_kernel.h (scripts/package_kernel.sh)

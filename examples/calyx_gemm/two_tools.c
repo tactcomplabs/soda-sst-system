@@ -1,8 +1,9 @@
 // Kernels from two generators on one Vanadis core at the same time: bambu's GEMM of the PyTorch model, on floats, on
-// RoCC unit 0, and Calyx's on integers (gen_gemm.py) on unit 1. Both are started, then waited for, and both results
+// RoCC unit 0, and the integer GEMM of Calyx (gen_gemm.py) or CIRCT (examples/circt) on unit 1. Both are started, then waited for, and both results
 // compared with the core's own.
 //
-// The calls are in kernel_unit_gemm.c (examples/rev_user) and calyx_unit.c. tests/calyx_test.sh builds and runs it.
+// The calls are in kernel_unit_gemm.c (examples/rev_user) and int_unit.c. tests/calyx_test.sh and tests/circt_test.sh
+// build and run it.
 #include <stdint.h>
 #include "rt.h"
 
@@ -12,9 +13,9 @@ void gemm_unit_start(const float *alpha, const float *beta, const float *C, cons
                      float *out);
 void gemm_unit_wait(void);
 unsigned long long gemm_unit_cycles(void);
-void calyx_unit_start(int32_t *A, int32_t *B, int32_t *C, int32_t *out);
-void calyx_unit_wait(void);
-unsigned long long calyx_unit_cycles(void);
+void int_unit_start(int32_t *A, int32_t *B, int32_t *C, int32_t *out);
+void int_unit_wait(void);
+unsigned long long int_unit_cycles(void);
 
 static float fA[NI * NK], fB[NK * NJ], fC[NI * NJ], fout[NI * NJ];
 static float alpha = 1.5f, beta = 0.5f;
@@ -37,8 +38,8 @@ int main(void) {
   }
 
   gemm_unit_start(&alpha, &beta, fC, fA, fB, fout);
-  calyx_unit_start(iA, iB, iC, iout);
-  calyx_unit_wait();
+  int_unit_start(iA, iB, iC, iout);
+  int_unit_wait();
   gemm_unit_wait();
 
   int fbad = 0, ibad = 0;
@@ -60,10 +61,10 @@ int main(void) {
   put("kernel cycles per run: ");
   put_dec(gemm_unit_cycles());
   put(" ");
-  put_dec(calyx_unit_cycles());
+  put_dec(int_unit_cycles());
   put("\nbambu: ");
   put_dec(fbad);
-  put(", Calyx: ");
+  put(", integer: ");
   put_dec(ibad);
   put(" of 500 results wrong\n");
   put(fbad || ibad ? "FAILED\n" : "PASSED\n");

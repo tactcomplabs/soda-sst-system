@@ -13,8 +13,8 @@
 # The kernel shares the core's data TLB and caches, so the program's pointers are the kernel's
 # pointers and what the core has just written (still in a cache) is what the kernel reads.
 #
-# A kernel may be a Calyx one (scripts/build_calyx_kernel.sh; docs/HLSGenerators.md): its element directory says so, and
-# bambu's and Calyx's can be on the same core.
+# A kernel may be one from Calyx or CIRCT (docs/HLSGenerators.md): its element directory says so. Kernels from different
+# generators can be on the same core.
 #
 #   sst configs/system.py -- --exe sw/gemm [--device gemm --element-dir build/gemm/element]
 #
@@ -84,15 +84,15 @@ if len(kernels) > 4:
 for unit, k in enumerate(kernels):
     if not k["element_dir"]:
         sys.exit("--element-dir is needed with --device (and DEVICE:ELEMENT_DIR with --kernel)")
-    k["memories"] = bambu_model.calyx_memories(k["element_dir"])   # None: a bambu kernel
-    if k["memories"] is not None:   # it has no memory of its own to map, check or move
+    k["array"] = bambu_model.array_kernel(k["element_dir"])   # None: a bambu kernel
+    if k["array"]:   # it has no memory of its own to map, check or move
         if k["heap_target"] is not None:
-            sys.exit("%s is a Calyx kernel: it has no memory of its own to move with a heap target" % k["device"])
+            sys.exit("%s is not a bambu kernel: it has no memory of its own to move with a heap target" % k["device"])
         continue
     # the program must map the kernel's memory, where it is or where relocation puts it (sw/link.ld)
     for exe in args.exe:
         bambu_check.check_program(k["element_dir"], exe, k["heap_target"], unit)
-bambu_check.check_disjoint([(k["element_dir"], k["heap_target"]) for k in kernels if k["memories"] is None])
+bambu_check.check_disjoint([(k["element_dir"], k["heap_target"]) for k in kernels if not k["array"]])
 for k in kernels:
     bambu_model.add_library(k["element_dir"])
 
@@ -236,11 +236,11 @@ def build_core(c, kernels):
     # the kernels, one RoCC unit each
     rocc_ifs = []
     for n, k in enumerate(kernels):
-        calyx = k["memories"] is not None
-        rocc = cpu.setSubComponent("rocc", "sodakernel.%sKernelRoCC" % ("Calyx" if calyx else "Bambu"), n)
+        array = k["array"]
+        rocc = cpu.setSubComponent("rocc", "sodakernel.%sKernelRoCC" % (array["component"] if array else "Bambu"), n)
         rocc.addParams({"maxCycles": args.max_cycles, "max_instructions": 8})
-        if calyx:
-            rocc.addParams({"memories": k["memories"]})
+        if array:
+            rocc.addParams({"arguments": bambu_model.argument_names(array)})
             if args.stats_file:
                 bambu_stats.enable_component(rocc, ["kernel_cycles", "kernel_reads", "kernel_writes"])
         else:
@@ -250,9 +250,8 @@ def build_core(c, kernels):
                 bambu_stats.enable(rocc)
         # the kernel's requests are virtual addresses, 32 bits as the core's load/store queue masks them
         rocc.addParams({"validStart": 0, "validEnd": 0xFFFFFFFF})
-        model = bambu_model.add_model(rocc, k["device"], k["element_dir"], args.kernel_clock)
-        if calyx:
-            model.addParams({"clockPort": "clk"})
+        bambu_model.add_model(rocc, k["device"], k["element_dir"], args.kernel_clock,
+                              array["clock_port"] if array else "clock")
         rocc_ifs.append(rocc.setSubComponent("memory_interface", "memHierarchy.standardInterface"))
 
     link(ln + "cpu_dbus", (dcache_if, "lowlink"), (proc_bus, "highlink0"))

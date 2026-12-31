@@ -1,26 +1,27 @@
 # HLS generators besides bambu
 
 A survey of the high-level synthesis tools that could feed kernels into the verilator-sst flow instead of
-soda-opt and bambu, with short notes on running a Calyx kernel. It stands on its own: the rest of this
-repository's documentation covers the bambu flow and only points here for Calyx.
+soda-opt and bambu, with how to run a kernel from [Calyx](#running-a-calyx-kernel) or [CIRCT](#running-a-kernel-from-circt). It stands on its own: the rest of this
+repository's documentation covers the bambu flow and only points here for those two.
 
 The survey reflects each project's main branch, documentation and releases as of 2026-12-14. These projects
 move quickly; check a tool's repository before relying on a detail here.
 
 ## Summary
 
-Calyx is the easiest generator to put behind verilator-sst. It emits plain SystemVerilog, floating point
-included, and its `go`/`done` interface is close to what `BambuKernelHost` drives; `CalyxKernelHost` runs its
-kernels without a core and `CalyxKernelRevCoProc` on a Rev core ([Running a Calyx kernel](#running-a-calyx-kernel)). Its weak point is the front end: Calyx is an IR,
-and its C-like and Python front ends are niche or experimental.
+Kernels from two of these run here, without a core and on a Rev or a Vanadis core: Calyx's
+([how](#running-a-calyx-kernel)) and CIRCT's ([how](#running-a-kernel-from-circt)). For integer kernels CIRCT is the
+easier of the two to write for: it takes loops over arrays in MLIR and finds the schedule itself. Calyx's compiler has
+floating point, but its input is a schedule written by hand or made by a front end, and those are niche or experimental.
 
-- **Calyx**: fastest route to a second kernel source. Pick it when reusing the host's interface matters most.
+- **Calyx**: pick it for floating point, or to write the hardware's schedule yourself.
 - **Dynamatic**: pick it when C/C++ input and dynamically scheduled circuits matter. Keep kernels integer-only
   and free of load-store queues, or the output includes VHDL.
 - **XLS**: the best Verilog generator, with pipelines scheduled to a target clock. Pick it when output quality
   matters more than setup: it needs Linux, DSLX as the language and a new streaming host element.
-- **CIRCT `hlstool`**: easiest to install, with prebuilt macOS binaries and documented Verilator settings. Its
-  HLS flows are research code in maintenance, and it takes MLIR rather than a language.
+- **CIRCT `hlstool`**: pick it for integer kernels that exist as MLIR or are easily written in it. It is the easiest to
+  install, with prebuilt binaries, and part of LLVM. Its HLS flows are research code in maintenance, without
+  floating point, and it takes MLIR rather than a language.
 
 ## Requirements
 
@@ -96,7 +97,7 @@ kernel. It needs a Rust toolchain (rustup) and a Calyx checkout built with `carg
 ```bash
 export CALYX=<calyx checkout>/target/release/calyx CALYX_LIB=<calyx checkout>
 scripts/build_calyx_kernel.sh <kernel>.futil <device> build/calyx-<device>/element
-sst configs/calyx_kernel.py -- --device <device> --element-dir build/calyx-<device>/element \
+sst configs/array_kernel.py -- --device <device> --element-dir build/calyx-<device>/element \
     --data <kernel>.futil.data --expect <kernel>.expect [--no-cache] [--mem-latency 50ns]
 ```
 
@@ -129,11 +130,11 @@ kernels have no memory of their own, so nothing has to be reserved or moved.
 
 ```bash
 $RVCC -march=rv64gc -static -O1 -I<element> -Isw/rev -I$REV_SRC/common/syscalls -o prog.exe prog.c
-SST_LIB_PATH=build/elements sst configs/rev_system.py -- --calyx --exe prog.exe --device <device> --element-dir <element>
+SST_LIB_PATH=build/elements sst configs/rev_system.py -- --exe prog.exe --device <device> --element-dir <element>
 ```
 
 `examples/calyx_gemm/gemm_rev.c` is a program to copy. For a memory wider than C's integers (more than 64 bits) the
-header takes a `void *`: point it at an array of the program's own type, aligned to the memory's width. In a system of your own, `bambu_rev.add_calyx_kernel` takes the
+header takes a `void *`: point it at an array of the program's own type, aligned to the memory's width. In a system of your own, `bambu_rev.add_array_kernel` takes the
 place of `add_kernel`.
 
 #### On a Vanadis core
@@ -148,8 +149,8 @@ riscv64-elf-gcc -march=rv64imafd -mabi=lp64d -O1 -mno-relax -nostdlib -static -f
 SST_LIB_PATH=build/elements sst configs/system.py -- --exe prog.exe --device <device> --element-dir <element>
 ```
 
-- **No option says it is Calyx's**: `system.py` sees it from the `kernel_memories.json` in the element directory.
-- **With other kernels**: each `--kernel DEVICE:ELEMENT_DIR` is one more on the same core, up to four, from either tool.
+- **No option says it is Calyx's**: the configurations see it from the `kernel_arguments.json` in the element directory.
+- **With other kernels**: each `--kernel DEVICE:ELEMENT_DIR` is one more on the same core, up to four, from any of the tools.
   `examples/calyx_gemm/two_tools.c` runs bambu's GEMM and Calyx's at the same time. Only bambu's need memory reserved.
 - **Set arguments with the header or `bk_set_arg`**: Vanadis also runs accelerator instructions of a mispredicted path,
   and these functions hold them back ([DESIGN](DESIGN.md#on-vanadis-a-rocc-accelerator-on-the-processor-bus-before-the-tlb)).
@@ -158,22 +159,24 @@ SST_LIB_PATH=build/elements sst configs/system.py -- --exe prog.exe --device <de
 - **A bad pointer below 4 GiB is not caught**: the check only knows the 32-bit range. The kernel reads whatever the MMU
   gives it, and the result is wrong.
 
-#### An integer GEMM from Calyx and from bambu
+#### An integer GEMM from three generators
 
-The same loop (20 x 25 x 30, 32-bit integers), hand-scheduled in Calyx (`examples/calyx_gemm`) and compiled from C by
-bambu. Kernel cycles, measured by hand with Calyx `e1bca4b`; `tests/calyx_test.sh` checks Calyx's column but the first
-row. The Rev row is each of three runs, all the same, since the program has just written the data into the L1. On a
-Vanadis core Calyx's takes 287,178, and 287,183 in the second run.
+The same loop (20 x 25 x 30, 32-bit integers): hand-scheduled in Calyx (`examples/calyx_gemm`), as MLIR loops through
+CIRCT's `hlstool` (`examples/circt/gemm.mlir`), and compiled from C by bambu. Kernel cycles, with Calyx `e1bca4b` and
+CIRCT 1.166.1. `tests/calyx_test.sh` and `tests/circt_test.sh` check their columns but the first row, which was measured
+by hand, as bambu's column was. On the cores it is the first run; the later ones differ by at most 5 cycles.
 
-| Setup | Calyx | bambu | Calyx / bambu |
+| Setup | Calyx | CIRCT | bambu |
 | --- | --- | --- | --- |
-| ideal memory (Calyx: its own, in plain Verilator) | 98,664 | 34,020 | 2.9 |
-| no core, L1, 50 ns | 234,044 | 110,825 | 2.1 |
-| Rev core | 270,164 | 147,520 | 1.8 |
-| no core, no cache, 50 ns | 1,006,164 | 906,520 | 1.1 |
+| ideal memory (Calyx and CIRCT: in plain Verilator) | 98,664 | 80,123 | 34,020 |
+| no core, L1, 50 ns | 234,044 | 155,002 | 110,825 |
+| Rev core | 270,164 | 191,122 | 147,520 |
+| Vanadis core | 287,178 | 208,123 | not measured |
+| no core, no cache, 50 ns | 1,006,164 | 927,122 | 906,520 |
 
-The Calyx kernel takes more steps of its own around each access, so the slower the memory, the less that matters. It
-is one schedule written by hand, without pipelining: the table says what these two kernels do, not what the tools can.
+Calyx's and CIRCT's make the same 30,500 reads and 500 writes, and the slower the memory, the less the kernel matters.
+The table says what these kernels do, not what the tools can: Calyx's is one schedule without pipelining, and CIRCT's has
+one set of flags.
 
 #### A systolic array
 
@@ -190,7 +193,7 @@ The generator needs a Python with numpy, such as torch-mlir's:
 ```bash
 <python with numpy> examples/calyx_systolic/gen_systolic.py build/systolic      # CALYX_LIB as above
 scripts/build_calyx_kernel.sh build/systolic/systolic.futil systolic build/systolic/element
-sst configs/calyx_kernel.py -- --device systolic --element-dir build/systolic/element \
+sst configs/array_kernel.py -- --device systolic --element-dir build/systolic/element \
     --data build/systolic/systolic.futil.data --expect build/systolic/systolic.expect [--l1-requests 1]
 ```
 
@@ -237,7 +240,7 @@ function. It also counts core cycles, so the core needs Zicntr:
 
 ```bash
 $RVCC -march=rv64gc -static -O1 -Isw/rev -I$REV_SRC/common/syscalls -o systolic.exe examples/calyx_systolic/systolic_rev.c
-SST_LIB_PATH=build/elements sst configs/rev_system.py -- --calyx --machine RV64GC_Zicntr_Xcoproc \
+SST_LIB_PATH=build/elements sst configs/rev_system.py -- --machine RV64GC_Zicntr_Xcoproc \
     --exe systolic.exe --device systolic --element-dir build/systolic/element
 ```
 
@@ -372,7 +375,7 @@ best-documented Verilator settings, but its HLS flows are research code in maint
 `hlstool`, takes MLIR rather than a programming language.
 
 - **Flows**: `--dynamic-hw` lowers `cf` → Handshake → HW → SystemVerilog, the same dynamically scheduled
-  approach as Dynamatic. `--calyx-hw` lowers `scf` → Calyx → HW → SystemVerilog.
+  approach as Dynamatic. `--calyx-hw` lowers `scf` → Calyx → HW → SystemVerilog. Only the first is used here.
 - **Maturity**: CIRCT's HLS documentation says the flows are not production-ready, and its Calyx section is
   empty. Commits to Handshake, SCFToCalyx and `hlstool` are clean-ups with no functional change.
 - **Input**: the `affine`, `scf` or `cf` MLIR dialects. C/C++ needs an outside front end such as Polygeist, or
@@ -383,13 +386,44 @@ best-documented Verilator settings, but its HLS flows are research code in maint
   installed.
 - **No vendor parts**: vendor handling exists only as optional workaround flags, such as
   `mitigateVivadoArrayIndexConstPropBug`.
-- **Floating point**: SCFToCalyx translates float operations into Calyx float primitives, but CalyxToHW and
-  HandshakeToHW have no float handling, so float kernels likely need the native Calyx compiler as the last
-  step (not confirmed by a run).
-- **Interface**: Handshake designs use ready/valid ports typed through ESI, with memories as handshaked load and
-  store ports. The Calyx flow keeps `go`/`done`.
+- **Floating point**: `--dynamic-hw` refuses it (`unsupported data type 'f32'`). SCFToCalyx translates float operations
+  into Calyx float primitives, but CalyxToHW has no float handling, so float kernels likely need the native Calyx
+  compiler as the last step (not confirmed by a run).
+- **Interface**: Handshake designs use ready/valid ports, with memories as handshaked load and store ports. The Calyx
+  flow keeps `go`/`done`.
 - **Platform**: each release includes `circt-full` binaries for macOS arm64 and x64, Linux and Windows.
   Kanagawa is part of CIRCT as `kanagawatool`.
+
+### Running a kernel from CIRCT
+
+Use it for an integer kernel you have as MLIR loops, or can write as such: there is no schedule to give. Unpack
+`circt-full-shared-<platform>.tar.gz` of a [release](https://github.com/llvm/circt/releases) (1.166.1 is the one tested)
+in `circt` beside this repository, or set `CIRCT` to its `bin` directory.
+
+```bash
+scripts/build_circt_kernel.sh examples/circt/gemm.mlir circtgemm build/circt-gemm/element
+python3 examples/calyx_gemm/gen_gemm.py build/circt-gemm       # the data and the expected result
+sst configs/array_kernel.py -- --device circtgemm --element-dir build/circt-gemm/element \
+    --data build/circt-gemm/gemm.futil.data --expect build/circt-gemm/gemm.expect [--no-cache] [--mem-latency 50ns]
+```
+
+From there on it is as for a Calyx kernel. The data files have the same format, with an integer argument given as
+`--scalar NAME=VALUE`. `<device>_kernel.h` has `<device>_run` and `<device>_start`, and the commands for
+[Rev](#on-a-rev-core) and [Vanadis](#on-a-vanadis-core) are the same, as is running it beside kernels from other tools.
+`tests/circt_test.sh` runs all of it.
+
+- **What a source may have**: one function that returns nothing, with arrays of 8, 16, 32 or 64-bit integers, of any
+  number of dimensions but a fixed size, and integers of those widths as arguments. The build script stops on others and
+  says why. An array is row-major in memory, as in C, and the C arguments are named as in the MLIR.
+- **One array, one place**: the kernel takes different arguments to be different arrays, and keeps no order between them.
+  Do not pass overlapping arrays if one of them is written.
+- **Any memory latency**: each load and store in the source is a port with up to 4 requests in flight (the owners'
+  `queueSize`), answered in order. Where a load needs an earlier store to the same array, the circuit waits for it (`examples/circt/running_sum.mlir`).
+- **Store ports are split**: `hlstool` makes a store's address and data one struct port, which verilator-sst does not
+  read, so the build script runs CIRCT's `hw-flatten-io` pass between two calls of `hlstool`.
+- **Buffering**: the script passes `--buffering-strategy=cycles`. `hlstool`'s default puts a buffer on every connection:
+  the same results, and 525,579 cycles instead of 80,123 for the GEMM on ideal memory. `HLSTOOL_FLAGS` replaces the flag.
+- **The GEMM against the other generators'**: [the table](#an-integer-gemm-from-three-generators).
 
 ## Test suites
 
